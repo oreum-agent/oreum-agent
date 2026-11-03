@@ -1,0 +1,37 @@
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 커밋에 API 키·비밀번호가 들어갔는지 검사합니다. (Organization 레포에서도 라이선스 없이 쓰도록 CLI 컨테이너 사용)
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose
+
+  # 센터 데이터가 레포에 들어오지 않았는지 검사합니다. 데이터 파일은 data/hub/, data/synthetic/에만 둘 수 있습니다.
+  center-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: data files outside allowed folders
+        run: |
+          bad=$(git ls-files | grep -iE '\.(csv|xlsx|xls|parquet)$' | grep -vE '^data/(hub|synthetic)/' || true)
+          if [ -n "$bad" ]; then
+            echo "허용 폴더(data/hub/, data/synthetic/) 밖에 데이터 파일이 있습니다:"
+            echo "$bad"
+            exit 1
+          fi
