@@ -1,4 +1,8 @@
 # 오름 Streamlit 설정. 화면에 영어 메뉴를 두지 않고(화면 설계 8장), 사용 통계를 외부로 보내지 않습니다.
+[global]
+# 패키지에서는 streamlit이 site-packages가 아닌 lib/에 있어 개발 모드로 착각합니다 (그러면 포트 지정이 막힘).
+developmentMode = false
+
 [client]
 toolbarMode = "minimal"
 showErrorDetails = false
