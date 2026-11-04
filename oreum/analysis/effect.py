@@ -436,12 +436,19 @@ def _rain_check(outcome: RainOutcome, effect: float, rules: Rules) -> tuple[Rain
     return check, codes
 
 
-def _verdict(p: float, rules: Rules, rain_codes: list[str], route: str) -> tuple[str, list[str]]:
-    """p → 단계, 강수 하향(한 단계), 상한(시간 경로·강수 없음·사건일 전부 비)을 차례로 적용."""
+def _verdict(
+    p: float, rules: Rules, rain_codes: list[str], route: str, pretrend_border: bool = False
+) -> tuple[str, list[str]]:
+    """p → 단계, 하향(사전 추세 경계·강수, 각각 한 단계), 상한(시간 경로·강수 없음·사건일 전부 비) 순서."""
     v = rules.verdict
     level = "strong" if p <= v.strong_p else "weak" if p <= v.weak_p else "none"
-    applied = [c for c in rain_codes if c in RAIN_DOWN]
-    if applied and level != "none":
+    applied = []
+    if pretrend_border and level != "none":
+        level = LEVELS[LEVELS.index(level) - 1]
+        applied.append("PRETREND_BORDER")
+    rain_down = [c for c in rain_codes if c in RAIN_DOWN]
+    applied += rain_down
+    if rain_down and level != "none":
         level = LEVELS[LEVELS.index(level) - 1]
     caps = {c: rules.rain.missing_cap for c in rain_codes if c in RAIN_CAP}
     if route == "temporal":
@@ -514,7 +521,13 @@ def _judge(
     }  # fmt: skip
     if not pretrend.passed:
         return EffectResult(**common, verdict="undecidable", undecidable_reasons=["PRETREND_FAIL"])
-    verdict, downgrades = _verdict(p, rules, rain[1], obs.route)
+    border = pt_p <= rules.verdict.pretrend_warn_p
+    verdict, downgrades = _verdict(p, rules, rain[1], obs.route, border)
+    if "PRETREND_BORDER" in downgrades:
+        common["limitations"] = [
+            *limitations,
+            "사건 전부터 비교 지역보다 조금 늘거나 줄던 흐름이 있어 판정을 한 단계 낮췄습니다",
+        ]
     return EffectResult(**common, verdict=verdict, downgrades=downgrades)
 
 

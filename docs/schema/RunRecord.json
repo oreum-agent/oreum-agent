@@ -498,7 +498,8 @@
               "RAIN_MISSING",
               "RAIN_SIGN_FLIP",
               "RAIN_SHRINK",
-              "RAIN_ALL_DAYS"
+              "RAIN_ALL_DAYS",
+              "PRETREND_BORDER"
             ],
             "type": "string"
           },

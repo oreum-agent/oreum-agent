@@ -40,6 +40,7 @@ verdict:
   strong_p: 0.05
   weak_p: 0.10
   pretrend_fail_p: 0.10
+  pretrend_warn_p: 0.20        # 0.10 < p ≤ 0.20이면 판정 한 단계 낮춤 (완만한 추세 대비, 2026-11-04 실험: 강함 오판 6→4%)
   pretrend_basis: combined     # 사전 추세: 효과용 비교 지역 + 추세를 뺀 경로로 따로 고른 곳 (2026-11-04, 52%→66%)
   temporal_cap: weak           # 시간 경로는 창끼리 겹쳐 '약함'까지
 

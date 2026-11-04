@@ -110,6 +110,7 @@ CASES = [
                      and 0.02 <= share(rs, lambda r: r.verdict == "weak") <= 0.14)),
 ]  # fmt: skip
 POWER = [(0.15, 4), (0.25, 4), (0.15, 14), (0.25, 14)]  # 검출력 표 (효과 크기, 사건 일수)
+TRENDS = [0.0, 0.1, 0.2, 0.4]  # 사전 추세 표: 효과 0%, 사건 전 6개월 추세 크기
 
 
 def main() -> None:
@@ -117,7 +118,7 @@ def main() -> None:
     ap.add_argument("--reps", type=int, default=200)
     ap.add_argument("--only", nargs="*")
     args = ap.parse_args()
-    rows, power_rows = [], []
+    rows, power_rows, trend_rows = [], [], []
     for case in CASES:
         if args.only and case.id not in args.only:
             continue
@@ -136,6 +137,14 @@ def main() -> None:
             power_rows.append(f"| +{size:.0%} | {days}일 | {pct(share(rs, lambda r: r.verdict in WEAK_UP))} | "
                               f"{pct(share(rs, lambda r: r.verdict == 'strong'))} |")  # fmt: skip
             print(power_rows[-1], flush=True)
+        for trend in TRENDS:
+            rs = [single(0.0, s, pretrend=trend) for s in range(args.reps)]
+            trend_rows.append(
+                f"| {'없음' if trend == 0 else f'+{trend:.0%}'} | {pct(share(rs, lambda r: r.verdict == 'undecidable'))} | "
+                f"{pct(share(rs, lambda r: r.verdict in WEAK_UP))} | {pct(share(rs, lambda r: r.verdict == 'strong'))} | "
+                f"{pct(share(rs, lambda r: r.verdict == 'none'))} |"
+            )  # fmt: skip
+            print(trend_rows[-1], flush=True)
     lines = [
         f"# 골든셋 E — 효과 판정 ({date.today()}, 규칙 v{R.version} {R.hash}, 반복 {args.reps}회)",
         "",
@@ -154,6 +163,20 @@ def main() -> None:
             "| 심은 효과 | 사건 길이 | 약함 이상 | 강함 |",
             "| --- | --- | --- | --- |",
             *power_rows,
+        ]
+    if trend_rows:
+        lines += [
+            "",
+            "## 사전 추세가 있을 때 판정 분포 (행사 효과 0%, 사건 전 6개월 추세)",
+            "",
+            "| 사건 전 추세 | 판단 불가 (잡아냄) | 잘못된 «효과 있음» (강함+약함) | 그중 강함 | 근거 없음 |",
+            "| --- | --- | --- | --- | --- |",
+            *trend_rows,
+            "",
+            "- 서비스에서 위험한 것은 «원래 늘던 동네를 행사 효과라고 말하는 것»(가운데 열)입니다. 추세가 뚜렷하면 잡아내고,",
+            "  놓친 경우도 대부분 «근거 없음»으로 나갑니다 (행사 효과가 0이므로 결론은 맞음).",
+            "- 완만한 추세(+10%)는 데이터만으로 구분하기 어려워 오판이 추세 없을 때보다 늘어납니다. 사전 추세 p가 0.10~0.20인",
+            "  «경계»이면 판정을 한 단계 낮추고 화면에 «행사 전 흐름: 약간 다름»으로 알립니다 (rules.yaml pretrend_warn_p).",
         ]
     lines += [
         "",

@@ -41,6 +41,23 @@ REASON_KO = {
     "FEW_PLACEBO": "비교할 수 있는 가짜 사건이 모자랍니다",
     "ALL_COHORTS_DROPPED": "모든 시행 묶음에 비교 지역이 모자랍니다",
 }
+DOWNGRADE_KO = {
+    "PRETREND_BORDER": "행사 전부터 비교 지역과 흐름이 약간 달랐습니다 (한 단계 낮춤)",
+    "RAIN_SHRINK": "비 온 날을 빼면 효과가 크게 줄었습니다 (한 단계 낮춤)",
+    "RAIN_SIGN_FLIP": "비 온 날을 빼면 효과의 방향이 바뀌었습니다 (한 단계 낮춤)",
+    "RAIN_MISSING": "강수 자료가 없어 비 온 날 민감도를 확인하지 못했습니다 (상한: 약함)",
+    "RAIN_ALL_DAYS": "사건 기간 내내 비가 와 민감도를 확인할 수 없습니다 (상한: 약함)",
+    "TEMPORAL_CAP": "같은 지역의 과거 기간과 비교했습니다 (상한: 약함)",
+}
+
+
+def pretrend_level(effect: EffectResult, rules) -> str | None:
+    """사전 추세 검사 결과를 세 단계로: ok / border(경계, 한 단계 낮춤) / fail(판단 불가)."""
+    if effect.pretrend is None:
+        return None
+    if not effect.pretrend.passed:
+        return "fail"
+    return "border" if effect.pretrend.p <= rules.verdict.pretrend_warn_p else "ok"
 
 
 @dataclass
