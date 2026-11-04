@@ -62,6 +62,8 @@ def _fetch_range(draft: PlanDraft, rules: Rules) -> DateRange:
         end = _month_end(end)
     elif draft.kind == "islandwide":
         start = (pd.Timestamp(start) - pd.DateOffset(years=rules.anomaly.years)).date()
+    elif draft.kind == "status":  # 전년 같은 달 대비를 내려고 조회 기간 앞 12개월도 받음
+        start = _month_start(start, 12)
     return DateRange(start=start, end=end)
 
 

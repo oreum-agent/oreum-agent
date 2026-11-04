@@ -167,7 +167,7 @@ def test_포스는_결정적():
 
 def test_레포의_가상_파일은_명세_칼럼과_같다():
     files = sorted((SYNTHETIC_DIR / "center" / "1-19").glob("*_가상.csv"))
-    assert len(files) == 6
+    assert len(files) == 18
     cols = [c.en for c in get_spec(POS_ID).columns]
     for f in files:
         assert list(pd.read_csv(f, nrows=0, encoding="utf-8").columns) == cols

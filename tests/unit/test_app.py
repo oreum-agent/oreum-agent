@@ -26,3 +26,31 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     assert not at.exception
     shown = " ".join(m.value for m in at.markdown)
     assert any(text in shown for _, text in msg.VERDICT_BADGE.values())
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
+    from datetime import date
+
+    from oreum.config import SYNTHETIC_DIR
+
+    monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    at.selectbox[0].set_value(pos)
+    at.radio[0].set_value("status")
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    assert not at.exception
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    assert any(msg.GATE_PASSED in s.value for s in at.success)
+    at.checkbox[0].check()
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)

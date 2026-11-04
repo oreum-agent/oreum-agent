@@ -17,6 +17,25 @@ from oreum.data import refs
 from oreum.schema import SpecDataset, SpecHit
 from oreum.schema.common import RegionLevel, Source
 
+# 칼럼 → 지표 이름 (묶음별로 통일). scripts/build_spec_dict.py가 사전을 만들 때와
+# metric_column이 지표에서 칼럼을 되찾을 때 같은 표를 씁니다. 지표 이름 앞부분(card_·pos_ …)이 묶음입니다.
+METRIC_NAMES = {
+    "pop": {
+        "visit_pop_cnt": "pop_visit", "resd_pop_cnt": "pop_resident", "work_pop_cnt": "pop_worker",
+        "visitPop": "pop_visit", "resdPop": "pop_resident", "workPop": "pop_worker",  # 허브 583
+    },
+    "card": {
+        "use_amt": "card_amt", "usage_amount": "card_amt", "usage_cost": "card_amt",
+        "use_cnt": "card_cnt", "usage_count": "card_cnt", "user_cnt": "card_user", "user_count": "card_user",
+    },
+    "pos": {
+        "sale_amt": "pos_amt", "use_amt": "pos_amt", "store_sale_amt": "pos_amt",
+        "use_cnt": "pos_cnt", "store_sale_cnt": "pos_cnt", "user_cnt": "pos_user",
+    },
+    "bus": {"user_count": "bus_users", "userCount": "bus_users"},  # userCount: 허브 613
+    "weather": {"daily_rainfall": "rain_mm", "average_temperature": "temp_avg"},
+}  # fmt: skip
+
 # 필드별 가중치: 이름에 맞으면 가장 강하고, 설명문은 약하게.
 FIELD_WEIGHTS = {"name": 3.0, "keywords": 2.0, "columns": 1.0, "description": 0.5}
 # 부분 일치(조각 겹침)는 이 비율 이상일 때만, 완전 일치의 절반 무게로 셉니다.
@@ -175,3 +194,23 @@ def search_spec(
         )
     hits.sort(key=lambda h: (-h.score, h.id))
     return hits[:k]
+
+
+METRIC_FAMILY = {
+    "pop": "pop",
+    "card": "card",
+    "pos": "pos",
+    "store": "pos",
+    "bus": "bus",
+    "rain": "weather",
+    "temp": "weather",
+}
+
+
+def metric_column(ds: SpecDataset, metric_id: str) -> str:
+    """지표 이름 → 그 데이터의 칼럼명 (예: center:1-19의 pos_amt → sale_amt). 없으면 KeyError."""
+    names = METRIC_NAMES.get(METRIC_FAMILY.get(metric_id.split("_")[0], ""), {})
+    for c in ds.columns:
+        if c.role in ("count", "amount", "value") and names.get(c.en, c.en) == metric_id:
+            return c.en
+    raise KeyError(f"{ds.id}에 지표 {metric_id}에 해당하는 칼럼이 없습니다")

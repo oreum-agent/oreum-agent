@@ -2,31 +2,71 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import streamlit as st
 
 from oreum.data import bundle
+from oreum.data.ingest import expected_months, months_text, profile_csv
 from oreum.pipeline import NotReady, analyze, finish
 from oreum.report import messages as msg
 from oreum.report.revisit import format_code
+from oreum.spec import get_spec
 
 ss = st.session_state
+
+
+def _center_box(draft, check) -> None:
+    """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
+    st.write(msg.GET_CENTER_FILES.format(n=check.files.manual))
+    folder = st.text_input(msg.GET_FOLDER, key="center_dir", placeholder=msg.GET_FOLDER_HINT)
+    if st.button(msg.GET_FOLDER_CHECK, disabled=not folder):
+        path = Path(folder.strip().strip('"'))
+        if not path.is_dir():
+            st.error(msg.GET_FOLDER_MISSING)
+            return
+        ss.manifest = profile_csv(path, draft, check)
+    m = ss.get("manifest")
+    if m is None:
+        return
+    got = {f.dataset_id for f in m.files}
+    for ds_id, months in expected_months(draft, check).items():
+        name = get_spec(ds_id).name_ko
+        missing = {i.month for i in m.missing if i.dataset_id == ds_id}
+        done = len(months) - len(missing)
+        (st.success if not missing else st.warning)(
+            msg.GET_TABLE_ROW.format(name=name, done=done, total=len(months))
+        )
+        if missing:
+            for text in months_text([i for i in m.missing if i.dataset_id == ds_id]):
+                st.error(msg.GET_MONTH_MISSING.format(month=text))
+        if ds_id not in got:
+            st.caption(msg.GET_NO_FILES)
+    for name in m.unknown_files:
+        st.caption(msg.GET_UNKNOWN_FILE.format(name=name))
+    if any(f.issues for f in m.files):
+        st.caption(msg.GET_ENCODING_GUESSED)
 
 
 def get_view(rules) -> None:
     draft, check = ss.draft, ss.check
     st.subheader(msg.GET_TITLE)
     cov = bundle.coverage()
-    if ss.get("synthetic"):
+    synthetic = bool(ss.get("synthetic"))
+    if synthetic:
         st.info(msg.SYNTHETIC_ON)
-    elif cov:
+    elif cov and check.files.auto:
         st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))
-    if check.files.manual:
-        st.warning(msg.GET_CENTER_TODO.format(n=check.files.manual))
+    if check.files.manual and not synthetic:
+        _center_box(draft, check)
     st.caption(msg.GET_STEPS)
-    if st.button(msg.GET_RUN, type="primary"):
+    m = ss.get("manifest")
+    partial = m is not None and bool(m.missing)
+    label = msg.GET_RUN_PARTIAL if partial else msg.GET_RUN
+    if st.button(label, type="primary"):
         try:
             with st.spinner("분석하는 중입니다"):
-                ss.analysis = analyze(draft, check, rules, synthetic=bool(ss.get("synthetic")))
+                ss.analysis = analyze(draft, check, rules, synthetic=synthetic, manifest=m)
         except NotReady as e:
             st.error(f"{msg.ERROR_TITLE}: {e}")
             return
@@ -83,7 +123,7 @@ def result_view(rules) -> None:
     if a.anomaly is not None:
         st.write(a.anomaly.wording)
     st.subheader(msg.LIMITS_TITLE)
-    for line in msg.LIMITS_ALWAYS:
+    for line in [*msg.LIMITS_ALWAYS, *a.notes]:
         st.caption(line)
 
     choice = "A"
@@ -92,10 +132,15 @@ def result_view(rules) -> None:
             msg.BUNDLE_TOGGLE, list(msg.BUNDLE_OPTIONS), format_func=msg.BUNDLE_OPTIONS.get, horizontal=True
         )
         st.caption(msg.BUNDLE_NOTE)
-    if st.button("보고서 만들기", type="primary"):
+    add_level = a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE)
+    if st.button(msg.MAKE_REPORT, type="primary"):
         loop = ss.get("loop")
         ss.render, ss.code = finish(
-            a, rules, bundle_choice=choice, llm_calls=loop.llm_calls if loop else None
+            a,
+            rules,
+            bundle_choice=choice,
+            llm_calls=loop.llm_calls if loop else None,
+            add_level_figure=add_level,
         )
     render = ss.get("render")
     if render is not None:
