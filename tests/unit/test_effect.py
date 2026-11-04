@@ -1,0 +1,171 @@
+"""일 단위 효과 판정 (estimate_effect → falsify). 판정 비율 시험은 반복이 적은 빠른 골든만 여기서."""
+
+import time
+from dataclasses import replace
+from datetime import timedelta
+from statistics import median
+
+import pandas as pd
+import pytest
+
+from oreum.analysis.effect import (
+    EffectInputError,
+    Event,
+    _temporal_windows,
+    _verdict,
+    estimate_effect,
+    falsify,
+)
+from oreum.data import refs
+from oreum.data.synthetic import SynthConfig, default_event, make_panel
+from oreum.rules import default_rules
+
+R = default_rules()
+CFG = SynthConfig()
+
+
+def _case(size=0.0, seed=0, **effect_kw):
+    e = replace(default_event(CFG, size=size), **effect_kw)
+    sp = make_panel(replace(CFG, effects=(e,)), seed)
+    return sp, Event(e.targets, e.start, e.end)
+
+
+_DEFAULT = object()
+
+
+def _run(sp, ev, rules=R, rain=_DEFAULT):
+    rain = sp.rain if rain is _DEFAULT else rain
+    return falsify(sp.panel, estimate_effect(sp.panel, ev, rules), rules, rain)
+
+
+def _rules(**placebo):
+    return R.model_copy(update={"placebo": R.placebo.model_copy(update=placebo)})
+
+
+def test_결과는_결정적이고_스키마를_지킨다():
+    sp, ev = _case(0.15, seed=3)
+    a, b = _run(sp, ev), _run(sp, ev)
+    assert a.model_dump_json() == b.model_dump_json()
+    assert a.route == "spatial" and a.n_placebo >= R.placebo.spatial_min_n
+    assert len(a.comparison) == R.comparison.top_k
+    targets_and_neighbors = {ev.targets[0], *refs.adjacency()[ev.targets[0]]}
+    assert not {c.emd_cd for c in a.comparison} & targets_and_neighbors
+    assert a.seed == R.seed and a.sign == "+"
+
+
+def test_한_번_실행은_2초_안():
+    sp, ev = _case(0.15)
+    t = time.perf_counter()
+    _run(sp, ev)
+    assert time.perf_counter() - t < 2.0
+
+
+@pytest.mark.golden_fast
+def test_골든_E01_심은_효과_크기를_맞힌다():
+    effects = [_run(*_case(0.15, seed=s)).effect_pct for s in range(20)]
+    assert 10 <= median(effects) <= 20
+
+
+@pytest.mark.golden_fast
+def test_골든_E02_효과가_없으면_강함이_드물다():
+    results = [_run(*_case(0.0, seed=s)) for s in range(20)]
+    assert sum(r.verdict == "strong" for r in results) <= 3
+    assert abs(median(r.effect_pct for r in results)) < 3
+
+
+@pytest.mark.golden_fast
+def test_골든_E03_줄어든_효과는_부호가_음수():
+    results = [_run(*_case(-0.15, seed=s)) for s in range(20)]
+    assert sum(r.sign == "-" for r in results) >= 18
+
+
+def test_사전_추세가_어긋나면_판단_불가():
+    res = _run(*_case(0.0, seed=1, pretrend=0.4))
+    assert res.verdict == "undecidable" and res.undecidable_reasons == ["PRETREND_FAIL"]
+    assert res.pretrend is not None and not res.pretrend.passed
+
+
+def test_강수_자료가_없으면_약함까지():
+    sp, ev = _case(0.4, seed=0)
+    res = _run(sp, ev, rain=None)
+    assert res.rain.status == "missing" and "RAIN_MISSING" in res.downgrades
+    assert res.verdict in {"weak", "none"}
+
+
+def test_사건일에_비가_없으면_자동_통과_전부_비면_검사_불가():
+    sp, ev = _case(0.4, seed=0)
+    dry = sp.rain.assign(rain_mm=0.0)
+    assert _run(sp, ev, rain=dry).rain.status == "no_rain_days"
+    wet = sp.rain.assign(rain_mm=5.0)
+    res = _run(sp, ev, rain=wet)
+    assert res.rain.status == "all_rain_days" and "RAIN_ALL_DAYS" in res.downgrades
+    assert res.verdict != "strong"
+
+
+def test_비_온_날을_빼고_다시_계산한다():
+    sp, ev = _case(0.15, seed=2, days=30)
+    res = _run(sp, ev)
+    assert res.rain.status == "done" and res.rain.rain_days_removed > 0
+    assert res.rain.effect_pct_no_rain is not None
+
+
+def test_공간_가짜_사건이_모자라면_시간_경로():
+    sp, ev = _case(0.15, seed=4, days=14)
+    res = _run(sp, ev, rules=_rules(spatial_min_n=100))
+    assert res.route == "temporal"
+    assert res.n_placebo == 31  # ⌊(225 − 14)/7⌋ + 1
+    assert "TEMPORAL_CAP" in res.downgrades and res.verdict != "strong"
+
+
+def test_시간_창_수는_길이에_따라_정해진다():
+    for days, n in [(4, 32), (14, 31), (30, 28), (169, 9), (170, 8)]:
+        ev = Event(("50130250",), CFG.start + timedelta(days=400), CFG.start + timedelta(days=399 + days))
+        assert len(_temporal_windows(ev, R)) == n
+
+
+def test_여러_지역_동시_시행은_묶어서_가짜_사건을_만든다():
+    e = default_event(CFG, size=0.15)
+    targets = (refs.emd_code("애월읍"), refs.emd_code("한림읍"))
+    eff = replace(e, targets=targets)
+    sp = make_panel(replace(CFG, effects=(eff,)), 0)
+    ev = Event(targets, e.start, e.end)
+    core = estimate_effect(sp.panel, ev, R)
+    assert core.route == "multi" and all(len(u) == 2 for u in core.placebo_units)
+    assert len(core.placebo_units) <= R.placebo.multi_region_draws
+    res = falsify(sp.panel, core, R, sp.rain)
+    assert res.route == "multi" and res.n_placebo >= R.placebo.spatial_min_n
+
+
+def test_대상이_소표본이면_판단_불가():
+    sp, ev = _case(0.0)
+    p = sp.panel.copy()
+    base = (p["emd_cd"] == ev.targets[0]) & (
+        pd.to_datetime(p["date"]) >= pd.Timestamp(ev.start - timedelta(days=30))
+    )
+    p.loc[base & (pd.to_datetime(p["date"]) < pd.Timestamp(ev.start)), "value"] = 0.0
+    res = falsify(p, estimate_effect(p, ev, R), R, sp.rain)
+    assert res.verdict == "undecidable" and res.undecidable_reasons == ["TARGET_SMALL"]
+
+
+def test_패널이_기간을_덮지_않으면_오류():
+    sp, ev = _case(0.0)
+    short = sp.panel[pd.to_datetime(sp.panel["date"]) >= pd.Timestamp(ev.start - timedelta(days=30))]
+    with pytest.raises(EffectInputError, match="덮지 않습니다"):
+        estimate_effect(short, ev, R)
+
+
+@pytest.mark.parametrize(
+    ("p", "rain", "route", "expect"),
+    [
+        (0.03, [], "spatial", ("strong", [])),
+        (0.08, [], "spatial", ("weak", [])),
+        (0.30, [], "spatial", ("none", [])),
+        (0.03, ["RAIN_SHRINK"], "spatial", ("weak", ["RAIN_SHRINK"])),
+        (0.08, ["RAIN_SIGN_FLIP"], "spatial", ("none", ["RAIN_SIGN_FLIP"])),
+        (0.03, [], "temporal", ("weak", ["TEMPORAL_CAP"])),
+        (0.03, ["RAIN_MISSING"], "spatial", ("weak", ["RAIN_MISSING"])),
+        (0.03, ["RAIN_SHRINK"], "temporal", ("weak", ["RAIN_SHRINK", "TEMPORAL_CAP"])),
+    ],
+)
+def test_판정과_하향_규칙(p, rain, route, expect):
+    assert _verdict(p, R, rain, route) == expect
