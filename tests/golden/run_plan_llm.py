@@ -46,6 +46,8 @@ def judge(case: dict, res) -> bool:
     want_targets = {(n, s, e) for n, s, e in form["targets"]}
     got_targets = {(t.emd_nm, t.start.isoformat(), t.end.isoformat()) for t in d.targets}
     codes = sorted(p.code for p in res.check.problems)
+    want_filters = {(f["column"], f["contains"]) for f in form.get("filters", [])}
+    got_filters = {(f.column, f.contains) for f in d.filters}
     return (
         d.kind == form["kind"]
         and set(d.dataset_ids) & set(form["dataset_ids"])
@@ -53,6 +55,7 @@ def judge(case: dict, res) -> bool:
         and (form["kind"] != "islandwide" or [d.fetch_range.start.isoformat(), d.fetch_range.end.isoformat()]
              == form["fetch_range"])
         and codes == sorted(c for c in exp["codes"] if c != "RAIN_MISSING" or not d.rain.use)
+        and got_filters == want_filters  # 거르기는 있어야 할 때만 (없어야 하는 문항에 넣으면 실패)
     )  # fmt: skip
 
 
@@ -71,6 +74,7 @@ def _record(case: dict, res, ok: bool, rules) -> dict:
             "commercial": d.commercial,
             "targets": [[t.emd_nm, t.start.isoformat(), t.end.isoformat()] for t in d.targets],
             "fetch_range": [d.fetch_range.start.isoformat(), d.fetch_range.end.isoformat()],
+            "filters": [[f.column, f.contains] for f in d.filters],
         }
     if res.check:
         rec["codes"] = sorted(p.code for p in res.check.problems)

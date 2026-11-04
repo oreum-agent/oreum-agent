@@ -37,9 +37,9 @@ def check(form: dict, **kw):
     return plan_check(draft(form), R, today=TODAY, hub_coverage=kw.pop("hub_coverage", FULL_HUB), **kw)
 
 
-def test_골든_계획_문항은_30개():
-    assert [c["id"] for c in CASES] == [f"P-{i:02d}" for i in range(1, 31)]
-    assert len(FORM_CASES) == 23  # 나머지 7개(P-21~25, 29, 30)는 되묻기·안내라 LLM 경로에서만 시험
+def test_골든_계획_문항은_31개():
+    assert [c["id"] for c in CASES] == [f"P-{i:02d}" for i in range(1, 32)]  # P-31 업종 거르기 (2026-11-04)
+    assert len(FORM_CASES) == 24  # 나머지 7개(P-21~25, 29, 30)는 되묻기·안내라 LLM 경로에서만 시험
 
 
 @pytest.mark.golden_fast

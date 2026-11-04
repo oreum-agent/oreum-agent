@@ -32,7 +32,7 @@ EXPLAIN_SCHEMA = {
     "required": ["answer", "detail", "limitations"],
     "additionalProperties": False,
 }
-EXPLAIN_MAX_TOKENS = 1000  # 프롬프트 설계 7장
+EXPLAIN_MAX_TOKENS = 2000  # 프롬프트 설계 7장 (2026-11-04 1000→2000: 다시 쓰기가 한도에 걸려 잘림)
 EXPLAIN_EFFORT = "low"
 CAUSAL = re.compile(r"덕분|효과로|때문에\s*(늘|줄|증가|감소)|영향으로|기여")
 NUMBER = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?")
@@ -58,7 +58,7 @@ class Explanation:
 
 
 def _scalars(obj: Any, key: str = "") -> list[tuple[str, float]]:
-    """JSON 안의 모든 숫자 (키 이름, 값)."""
+    """JSON 안의 모든 숫자 (키 이름, 값). 목록은 개수도 숫자로 칩니다 (예: 비교 지역 5곳)."""
     if isinstance(obj, bool):
         return []
     if isinstance(obj, int | float):
@@ -66,7 +66,7 @@ def _scalars(obj: Any, key: str = "") -> list[tuple[str, float]]:
     if isinstance(obj, dict):
         return [x for k, v in obj.items() for x in _scalars(v, k)]
     if isinstance(obj, list):
-        return [x for v in obj for x in _scalars(v, key)]
+        return [(f"{key}_count", float(len(obj))), *(x for v in obj for x in _scalars(v, key))]
     return []
 
 

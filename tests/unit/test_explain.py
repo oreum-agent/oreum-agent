@@ -110,3 +110,13 @@ def test_결과_반올림과_백분율_표기를_받아_준다():
     payload = build_payload(Q, EFFECT)
     for text in ("18% 늘었습니다", "p = 0.02", "가능성 2.4%", "z는 3.1", "가짜 사건 40개"):
         assert check_numbers(text, payload, "")[1] == [], text
+
+
+def test_목록의_개수도_결과에_있는_숫자로_친다():
+    """«비교 지역 5곳»의 5는 결과 JSON에 숫자로는 없지만 비교 지역 목록의 개수 (2026-11-04 실제 사례)."""
+    from oreum.schema.results import ComparisonRegion
+
+    regions = [ComparisonRegion(emd_cd=f"5013{i:04d}", emd_nm=f"동{i}", corr=0.9) for i in range(5)]
+    payload = build_payload(Q, EFFECT.model_copy(update={"comparison": regions}))
+    assert check_numbers("비교 지역은 5곳이며 18.2% 더 늘었습니다.", payload, Q)[1] == []
+    assert check_numbers("비교 지역은 7곳입니다.", payload, Q)[1] == ["7"]

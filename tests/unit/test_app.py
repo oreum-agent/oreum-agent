@@ -109,7 +109,7 @@ def test_재방문_코드로_계획을_불러온다():
     at.sidebar.text_input[0].set_value(format_code(code)).run(timeout=30)
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert not at.exception and at.subheader[0].value == msg.REVIEW_TITLE
-    assert any("대정읍 (2024-11-28~2024-12-01)" in m.value for m in at.markdown)
+    assert any(r"대정읍 (2024-11-28\~2024-12-01)" in m.value for m in at.markdown)  # «~»는 취소선 방지
 
 
 def test_재방문_코드_오타는_바로_알린다():

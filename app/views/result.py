@@ -121,7 +121,7 @@ def get_view(rules) -> None:
                     allow_network=bool(ss.get("allow_network")),
                 )
         except NotReady as e:
-            st.error(f"{msg.ERROR_TITLE}: {e}")
+            st.error(msg.md(f"{msg.ERROR_TITLE}: {e}"))
             return
         ss.step = "result"
         st.rerun()
@@ -145,14 +145,20 @@ def _verdict_card(effect, rules) -> None:
     checks = []
     if effect.pretrend is not None:
         checks.append(f"{msg.CHECK_PRETREND}: {msg.PRETREND_TEXT[pretrend_level(effect, rules)]}")
-    checks.append(f"{msg.CHECK_RAIN}: {msg.RAIN_TEXT[effect.rain.status]}")
+    rain = effect.rain
+    rain_text = (
+        msg.RAIN_DONE.format(days=rain.rain_days_removed, effect=rain.effect_pct_no_rain)
+        if rain.status == "done" and rain.effect_pct_no_rain is not None
+        else msg.RAIN_TEXT[rain.status]
+    )
+    checks.append(f"{msg.CHECK_RAIN}: {rain_text}")
     checks.append(f"{msg.CHECK_ROUTE}: {msg.ROUTE_TEXT[effect.route]}")
     st.write(" · ".join(checks))
     for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
         if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
             st.caption(f"⚠ {DOWNGRADE_KO[code]}")
     for line in effect.limitations:
-        st.caption(f"⚠ {line}")
+        st.caption(msg.md(f"⚠ {line}"))
     with st.expander(msg.DETAIL):
         st.write(f"p = {effect.p} · z = {effect.z} · 가짜 사건 N = {effect.n_placebo}")
         st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
@@ -167,7 +173,7 @@ def result_view(rules) -> None:
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:
-        st.error(f"{msg.ERROR_TITLE}: {err}")
+        st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
     if a.effect is not None:
         _verdict_card(a.effect, rules)
     s = a.status
@@ -178,11 +184,13 @@ def result_view(rules) -> None:
             c1.metric("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%")
         if s.rank is not None:
             c2.metric("43곳 중 순위", f"{s.rank.value}위")
+        if s.total_growth_pct is None and s.rank is None:
+            st.caption(msg.STATUS_NO_YOY)
     if a.anomaly is not None:
-        st.write(a.anomaly.wording)
+        st.write(msg.md(a.anomaly.wording))
     st.subheader(msg.LIMITS_TITLE)
     for line in [*msg.LIMITS_ALWAYS, *a.notes]:
-        st.caption(line)
+        st.caption(msg.md(line))
 
     choice = "A"
     if a.grade == "R":
@@ -210,9 +218,9 @@ def result_view(rules) -> None:
     if render is not None:
         ex = render.explanation
         if ex is not None and ex.answer:
-            st.markdown(f"**{ex.answer}**")
+            st.markdown(f"**{msg.md(ex.answer)}**")
             if ex.detail:
-                st.write(ex.detail)
+                st.write(msg.md(ex.detail))
             st.caption(msg.EXPLAIN_SOURCE[ex.source])
         if render.gate.passed:
             st.success(msg.GATE_PASSED)
@@ -225,7 +233,16 @@ def result_view(rules) -> None:
                     )
                 )
         else:
-            st.error(f"{msg.GATE_BLOCKED}: {render.gate.label}")
+            st.error(msg.md(f"{msg.GATE_BLOCKED}: {render.gate.label}"))
+        pngs = [p for p in render.files if p.suffix == ".png"]
+        if pngs:
+            st.subheader(msg.FIGURES_TITLE)
+            for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
+                st.image(str(p), use_container_width=True)
         st.subheader(msg.REVISIT_TITLE)
         st.code(format_code(ss.code), language=None)
         st.caption(msg.REVISIT_NOTE)
+        if a.plan.filters:
+            ko = {c.en: c.ko for d in a.plan.dataset_ids for c in get_spec(d).columns}
+            items = ", ".join(f"{ko.get(f.column, f.column)} «{f.contains}»" for f in a.plan.filters)
+            st.warning(msg.REVISIT_FILTERS.format(items=items))

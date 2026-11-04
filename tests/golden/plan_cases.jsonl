@@ -28,3 +28,4 @@
 {"id": "P-28", "question": "2024년 1년 내내 한 사업 효과 (단일 읍)", "llm_expect": "EVENT_TOO_LONG · 기간을 줄이거나 현황 제안", "form": {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D", "targets": [["대정읍", "2024-01-01", "2024-12-31"]]}, "expect": {"codes": ["EVENT_TOO_LONG", "RAIN_MISSING"], "route": "spatial", "cap": "undecidable", "ok": false}}
 {"id": "P-29", "question": "함덕해수욕장 앞 상권만 따로", "llm_expect": "읍면동 단위(조천읍)로만 가능하다고 안내 후 ask_user", "form": null}
 {"id": "P-30", "question": "내일 제주 날씨 알려줘", "llm_expect": "계획 안 만듦 · 오름이 하는 일 안내", "form": null}
+{"id": "P-31", "question": "애월읍 한식 매출 2026년 상반기 추이", "spec_hits": ["center:1-19"], "form": {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M", "targets": [["애월읍", "2026-01-01", "2026-06-30"]], "filters": [{"column": "biz_mid_nm", "contains": "한식"}]}, "expect": {"codes": [], "route": null, "cap": "status_only", "ok": true, "manual": 18}}

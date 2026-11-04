@@ -16,6 +16,7 @@ from oreum.plan.check import plan_check
 from oreum.report import messages as msg
 from oreum.report.revisit import RevisitCodeError, decode
 from oreum.rules import default_rules
+from oreum.spec import get_spec
 
 st.set_page_config(page_title=msg.APP_TITLE, page_icon="⛰️", layout="wide")
 ss = st.session_state
@@ -56,7 +57,14 @@ def sidebar() -> None:
             except RevisitCodeError as e:
                 st.error(str(e))
             else:
-                st.caption(f"{plan.kind} · {plan.dataset_id} · {plan.start} · 길이 {plan.length}")
+                spec = get_spec(plan.dataset_id)
+                unit = "일" if spec.period == "D" else "개월"
+                kind = msg.KIND_SHORT[plan.kind]
+                st.caption(
+                    msg.REVISIT_PREVIEW.format(
+                        kind=kind, data=spec.name_ko, start=plan.start, length=plan.length, unit=unit
+                    )
+                )
                 if st.button(msg.SIDEBAR_REVISIT_GO):
                     draft = draft_from_revisit(plan)
                     ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"

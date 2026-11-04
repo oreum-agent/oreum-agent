@@ -23,7 +23,7 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
     """폼 값 → PlanDraft.
 
     form: kind, metric_id, dataset_ids, period, targets[{emd_nm, start, end}], period_range(제주 전체),
-    direction, commercial, rain_use (rain_source).
+    direction, commercial, rain_use (rain_source), filters[{column, contains}] (센터 데이터 거르기).
     """
     names = set(refs.emd()["emd_nm"])
     targets = []
@@ -50,6 +50,7 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
         "direction": form.get("direction", "two"),
         "commercial": form.get("commercial", False),
         "rain": {"use": rain, "source": form.get("rain_source", "kma_asos") if rain else "none"},
+        "filters": form.get("filters") or [],
     }
     try:
         return PlanDraft.model_validate(fields)

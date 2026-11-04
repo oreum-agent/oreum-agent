@@ -88,6 +88,14 @@
       },
       "title": "Metrics",
       "type": "array"
+    },
+    "dims": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Dims",
+      "type": "array"
     }
   },
   "required": [
