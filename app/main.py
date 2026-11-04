@@ -11,7 +11,7 @@ from oreum import __version__
 from oreum.config import mask_key, read_env, write_env
 from oreum.data import bundle
 from oreum.llm import make_client, model_options
-from oreum.pipeline import draft_from_revisit
+from oreum.pipeline import clear_runs, draft_from_revisit
 from oreum.plan.check import plan_check
 from oreum.report import messages as msg
 from oreum.report.revisit import RevisitCodeError, decode
@@ -61,6 +61,7 @@ def sidebar() -> None:
                     st.rerun()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
+        st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)
         st.caption(msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env("ANTHROPIC_API_KEY"))))
         key = st.text_input(msg.SETTING_AI_KEY, type="password", key="ai_key_input")
         if key and st.button(msg.SETTING_AI_KEY_SAVE):
@@ -77,6 +78,10 @@ def sidebar() -> None:
             format_func=lambda m: msg.SETTING_MODEL_OPTION.format(**options[m]),
             key="model",
         )
+        with st.expander(msg.CLEAR_RUNS):
+            st.caption(msg.CLEAR_RUNS_CONFIRM)
+            if st.button(msg.CLEAR_RUNS_GO):
+                st.success(msg.CLEAR_RUNS_DONE.format(n=clear_runs()))
 
 
 header()

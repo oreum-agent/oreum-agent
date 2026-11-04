@@ -25,6 +25,9 @@ ASK_EXAMPLES = {
 }
 ASK_MASK_NOTE = "질문 속 날짜·지역명이 아닌 숫자는 [수치]로 가린 뒤 AI에 보냅니다."
 ASK_BUTTON = "계획 세우기"
+ASK_PURPOSE = "활용 목적"
+ASK_PURPOSES = ["논문·사업계획서", "현황자료", "영리 (가게 홍보 등)"]
+AGENT_LOG = "Agent 기록"
 ASK_FORM_FALLBACK = "AI가 계획을 마치지 못해 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
 ASK_OTHER = "직접 입력"
 FORM_TITLE = "입력 폼"
@@ -134,7 +137,15 @@ ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 �
 SIDEBAR_REVISIT = "재방문 코드 입력"
 SIDEBAR_REVISIT_GO = "코드로 계획 불러오기"
 SETTINGS = "설정"
+SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
+SETTING_NETWORK_HELP = (
+    "동봉 데이터 밖 날짜를 제주데이터허브에서 받습니다 (허브 키·하루 한도 필요). 끄면 동봉 데이터만 씁니다."
+)
 SETTING_AI_KEY = "AI 키 (Anthropic)"
+CLEAR_RUNS = "기록 지우기"
+CLEAR_RUNS_CONFIRM = "실행 결과 폴더(runs)를 모두 지웁니다. 반출 승인을 받지 않은 파일도 함께 지워집니다."
+CLEAR_RUNS_GO = "지우기"
+CLEAR_RUNS_DONE = "파일 {n}개를 지웠습니다."
 SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
 SETTING_AI_KEY_DONE = "키를 이 PC의 .env에 저장했습니다."

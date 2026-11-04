@@ -67,7 +67,14 @@ def get_view(rules) -> None:
     if st.button(label, type="primary"):
         try:
             with st.spinner("분석하는 중입니다"):
-                ss.analysis = analyze(draft, check, rules, synthetic=synthetic, manifest=m)
+                ss.analysis = analyze(
+                    draft,
+                    check,
+                    rules,
+                    synthetic=synthetic,
+                    manifest=m,
+                    allow_network=bool(ss.get("allow_network")),
+                )
         except NotReady as e:
             st.error(f"{msg.ERROR_TITLE}: {e}")
             return

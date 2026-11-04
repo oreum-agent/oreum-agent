@@ -19,6 +19,7 @@ from oreum.analysis.effect import EffectInputError, Event, estimate_effect, esti
 from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
+from oreum.data.hub import cached_pop, fetch_hub
 from oreum.data.ingest import center_panel
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
@@ -72,6 +73,7 @@ def load_panel(
     *,
     synthetic: bool = False,
     manifest: IngestManifest | None = None,
+    allow_network: bool = False,
 ):
     """계획 → (표준 패널, 강수 표 또는 None). 가상 미리 보기는 같은 기간의 가상 패널을 만듭니다.
 
@@ -94,8 +96,17 @@ def load_panel(
         panel.attrs["unmapped"] = unmapped
         return panel, None
     cov = bundle.coverage()
-    if cov is None or rng.start < cov[0] or rng.end > cov[1]:
+    if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 동봉본 밖 → 캐시·허브 보충
+        hub = fetch_hub(rng.start, rng.end, allow_network=allow_network)
+        if not hub.days_missing:
+            panel = bundle.load_pop(plan.metric_id, rng.start, rng.end, extra=cached_pop(rng.start, rng.end))
+            panel.attrs["hub_note"] = (
+                f"허브에서 {hub.calls_used}회 호출로 보충했습니다" if hub.calls_used else None
+            )
+            return panel, None
         have = f"{cov[0]}~{cov[1]}" if cov else "없음"
+        if hub.note:
+            have += f". {hub.note}"
         raise NotReady(
             "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 동봉 데이터({have})가 덮지 않습니다"
         )
@@ -109,10 +120,13 @@ def analyze(
     *,
     synthetic: bool = False,
     manifest: IngestManifest | None = None,
+    allow_network: bool = False,
 ) -> Analysis:
     """판정·현황·이례성 계산. 효과를 계산할 수 없어도 현황은 냅니다 (빈손 없음)."""
     ds = get_spec(plan.dataset_ids[0])
-    panel, rain = load_panel(plan, check, rules, synthetic=synthetic, manifest=manifest)
+    panel, rain = load_panel(
+        plan, check, rules, synthetic=synthetic, manifest=manifest, allow_network=allow_network
+    )
     synthetic = synthetic or bool(panel["synthetic"].all())
     dates = pd.to_datetime(panel["date"])
     out = Analysis(
@@ -125,6 +139,8 @@ def analyze(
         data_end=dates.max().date(),
     )
     codes = _codes(plan)
+    if panel.attrs.get("hub_note"):
+        out.notes.append(panel.attrs["hub_note"])
     if panel.attrs.get("unmapped"):
         out.notes.append(f"행정동을 찾지 못한 행 {panel.attrs['unmapped']:,}개는 뺐습니다")
     if ds.region_level == "bjd":
@@ -278,3 +294,15 @@ def draft_from_revisit(rp: RevisitPlan, question: str = "(재방문 코드로 �
         "direction": rp.direction, "commercial": rp.commercial,
         "rain": {"use": rp.rain, "source": "kma_asos" if rp.rain else "none"},
     })  # fmt: skip
+
+
+def clear_runs(runs_dir: Path = RUNS_DIR) -> int:
+    """실행 결과 폴더를 비웁니다 (퇴실 전 «기록 지우기»). 지운 파일 수를 돌려줍니다. 허브 캐시는 남깁니다."""
+    if not runs_dir.exists():
+        return 0
+    files = [p for p in runs_dir.rglob("*") if p.is_file()]
+    for p in files:
+        p.unlink()
+    for d in sorted((p for p in runs_dir.rglob("*") if p.is_dir()), key=lambda x: len(x.parts), reverse=True):
+        d.rmdir()
+    return len(files)

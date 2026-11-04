@@ -88,11 +88,19 @@ def load_pop(
     start: date | None = None,
     end: date | None = None,
     bundle_dir: Path = HUB_BUNDLE_DIR,
+    extra: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """동봉 유동인구 → 표준 패널 (데이터 설계 5장). count는 추정치라 없음(None)."""
+    """동봉 유동인구 → 표준 패널 (데이터 설계 5장). count는 추정치라 없음(None).
+
+    extra는 허브에서 보충한 날(같은 칼럼: date, emd_cd, visit, resident, worker).
+    동봉본과 겹치는 날은 동봉본을 씁니다.
+    """
     if metric_id not in POP_METRICS:
         raise KeyError(f"모르는 지표: {metric_id}")
     raw = _pop_raw(bundle_dir)
+    if extra is not None and not extra.empty:
+        extra = extra[~extra["date"].isin(set(raw["date"]))]
+        raw = pd.concat([raw, extra.astype({"emd_cd": str})], ignore_index=True)
     df = raw[["date", "emd_cd", POP_METRICS[metric_id]]].rename(columns={POP_METRICS[metric_id]: "value"})
     df = df.assign(date=pd.to_datetime(df["date"]).dt.date)
     if start:
