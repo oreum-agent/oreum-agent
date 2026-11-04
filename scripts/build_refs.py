@@ -34,8 +34,18 @@ MISMATCH_KM = 6.0  # 자기 행정동 중심에서 이보다 멀고
 MISMATCH_RATIO = 2.5  # 다른 행정동 중심보다 이 배수 이상 멀면 주소가 틀린 것으로 봄
 # 섬은 정류소 거리로 이어지지 않으므로 뱃길로 연결되는 곳을 직접 적습니다.
 MANUAL_ADJ = [("우도면", "성산읍"), ("우도면", "구좌읍")]
-# 버스 정류소가 없는 섬은 면사무소 부근 좌표를 씁니다.
+# 섬은 주소 없는 정류소가 많아 면 소재지 부근 좌표를 중심점으로 씁니다.
 MANUAL_CENTROID = {"우도면": (33.5068, 126.9536), "추자면": (33.9549, 126.2995)}
+# 섬은 이 범위 안의 정류소만 받습니다 (가까운 본섬 항구 정류소가 섬으로 잘못 가지 않게).
+ISLAND_BOX = {
+    "우도면": (33.485, 33.530, 126.935, 126.975),  # 위도 최소·최대, 경도 최소·최대
+    "추자면": (33.900, 34.010, 126.250, 126.380),
+}
+
+
+def in_island(name: str, c: tuple[float, float]) -> bool:
+    lat0, lat1, lon0, lon1 = ISLAND_BOX[name]
+    return lat0 <= c[0] <= lat1 and lon0 <= c[1] <= lon1
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -146,6 +156,17 @@ def build() -> None:
 
     centroid = centroids(assigned)
 
+    def candidates(c: tuple[float, float], city: str = "") -> list[dict]:
+        """좌표 c에 배정할 수 있는 행정동. 섬 안이면 그 섬만, 섬 밖이면 섬은 제외."""
+        for name in ISLAND_BOX:
+            if in_island(name, c):
+                return [e for e in emd if e["emd_nm"] == name]
+        return [
+            e
+            for e in emd
+            if e["emd_cd"] in centroid and e["emd_nm"] not in ISLAND_BOX and (not city or e["city"] == city)
+        ]
+
     # 주소와 좌표가 어긋난 정류소: 자기 행정동 중심에서 멀고(MISMATCH_KM 초과)
     # 다른 행정동 중심이 훨씬 가까우면(MISMATCH_RATIO배) 좌표 쪽 행정동으로 옮깁니다.
     moved = 0
@@ -154,9 +175,7 @@ def build() -> None:
         if not (hit and c):
             continue
         own = km(*c, *centroid[hit["emd_cd"]][:2])
-        near = min(
-            (e for e in emd if e["emd_cd"] in centroid), key=lambda e: km(*c, *centroid[e["emd_cd"]][:2])
-        )
+        near = min(candidates(c), key=lambda e: km(*c, *centroid[e["emd_cd"]][:2]))
         near_km = km(*c, *centroid[near["emd_cd"]][:2])
         if near["emd_cd"] != hit["emd_cd"] and own > MISMATCH_KM and own > MISMATCH_RATIO * near_km:
             assigned[i] = (s, near, "address_mismatch", near["city"])
@@ -169,8 +188,7 @@ def build() -> None:
     for s, hit, method, city in assigned:
         c = coords(s)
         if hit is None and c:
-            cands = [e for e in emd if e["emd_cd"] in centroid and (not city or e["city"] == city)]
-            hit = min(cands, key=lambda e: km(*c, *centroid[e["emd_cd"]][:2]))
+            hit = min(candidates(c, city), key=lambda e: km(*c, *centroid[e["emd_cd"]][:2]))
         rows.append(
             {
                 "station_id": s["stationId"],

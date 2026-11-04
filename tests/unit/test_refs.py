@@ -68,6 +68,16 @@ def test_정류소는_거의_모두_행정동에_연결된다():
     assert set(st["emd_cd"].dropna()) <= set(refs.emd()["emd_cd"])
 
 
+def test_섬에는_섬_안의_정류소만_배정된다():
+    # 종달항·성산항처럼 섬 가까운 본섬 항구 정류소가 섬으로 잘못 가면 인접표가 틀어짐
+    st = pd.read_csv(REF_DIR / "station_to_emd.csv", dtype={"emd_cd": str})
+    udo = st[st["emd_nm"] == "우도면"]
+    assert (udo["lon"] >= 126.935).all()
+    chuja = st[st["emd_nm"] == "추자면"]
+    assert len(chuja) > 0 and (chuja["lat"] >= 33.9).all()
+    assert not st[(st["lat"] >= 33.9) & (st["emd_nm"] != "추자면")].shape[0]
+
+
 def test_사건_후보_방어축제():
     ev = refs.events()
     row = ev[ev["name"].str.contains("제25회")].iloc[0]
