@@ -19,6 +19,7 @@ from oreum.config import HUB_BUNDLE_DIR
 from oreum.data import refs
 
 POP_FILE = "pop_daily.csv.gz"
+RAIN_FILE = "rain_daily.csv.gz"  # 기상청 ASOS 일강수 (scripts/build_rain_bundle.py)
 MANIFEST_FILE = "manifest.json"
 POP_ROWS_PER_DAY = {688, 774}  # 2023년부터 688, 2021년 이전 774 (연령대 체계 변경)
 POP_METRICS = {"pop_visit": "visit", "pop_resident": "resident", "pop_worker": "worker"}
@@ -118,6 +119,29 @@ def load_pop(
         synthetic=False,
     )
     return panel[PANEL_COLUMNS].reset_index(drop=True)
+
+
+@lru_cache(maxsize=4)
+def _rain_raw(bundle_dir: Path) -> pd.DataFrame:
+    return pd.read_csv(bundle_dir / RAIN_FILE, dtype={"stn_id": str}, encoding="utf-8")
+
+
+def rain_coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:
+    """동봉 강수가 덮는 기간. 없으면 None (판정 상한 «약함»)."""
+    m = manifest(bundle_dir).get("rain")
+    if not m or not (bundle_dir / RAIN_FILE).exists():
+        return None
+    return date.fromisoformat(m["start"]), date.fromisoformat(m["end"])
+
+
+def load_rain(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> pd.DataFrame | None:
+    """동봉 강수 → (date, stn_id, rain_mm). 기간을 다 덮지 못하면 None (엔진이 RAIN_MISSING으로 처리)."""
+    cov = rain_coverage(bundle_dir)
+    if cov is None or start < cov[0] or end > cov[1]:
+        return None
+    df = _rain_raw(bundle_dir)
+    df = df.assign(date=pd.to_datetime(df["date"]).dt.date)
+    return df[(df["date"] >= start) & (df["date"] <= end)].reset_index(drop=True)
 
 
 def coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:

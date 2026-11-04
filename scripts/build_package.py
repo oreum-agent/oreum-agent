@@ -36,7 +36,8 @@ SKIP = re.compile(r"(__pycache__|\.pyc$|\.gitkeep$)")
 KEY_PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),  # Anthropic 키
     re.compile(r"sk-proj-[A-Za-z0-9_-]{10,}"),  # OpenAI 프로젝트 키
-    re.compile(r"(?i)(JEJU_HUB_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY)\s*=\s*\S{8,}"),  # 값이 든 키 줄
+    # 값이 든 키 줄
+    re.compile(r"(?i)(JEJU_HUB_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|DATA_GO_KR_KEY)\s*=\s*\S{8,}"),
 ]
 PYTHON_SKIP = {"Lib/test", "Lib/idlelib", "Lib/site-packages", "include", "libs"}  # 실행에 필요 없는 큰 폴더
 

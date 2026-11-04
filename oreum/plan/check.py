@@ -99,10 +99,12 @@ def plan_check(
     *,
     today: date | None = None,
     hub_coverage: tuple[date, date] | None = None,
+    rain_coverage: tuple[date, date] | None = None,
 ) -> PlanCheck:
-    """계획 초안 점검. hub_coverage를 주지 않으면 동봉 허브 묶음의 기간을 씁니다."""
+    """계획 초안 점검. hub_coverage·rain_coverage를 주지 않으면 동봉 허브·강수 묶음의 기간을 씁니다."""
     today = today or date.today()
     coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
+    rain_cov = rain_coverage if rain_coverage is not None else bundle.rain_coverage()
     specs = {d.id: d for d in load_spec()}
     problems: list[Problem] = []
 
@@ -179,6 +181,13 @@ def plan_check(
                 add("EVENT_TOO_LONG", "error", f"targets[{i}]", msg, ["status"])
         if draft.period == "D" and not (draft.rain.use and draft.rain.source != "none"):
             add("RAIN_MISSING", "warn", "rain", "강수 자료 없이 판정하면 «약함»까지만 낼 수 있습니다")
+        elif draft.period == "D" and draft.rain.source == "kma_asos":
+            need = (min(t.start for t in draft.targets) - timedelta(days=rules.windows.baseline_days),
+                    max(t.end for t in draft.targets))  # fmt: skip
+            if rain_cov is None or need[0] < rain_cov[0] or need[1] > rain_cov[1]:
+                have = f"{rain_cov[0]}~{rain_cov[1]}" if rain_cov else "없음"
+                msg = f"동봉 강수 자료({have})가 이 기간을 덮지 않아 «약함»까지만 낼 수 있습니다"
+                add("RAIN_MISSING", "warn", "rain", msg)
     if draft.kind == "islandwide":
         add(
             "ISLANDWIDE",

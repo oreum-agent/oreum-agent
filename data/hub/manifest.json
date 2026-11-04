@@ -19,5 +19,20 @@
     ],
     "rows": 11567,
     "emd_per_day": 43
+  },
+  "rain": {
+    "name_ko": "기상청 ASOS 일강수",
+    "source": "기상청 지상(종관, ASOS) 일자료 조회서비스 (공공데이터포털 Open API)",
+    "file": "rain_daily.csv.gz",
+    "stations": [
+      "184",
+      "185",
+      "188",
+      "189"
+    ],
+    "start": "2019-01-01",
+    "end": "2026-11-03",
+    "rows": 11456,
+    "wet_days_ge_1mm": 2844
   }
 }

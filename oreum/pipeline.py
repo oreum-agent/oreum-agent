@@ -107,21 +107,28 @@ def load_panel(
             panel.attrs["hub_note"] = (
                 f"허브에서 {hub.calls_used}회 호출로 보충했습니다" if hub.calls_used else None
             )
-            return panel, None
+            return panel, _rain_for(plan, rng.start, rng.end)
         short = _short_start(plan, rules, cov)
         if short is not None:  # 앞쪽만 모자라고 판정에 꼭 필요한 기간은 있음 → 있는 만큼으로 분석
             panel = bundle.load_pop(plan.metric_id, short, rng.end)
             panel.attrs["hub_note"] = (
                 f"동봉 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
             )
-            return panel, None
+            return panel, _rain_for(plan, short, rng.end)
         have = f"{cov[0]}~{cov[1]}" if cov else "없음"
         if hub.note:
             have += f". {hub.note}"
         raise NotReady(
             "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 동봉 데이터({have})가 덮지 않습니다"
         )
-    return bundle.load_pop(plan.metric_id, rng.start, rng.end), None  # 강수 자료(ASOS)는 키를 받은 뒤 연결
+    return bundle.load_pop(plan.metric_id, rng.start, rng.end), _rain_for(plan, rng.start, rng.end)
+
+
+def _rain_for(plan: PlanDraft, start: date, end: date):
+    """일 단위 허브 계획이 강수를 쓰면 동봉 기상청 ASOS 일강수. 기간을 못 덮으면 None (RAIN_MISSING)."""
+    if plan.period != "D" or not plan.rain.use or plan.rain.source != "kma_asos":
+        return None
+    return bundle.load_rain(start, end)
 
 
 def _short_start(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> date | None:

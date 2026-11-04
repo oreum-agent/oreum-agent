@@ -80,7 +80,11 @@ def build_pop() -> dict:
 
 
 def main() -> None:
+    path = OUT / MANIFEST_FILE
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     manifest = {"built": date.today().isoformat(), "pop": build_pop()}
+    if "rain" in old:  # 강수는 scripts/build_rain_bundle.py가 따로 만듦 → 그대로 둠
+        manifest["rain"] = old["rain"]
     (OUT / MANIFEST_FILE).write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
