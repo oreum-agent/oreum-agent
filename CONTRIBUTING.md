@@ -1,88 +1,172 @@
 # 개발 컨벤션
 
-오름을 함께 만들 때 지키는 규칙입니다. 노션 «개발 컨벤션» 페이지와 내용이 같습니다. 둘이 다르면 이 파일이 맞습니다.
+오름을 함께 만들 때 지키는 규칙입니다. 노션 «개발 컨벤션» 페이지와 내용이 같고, 둘이 다르면 이 파일이 맞습니다.
 
 처음이라면 [docs/setup.md](docs/setup.md)로 개발 환경부터 맞추세요.
 
-## 1. 브랜치
+## 1. 브랜치 전략 (축소판 Git Flow)
 
-| 브랜치 | 용도 |
-| --- | --- |
-| `main` | 제출본. `develop`에서만 PR로 머지합니다 |
-| `develop` | 기본 브랜치. 모든 작업 PR은 여기로 보냅니다 |
-| `feat/#이슈-설명` | 기능 (예: `feat/#3-gate-rules`) |
-| `fix/#이슈-설명` | 버그 수정 |
-| `docs/#이슈-설명` | 문서·기획서 |
-| `test/#이슈-설명` | 테스트·골든셋만 바꿀 때 |
-| `chore/#이슈-설명` | 빌드·CI·패키징·정리 |
-
-- 이슈를 먼저 만들고 그 번호로 브랜치를 땁니다. 이슈 없이 시작한 작은 일은 번호를 빼도 됩니다.
-- `main`, `develop`에 직접 push하지 않습니다. 무료 플랜이라 GitHub가 막아 주지 않으니 둘이 지킵니다.
-- 브랜치는 하루~이틀 안에 PR로 닫습니다. 길어지면 나눕니다.
-
-## 2. 커밋
-
-```
-<type>: <한국어 요약, 50자 안쪽>
-
-<필요하면 본문: 왜 바꿨는지>
+```mermaid
+gitGraph
+  commit id: "init"
+  branch develop
+  checkout develop
+  commit id: "setup"
+  branch feat/#3-gate-rules
+  checkout feat/#3-gate-rules
+  commit id: "gate"
+  checkout develop
+  merge feat/#3-gate-rules
+  branch feat/#5-planner
+  checkout feat/#5-planner
+  commit id: "planner"
+  checkout develop
+  merge feat/#5-planner
+  checkout main
+  merge develop tag: "v0.1.0"
 ```
 
-| type | 쓰는 때 |
+| 브랜치 | 역할 | 분기 → 머지 |
+| --- | --- | --- |
+| `main` | 제출본 | `develop`에서만 머지 |
+| `develop` | 개발 통합 (기본 브랜치) | 작업 브랜치가 모이는 곳 |
+| `feat/#이슈-내용` | 기능 개발 | develop → develop |
+| `fix/#이슈-내용` | 버그 수정 | develop → develop |
+| `docs/#이슈-내용` | 문서·기획서 | develop → develop |
+| `hotfix/#이슈-내용` | 제출본 긴급 수정 | main → main, 이후 develop에도 반영 |
+
+브랜치명 예시: `feat/#3-gate-rules`, `fix/#12-cp949-header`, `docs/#20-manual`
+
+**운영 규칙**
+
+- `main`, `develop`에 직접 push하지 않습니다. PR + 리뷰 1명 + CI 통과가 필수입니다. 무료 플랜이라 GitHub가 막아 주지 않으니 둘이 지킵니다.
+- 작업 브랜치 → develop, develop → main 모두 **Merge commit**으로 합니다 (Squash·Rebase 안 씀). 머지 후 작업 브랜치는 지웁니다.
+- main에 머지할 때 버전 태그(`v0.1.0`)를 붙입니다. 문제가 생기면 이전 태그로 되돌립니다. 제출본은 `v1.0.0`.
+- 한 이슈에 한 PR, PR은 +1000줄 이내로 합니다. 자동 생성 파일(`uv.lock`, `requirements.lock`)과 데이터 묶음(`data/hub/`, `data/synthetic/`)은 줄 수에서 뺍니다.
+- 이슈 없이 시작한 작은 일은 브랜치명에서 번호를 빼도 됩니다.
+
+## 2. 커밋 · PR · 이슈
+
+형식: `type(scope): 무엇을 왜` (요약은 한국어, 50자 안쪽)
+
+| type | 용도 |
 | --- | --- |
 | `feat` | 기능 추가 |
 | `fix` | 버그 수정 |
-| `docs` | 문서 |
-| `test` | 테스트·골든셋 |
-| `refactor` | 동작은 그대로, 구조만 |
-| `chore` | 설정·CI·의존성·패키징 |
+| `refactor` | 동작 변화 없는 코드 개선 (파일명 변경·삭제 포함) |
+| `style` | 포맷·린트만 수정 |
+| `docs` | 문서 수정 |
+| `test` | 테스트·골든셋 추가·수정 |
+| `chore` | 설정·패키지·빌드·패키징 |
+| `ci` | GitHub Actions |
 
-- 요약은 "~한다"가 아니라 "~ 추가", "~ 수정"처럼 명사형으로 끝냅니다. 예: `feat: gate G3 증감률·수준 동시 반출 차단`
+| scope | 대상 |
+| --- | --- |
+| `app` | `app/` 화면 |
+| `engine` | `oreum/analysis/`, `oreum/gate/`, `rules.yaml` (판정·반출 점검) |
+| `agent` | `oreum/plan/`, `oreum/llm/` (계획 루프·설명·프롬프트) |
+| `data` | `oreum/data/`, `scripts/`, `data/` (수집·참조표·묶음·가상 데이터) |
+| `report` | `oreum/report/` (그림·보고서·재방문 코드·문구) |
+| `infra` | `.github/`, `packaging/` |
+| (생략) | 문서 |
+
+예시
+
+```
+feat(engine): gate G3 증감률·수준 동시 반출 차단
+fix(data): cp949 센터 CSV 헤더 인식 오류 수정
+test(engine): E-02 효과 0% 오탐률 골든셋 추가
+feat(agent)!: AnalysisPlan 필드 구조 변경
+chore(infra): 제출 zip 패키징 스크립트 추가
+```
+
+- 큰 호환성 변경(스키마·재방문 코드 비트 구조 등)은 type 뒤에 `!`를 붙입니다.
 - 한 커밋에는 한 가지 일만. 서식 정리와 동작 변경을 섞지 않습니다.
 - AI 도구로 만든 커밋은 `Co-Authored-By:` 줄을 남깁니다 (대회 규칙: 사용 AI 명시).
+- PR·이슈 제목은 커밋과 같은 형식, 접두어는 소문자.
+- PR 본문은 템플릿(관련 이슈 `closes #12`, 변경 내용, 확인 방법, 데이터 점검 3개)을 채웁니다. `engine`·`agent` PR은 골든셋 결과를 첨부합니다 (6장).
 
-## 3. PR
+## 3. 레포 구조
 
-- `develop`으로 보냅니다. 템플릿(`.github/pull_request_template.md`)의 데이터 점검 3개를 모두 체크합니다.
-- 제목은 커밋 요약 형식과 같습니다.
-- CI(`security`, 그리고 추가될 `test`)가 통과해야 머지합니다.
-- 상대가 한 번 보고 머지합니다. 급하면 셀프 머지하되 PR 본문에 이유를 적습니다.
-- 머지 방식은 Squash and merge. 작업 브랜치는 머지 후 지웁니다.
-- 판정 코드나 `rules.yaml`을 바꾼 PR은 전체 골든셋 결과(`tests/golden/report_effect.md`)를 함께 올립니다.
-- 프롬프트를 바꾼 PR은 계획 골든셋(LLM) 결과를 함께 올립니다.
+```
+oreum-agent/
+├─ app/                 # Streamlit 화면 (main.py, views/, components/)
+├─ oreum/
+│  ├─ schema/           # pydantic 모델 (스키마 설계 1:1)
+│  ├─ spec/             # spec_dict 로드, search_spec
+│  ├─ plan/             # plan_check, planner(LLM 루프), form(폼 모드)
+│  ├─ data/             # hub_client, bundle, profile_csv, panel, rain
+│  ├─ analysis/         # estimate_effect, falsify
+│  ├─ gate/             # G1~G5
+│  ├─ report/           # 그림, docx, 템플릿, revisit_code, messages
+│  └─ llm/              # 클라이언트, payload(화이트리스트), prompts/
+├─ data/
+│  ├─ hub/  ref/  synthetic/   # 레포에 올림
+│  └─ cache/                    # 레포 제외
+├─ rules.yaml  spec_dict.json
+├─ scripts/             # 수집·가공·패키징 (앱이 import하지 않음)
+├─ experiments/         # 실험 코드·노트북 (앱이 import하지 않음)
+├─ tests/  unit/ golden/ fixtures/
+├─ packaging/           # start.bat, 임베디드 Python 설정
+└─ docs/
+```
 
-## 4. 코드
+## 4. 코드 (Python)
 
-- Python 3.11. 타입 힌트를 씁니다. 입·출력 객체는 `oreum/schema/`의 pydantic 모델입니다.
-- 포맷·린트는 ruff 하나로 합니다. 커밋 전에 `ruff format .`과 `ruff check .`을 돌립니다.
-- 이름은 영어(`snake_case`, 클래스는 `PascalCase`), 주석·docstring·화면 문구는 한국어.
-- 화면 문구는 `oreum/report/messages.py` 한 곳에만 둡니다. 코드 곳곳에 한국어 문장을 흩어 두지 않습니다.
-- 숫자 기준값(19, 0.05, 10 미만 등)은 `rules.yaml`에만 둡니다. 코드에 직접 쓰지 않습니다.
-- 도구 함수는 서로를 부르지 않습니다. 순서는 실행 관리(`app/` 쪽)만 정합니다. 예외는 `render_report`가 `gate`를 부르는 것 하나입니다.
-- 같은 입력과 시드면 같은 출력이 나와야 합니다. 무작위가 필요하면 `numpy.random.default_rng(seed)`를 인자로 받습니다.
+| 대상 | 규칙 | 예시 |
+| --- | --- | --- |
+| 파일·모듈 | snake_case | `profile_csv.py` |
+| 함수·변수 | snake_case | `estimate_effect`, `placebo_count` |
+| 클래스 | PascalCase | `AnalysisPlan` |
+| 상수 | UPPER_SNAKE_CASE | `HUB_PAGE_LIMIT` |
+| pydantic 모델 | 용도 접미사 | `PlanDraft`, `EffectResult`, `GateReport` |
+| 도구 함수 | 도구(API) 설계의 이름 그대로 | `search_spec`, `plan_check`, `fetch_hub` |
+| 오류 코드 | UPPER_SNAKE_CASE, 도구 설계 9장 | `PER_EMD_ONLY` |
+| 테스트 | `test_` + 무엇을 확인하는지 (한국어 가능) | `test_증감률과_수준그림_동시반출_차단` |
 
-## 5. 데이터·보안 (반드시)
+**구조 규칙**
 
-- 센터 데이터(반출 가능·불가 모두)는 레포에 올리지 않습니다. 데이터 파일은 `data/hub/`, `data/synthetic/`에만 둡니다. CI가 검사합니다.
-- `data/cache/`는 커밋하지 않습니다 (`.gitignore`).
-- API 키는 `.env`에만. 코드·로그·오류 메시지·스크린샷에 키를 남기지 않습니다. 키를 출력해야 하면 앞 4자리만.
-- `df.head()`, `print(df)` 같은 데이터 샘플 출력 코드를 남기지 않습니다. 로그에는 행 수·기간·해시·스칼라만.
-- LLM으로 가는 데이터는 `oreum/llm/payload.py`의 직렬화 함수만 거칩니다. 다른 곳에서 messages를 만들지 않습니다.
+- 호출 방향은 화면(`app/`) → 실행 관리 → 도구 한 방향입니다. 도구끼리 서로 부르지 않습니다. 예외는 `render_report`가 `gate`를 부르는 것 하나.
+- 입·출력은 `oreum/schema/`의 pydantic 모델입니다. dict를 주고받지 않습니다.
+- 숫자 기준값(19, 0.05, 10 미만 등)은 `rules.yaml`에만 둡니다. 값마다 근거(문서 절·출처)를 주석으로 적습니다.
+- 화면 문구는 `oreum/report/messages.py` 한 곳에만 둡니다.
+- 같은 입력·시드면 같은 출력. 무작위는 `numpy.random.default_rng(seed)`를 인자로 받습니다.
+- 주석·docstring·화면 문구는 한국어, 이름은 영어.
+
+도구: ruff(포맷·린트), pytest, uv
+
+## 5. AI (계획 루프·설명)
+
+| 대상 | 규칙 | 이유 |
+| --- | --- | --- |
+| 프롬프트 | 코드에 문자열로 쓰지 않고 `oreum/llm/prompts/`에 파일로 둡니다 (`plan.v1.md`처럼 버전을 파일명에). 바꾸면 버전을 올리고 PR 리뷰 | 프롬프트 변경은 동작 변경이므로 추적 필요 |
+| 모델명 | 코드에 직접 쓰지 않고 `rules.yaml`의 `llm` 항목에서만 | 모델 교체가 설정 한 줄 |
+| LLM 입력 | `oreum/llm/payload.py`의 화이트리스트 직렬화 함수만 거칩니다 | 센터 데이터가 밖으로 나가지 않게 (테스트로 강제) |
+| 샘플링 파라미터 | temperature 등을 보내지 않습니다 | 최신 모델은 400 오류. 재현성은 잠긴 계획으로 보장 |
+| 평가 세트 | `tests/golden/`. 모델·프롬프트·`rules.yaml` 변경 PR에 결과 첨부 | 성능이 떨어지는 변경을 머지 전에 확인 |
+| 실험 코드 | `experiments/`에 두고 `oreum/`·`app/`에서 import 금지 | 노트북 코드가 제출 코드에 섞이지 않게 |
+| 시험 데이터 | 센터 데이터 금지, 가상 데이터만 | 반출 규정 |
 
 ## 6. 테스트
 
-| 종류 | 위치 | 언제 |
+| 종류 | 명령 | 언제 |
 | --- | --- | --- |
-| 단위 테스트 | `tests/unit/` | 도구를 바꿀 때마다. PR마다 CI |
-| 빠른 골든셋 | `pytest -m golden_fast` | PR마다 CI |
-| 전체 골든셋 | `python tests/golden/run_golden.py --reps 200` | 판정 코드·`rules.yaml` 변경 후, 제출 전 |
-| LLM 골든셋 | `python tests/golden/run_golden.py --plan-llm --runs 3` | 프롬프트·모델 변경 후 (비용 약 $0.2) |
+| 단위 테스트 | `uv run pytest tests/unit` | PR마다 CI |
+| 빠른 골든셋 | `uv run pytest -m golden_fast` | PR마다 CI |
+| 전체 골든셋 | `uv run python tests/golden/run_golden.py --reps 200` | `engine` 변경 후, 제출 전 |
+| LLM 골든셋 | `uv run python tests/golden/run_golden.py --plan-llm --runs 3` | `agent` 변경 후 (약 $0.2) |
 
 - 판정(`analysis/`)과 반출 점검(`gate/`)은 단위 테스트 없이 머지하지 않습니다.
-- 테스트 이름은 무엇을 확인하는지 한국어로 적어도 됩니다 (`def test_증감률과_수준그림_동시반출_차단():`).
 - 골든셋 ID(E-, G-, P-, S-)와 요구사항 ID(FR-, NFR-)는 노션 «골든셋 설계», «요구사항 명세»를 따릅니다.
 
-## 7. 문서
+## 7. 데이터·보안 (반드시)
+
+- 센터 데이터(반출 가능·불가 모두)는 레포에 올리지 않습니다. 데이터 파일은 `data/hub/`, `data/synthetic/`에만 둡니다. CI가 검사합니다.
+- `data/cache/`는 커밋하지 않습니다.
+- API 키는 `.env`에만. 코드·로그·오류 메시지·스크린샷에 남기지 않습니다. 보여야 하면 앞 4자리만.
+- `df.head()`, `print(df)` 같은 데이터 샘플 출력 금지. 로그에는 행 수·기간·해시·스칼라만.
+
+## 8. 문서
 
 - 설계가 바뀌면 노션 설계 문서를 먼저 고치고, PR 본문에 어느 문서를 고쳤는지 적습니다.
 - 버전 표기: 앱 `app_version`, `rules.yaml`의 `version`, `spec_dict` 해시. 셋 다 보고서 바닥글에 나옵니다.
