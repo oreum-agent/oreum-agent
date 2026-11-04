@@ -1,0 +1,53 @@
+# CodeRabbit AI 리뷰 설정. PR을 올리면 요약과 줄별 리뷰 댓글을 한국어로 남깁니다.
+# 설정 항목: https://docs.coderabbit.ai/reference/configuration
+language: "ko-KR"
+
+reviews:
+  profile: "chill"              # 사소한 스타일 지적은 줄이고 버그·규칙 위반 위주로
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["develop", "main"]
+  path_filters:
+    - "!data/**"                # 허브 묶음·참조표·가상 데이터는 리뷰하지 않음
+    - "!**/*.lock"
+    - "!uv.lock"
+    - "!docs/prototype/**"
+  path_instructions:
+    - path: "**/*.py"
+      instructions: |
+        이 프로젝트 규칙(CONTRIBUTING.md)에 어긋나는 부분을 지적해 주세요.
+        - 숫자 기준값(19, 0.05, 10 미만 등)을 코드에 직접 쓰지 말고 rules.yaml에서 읽어야 합니다.
+        - df.head(), print(df)처럼 데이터 행·값을 출력하거나 로그에 남기는 코드는 금지입니다.
+        - API 키를 출력·로그에 남기면 안 됩니다. 보여야 하면 앞 4자리만.
+        - 무작위는 numpy.random.default_rng(seed)를 인자로 받아야 합니다 (같은 입력·시드면 같은 출력).
+        - 입·출력은 oreum/schema/의 pydantic 모델을 씁니다.
+    - path: "oreum/analysis/**"
+      instructions: |
+        효과 판정 코드입니다. 노션 «골든셋 설계»의 E-01~E-10 기준을 깨뜨릴 수 있는 변경(가짜 사건 수 N 계산,
+        p = (count+1)/(N+1), 비교 지역 선택, 사전 추세·강수 하향 규칙)을 특히 꼼꼼히 봐 주세요.
+        새 로직에 단위 테스트가 없으면 지적해 주세요.
+    - path: "oreum/gate/**"
+      instructions: |
+        반출 사전 점검(G1~G5)입니다. R등급 출처가 하나라도 있으면 규칙이 적용되는지, 증감률 계열과 절대 수준값이
+        한 묶음에 함께 나갈 수 있는 경로가 없는지, 건수 10 미만 판단을 금액이 아닌 건수 칼럼으로 하는지 확인해 주세요.
+    - path: "oreum/llm/**"
+      instructions: |
+        LLM으로 가는 데이터는 oreum/llm/payload.py의 화이트리스트 직렬화 함수만 거쳐야 합니다. 그 밖에서 messages를
+        만들면 지적해 주세요. 모델명은 rules.yaml에서만 읽고, temperature 등 샘플링 파라미터를 보내면 안 됩니다.
+        프롬프트 문장은 코드 문자열이 아니라 oreum/llm/prompts/ 파일에 있어야 합니다.
+    - path: "scripts/**"
+      instructions: |
+        개발용 수집·가공 스크립트입니다. 허브 API는 limit 최대 100, 403·429는 즉시 중단, 키는 로그에서 가려야 합니다.
+        oreum/·app/ 코드가 scripts/를 import하면 지적해 주세요.
+    - path: "app/**"
+      instructions: |
+        화면 문구는 oreum/report/messages.py에서만 가져와야 하고, 사용자에게 보이는 문구는 한국어여야 합니다.
+
+chat:
+  auto_reply: true
