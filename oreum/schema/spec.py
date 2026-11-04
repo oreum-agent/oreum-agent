@@ -38,6 +38,7 @@ class SpecDataset(Model):
     region_level: RegionLevel
     whole_region_one_file: bool | None = None
     keywords: list[str] = []
+    description: str = ""
     columns: list[SpecColumn]
     metrics: list[str] = []
     fingerprint: list[str]
@@ -54,3 +55,18 @@ class SpecDataset(Model):
         if not self.id.startswith(self.source + ":"):
             raise ValueError(f"{self.id}: id 접두어와 source({self.source})가 다릅니다")
         return self
+
+
+class SpecHit(Model):
+    """search_spec 결과 한 줄. LLM에 그대로 보여 주는 요약이라 칼럼 전체는 넣지 않습니다."""
+
+    id: str
+    name_ko: str
+    score: float
+    matched: list[str]
+    source: Source
+    grade: Grade
+    period: Period
+    region_level: RegionLevel
+    available_from: str | None = None
+    metrics: list[str] = []

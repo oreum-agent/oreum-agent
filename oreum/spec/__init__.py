@@ -1,1 +1,177 @@
-"""명세 사전(spec_dict) 로드와 search_spec."""
+"""명세 사전(spec_dict) 로드와 search_spec.
+
+검색은 임베딩 없이 키워드 + 동의어 + 한글 2글자 조각(bigram)으로 합니다 (노션 «데이터 수집 전략» 검색 절).
+대상이 74종뿐이고, 같은 질문에 늘 같은 순위가 나와야(재현성) 하며, 오프라인에서 돌아야 하기 때문입니다.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from oreum.config import SPEC_DICT_PATH
+from oreum.data import refs
+from oreum.schema import SpecDataset, SpecHit
+from oreum.schema.common import RegionLevel, Source
+
+# 필드별 가중치: 이름에 맞으면 가장 강하고, 설명문은 약하게.
+FIELD_WEIGHTS = {"name": 3.0, "keywords": 2.0, "columns": 1.0, "description": 0.5}
+# 부분 일치(조각 겹침)는 이 비율 이상일 때만, 완전 일치의 절반 무게로 셉니다.
+PARTIAL_MIN = 0.5
+# 동봉 허브 데이터는 바로 쓸 수 있고, 읍면동·법정동 단위가 오름의 분석 단위라 조금 앞세웁니다.
+SOURCE_PRIOR = {"hub": 0.5, "center": 0.0}
+LEVEL_PRIOR = {"emd": 0.3, "bjd": 0.3, "station": 0.1, "observatory": 0.0, "grid": -0.3, "none": 0.0}
+# 질문에 읍면동 이름이 있으면 지역별로 나뉜 데이터를 더 앞세웁니다 (LEVEL_PRIOR 대신).
+REGION_NAMED_PRIOR = {"emd": 1.5, "bjd": 1.5}
+OLD_VERSION_PRIOR = -0.3  # _v01: 같은 데이터의 _v02가 있음
+NO_METRIC_PRIOR = -1.0  # 정류소 위치표처럼 셀 지표가 없는 데이터
+# 동의어로 펼친 단어는 사용자가 직접 쓴 단어보다 약하게 셉니다.
+EXPANDED_WEIGHT = 0.7
+TOKEN_RE = re.compile(r"[A-Za-z가-힣][0-9A-Za-z가-힣]*")
+# 모든 데이터가 제주 데이터라 구분에 도움이 안 되는 말
+STOPWORDS = {"제주", "제주도", "제주시", "서귀포", "서귀포시", "전체", "현황", "정보", "데이터"}
+JOSA = ("으로", "에서", "에게", "이", "가", "을", "를", "은", "는", "의", "에", "로", "와", "과", "도")
+
+
+@lru_cache(maxsize=2)
+def _load(path: Path) -> tuple[str, tuple[SpecDataset, ...]]:
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    return hashlib.sha256(raw).hexdigest()[:12], tuple(
+        SpecDataset.model_validate(d) for d in data["datasets"]
+    )
+
+
+def load_spec(path: Path = SPEC_DICT_PATH) -> list[SpecDataset]:
+    return list(_load(path)[1])
+
+
+def spec_hash(path: Path = SPEC_DICT_PATH) -> str:
+    """실행 기록·보고서 바닥글에 남기는 명세 사전 해시 (12자)."""
+    return _load(path)[0]
+
+
+def get_spec(dataset_id: str, path: Path = SPEC_DICT_PATH) -> SpecDataset:
+    for d in _load(path)[1]:
+        if d.id == dataset_id:
+            return d
+    raise KeyError(f"명세 사전에 없는 데이터: {dataset_id}")
+
+
+def _bigrams(text: str) -> set[str]:
+    text = text.replace(" ", "")
+    return {text[i : i + 2] for i in range(len(text) - 1)} if len(text) > 1 else {text}
+
+
+def _strip_josa(token: str) -> str:
+    """«소비가» → «소비», «연동과» → «연동». 세 글자 이상 낱말 끝의 조사 하나만 뗍니다."""
+    for j in JOSA:
+        if len(token) - len(j) >= 2 and token.endswith(j):
+            return token[: -len(j)]
+    return token
+
+
+def query_terms(query: str) -> dict[str, tuple[float, list[str]]]:
+    """질문 → {개념: (무게, 찾아볼 단어들)}.
+
+    질문의 낱말은 그 자체가 개념(무게 1.0)이고, 동의어 사전에 있는 말은 펼친 단어들을 한 개념으로 묶습니다
+    (무게 0.7, 펼친 단어 중 가장 잘 맞는 것 하나만 셈). 숫자(날짜·금액)와 STOPWORDS는 뺍니다.
+    """
+    tokens = [_strip_josa(t) for t in TOKEN_RE.findall(query)]
+    concepts: dict[str, tuple[float, list[str]]] = {
+        t: (1.0, [t]) for t in tokens if len(t) >= 2 and t not in STOPWORDS
+    }
+    compact = query.replace(" ", "")
+    for term, expands in sorted(refs.synonyms().items()):
+        # 한 글자 동의어(비)는 낱말로 따로 쓴 경우에만 («소비가»의 «비»는 아님)
+        if term in tokens or (len(term) >= 2 and term in compact):
+            concepts[f"{term}→"] = (EXPANDED_WEIGHT, expands)
+    return concepts
+
+
+@lru_cache(maxsize=1)
+def _region_words() -> frozenset[str]:
+    """읍면동·법정동 이름과 끝 글자(읍·면·동)를 뗀 이름 («애월읍», «애월»)."""
+    names = set(refs.emd()["emd_nm"]) | set(refs.bjd_to_emd()["bjd_nm"])
+    stems = {n[:-1] for n in names if len(n) >= 3}
+    return frozenset(names | stems)
+
+
+def mentions_region(query: str) -> bool:
+    words = _region_words()
+    return any(_strip_josa(t) in words or t in words for t in TOKEN_RE.findall(query))
+
+
+def _fields(d: SpecDataset) -> dict[str, str]:
+    return {
+        "name": d.name_ko,
+        "keywords": " ".join(d.keywords),
+        "columns": " ".join(c.ko for c in d.columns if c.role != "ignore"),
+        "description": d.description,
+    }
+
+
+def _term_score(term: str, fields: dict[str, str]) -> float:
+    best = 0.0
+    grams = _bigrams(term)
+    for name, text in fields.items():
+        w = FIELD_WEIGHTS[name]
+        if term in text:
+            best = max(best, w)
+            continue
+        if len(term) >= 3:
+            overlap = len(grams & _bigrams(text)) / len(grams)
+            if overlap >= PARTIAL_MIN:
+                best = max(best, w * overlap * 0.5)
+    return best
+
+
+def search_spec(
+    query: str,
+    k: int = 5,
+    source: Source | None = None,
+    region_level: RegionLevel | None = None,
+    path: Path = SPEC_DICT_PATH,
+) -> list[SpecHit]:
+    """질문에 맞는 데이터 후보를 점수 순으로 k개. 하나도 맞지 않으면 빈 목록.
+
+    같은 점수는 id 순이라 같은 질문에는 늘 같은 결과가 나옵니다.
+    """
+    terms = query_terms(query)
+    level_prior = {**LEVEL_PRIOR, **REGION_NAMED_PRIOR} if mentions_region(query) else LEVEL_PRIOR
+    hits = []
+    for d in _load(path)[1]:
+        if (source and d.source != source) or (region_level and d.region_level != region_level):
+            continue
+        fields = _fields(d)
+        scored = []
+        for w, words in terms.values():
+            best = max(words, key=lambda x: _term_score(x, fields))
+            scored.append((best, w * _term_score(best, fields)))
+        matched = list(dict.fromkeys(t for t, s in scored if s > 0))
+        if not matched:
+            continue
+        score = sum(s for _, s in scored) + SOURCE_PRIOR[d.source] + level_prior[d.region_level]
+        if d.name_ko.endswith("_v01"):
+            score += OLD_VERSION_PRIOR
+        if not d.metrics:
+            score += NO_METRIC_PRIOR
+        hits.append(
+            SpecHit(
+                id=d.id,
+                name_ko=d.name_ko,
+                score=round(score, 3),
+                matched=matched,
+                source=d.source,
+                grade=d.grade,
+                period=d.period,
+                region_level=d.region_level,
+                available_from=d.available_from,
+                metrics=d.metrics,
+            )
+        )
+    hits.sort(key=lambda h: (-h.score, h.id))
+    return hits[:k]

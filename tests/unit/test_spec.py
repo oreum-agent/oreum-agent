@@ -1,0 +1,82 @@
+"""명세 사전(spec_dict.json)과 search_spec."""
+
+import json
+
+import pytest
+
+from oreum.config import ROOT, SPEC_DICT_PATH
+from oreum.data.bundle import POP_METRICS
+from oreum.spec import get_spec, load_spec, query_terms, search_spec, spec_hash
+
+PLAN_CASES = [
+    json.loads(line) for line in (ROOT / "tests" / "golden" / "plan_cases.jsonl").open(encoding="utf-8")
+]
+
+
+def test_명세_사전은_허브_3종과_센터_71종():
+    specs = load_spec()
+    ids = [d.id for d in specs]
+    assert len(ids) == len(set(ids)) == 74
+    assert sum(i.startswith("hub:") for i in ids) == 3
+    assert sum(i.startswith("center:") for i in ids) == 71  # 데이터 목록 v12
+
+
+def test_센터_반출_불가_데이터는_R등급():
+    # 데이터 목록 v12: 경제·기업·외국인 포함 유동인구는 반출 불가, 교통·와이파이·환경은 가능
+    for d in load_spec():
+        if d.source == "center":
+            cat = d.id.split(":")[1].split("-")[0]
+            expect = "R" if cat in {"1", "2"} or d.id in {f"center:4-{i:02d}" for i in range(7, 16)} else "O"
+            assert d.grade == expect, d.id
+
+
+def test_허브_유동인구_지표는_동봉_파일과_같다():
+    assert get_spec("hub:583").metrics == list(POP_METRICS)
+
+
+def test_격자_데이터는_격자_단위로_분류():
+    # 법정동 칼럼이 같이 있어도 격자가 있으면 읍면동보다 작은 단위(G5)
+    for i in ("1-09", "1-10", "1-20", "4-07"):
+        assert get_spec(f"center:{i}").region_level == "grid"
+
+
+def test_카드_금액은_건수와_짝지어진다():
+    cols = {c.en: c for c in get_spec("center:1-08").columns}
+    assert cols["use_amt"].role == "amount" and cols["use_amt"].count_pair == "use_cnt"
+    assert cols["bjd"].role == "region"
+    assert cols["base_year_month"].format == "YYYYMM"
+
+
+def test_해시는_12자이고_파일이_같으면_같다():
+    h = spec_hash()
+    assert len(h) == 12 and h == spec_hash(SPEC_DICT_PATH)
+
+
+@pytest.mark.golden_fast
+@pytest.mark.parametrize("case", PLAN_CASES, ids=[c["id"] for c in PLAN_CASES])
+def test_골든_계획_문항의_정답_데이터가_상위_3위_안(case):
+    top = [h.id for h in search_spec(case["question"], k=3)]
+    assert set(top) & set(case["spec_hits"]), f"{case['id']}: {top}"
+
+
+def test_검색은_결정적이다():
+    q = "애월읍 외식업 매출 2026년 상반기 추이"
+    assert search_spec(q) == search_spec(q)
+
+
+def test_맞는_것이_없으면_빈_목록():
+    assert search_spec("asdf qwer") == []
+
+
+def test_출처_거르기():
+    hits = search_spec("방문객", source="hub")
+    assert hits and all(h.source == "hub" for h in hits)
+
+
+def test_한_글자_동의어는_낱말_안에서_펼치지_않는다():
+    assert "비→" not in query_terms("제주 전체 소비가 늘었나")
+    assert "비→" in query_terms("비 오는 날 방문객")
+
+
+def test_조사를_떼고_찾는다():
+    assert "소비" in query_terms("소비가 늘었나")
