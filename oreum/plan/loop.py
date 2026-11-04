@@ -74,6 +74,22 @@ PLAN_SCHEMA = {
             "type": "boolean",
             "description": "강수 자료로 비 온 날 민감도를 볼지 (일 단위 효과면 true 권장)",
         },
+        "filters": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "column": {
+                        "type": "string",
+                        "description": "search_spec 결과 dims의 영문 이름 (= 앞부분)",
+                    },
+                    "contains": {"type": "string", "description": "이 칸에 들어 있어야 할 말, 예: 한식"},
+                },
+                "required": ["column", "contains"],
+                "additionalProperties": False,
+            },
+            "description": "센터 데이터를 업종 등으로 거를 때만 (최대 3개). 그 밖에는 빈 배열",
+        },
     },
     "required": [
         "kind",
@@ -85,6 +101,7 @@ PLAN_SCHEMA = {
         "direction",
         "commercial",
         "rain_use",
+        "filters",
     ],
     "additionalProperties": False,
 }

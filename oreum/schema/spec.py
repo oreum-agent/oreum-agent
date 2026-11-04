@@ -72,3 +72,4 @@ class SpecHit(Model):
     available_from: str | None = None
     available_to: str | None = None
     metrics: list[str] = []
+    dims: list[str] = []  # 거를 수 있는 범주 칸 «영문=한국어» (센터 데이터만, 예: biz_mid_nm=중분류업종명)

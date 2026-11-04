@@ -190,6 +190,7 @@ def search_spec(
                 region_level=d.region_level,
                 available_from=d.available_from,
                 available_to=d.available_to,
+                dims=dim_columns(d),
                 metrics=d.metrics,
             )
         )
@@ -206,6 +207,28 @@ METRIC_FAMILY = {
     "rain": "weather",
     "temp": "weather",
 }
+
+
+def dim_columns(ds: SpecDataset) -> list[str]:
+    """거르기에 쓸 수 있는 범주 칸 «영문=한국어». 센터 데이터의 dim 칼럼 중 코드(_cd)·지역 칸은 뺍니다."""
+    if ds.source != "center":
+        return []
+    skip = {"city", "city_nm", "bjd", "bjd_nm", "emd_nm", "dstrct_se"}
+    return [
+        f"{c.en}={c.ko}"
+        for c in ds.columns
+        if c.role == "dim" and not c.en.endswith("_cd") and c.en not in skip
+    ]
+
+
+def metric_label(dataset_id: str, metric_id: str) -> str:
+    """화면용 지표 이름 (명세 칼럼의 한국어 이름, 예: pos_amt → 총매출액). 못 찾으면 metric_id 그대로."""
+    try:
+        ds = get_spec(dataset_id)
+        col = metric_column(ds, metric_id)
+        return next(c.ko for c in ds.columns if c.en == col) or metric_id
+    except (KeyError, StopIteration):
+        return metric_id
 
 
 def metric_column(ds: SpecDataset, metric_id: str) -> str:

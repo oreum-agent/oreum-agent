@@ -12,7 +12,7 @@ from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
 from oreum.report import messages as msg
 from oreum.schema.plan import DimFilter
-from oreum.spec import get_spec, load_spec
+from oreum.spec import get_spec, load_spec, metric_label
 
 ss = st.session_state
 
@@ -74,7 +74,7 @@ def ask_view(rules) -> None:
         loop = ss.get("loop")
         agent_log()
         if loop is not None and loop.status == "ask_user":
-            st.info(loop.ask.question)
+            st.info(msg.md(loop.ask.question))
             for i, opt in enumerate(loop.ask.options):
                 if st.button(opt, key=f"opt_{i}"):
                     with st.spinner("계획을 세우는 중입니다"):
@@ -147,7 +147,7 @@ def agent_log() -> None:
     if loop is not None and loop.log:
         with st.expander(msg.AGENT_LOG):
             for line in loop.log:
-                st.caption(line)
+                st.caption(msg.md(line))
 
 
 def _filter_box(draft, rules) -> None:
@@ -186,18 +186,19 @@ def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
     st.subheader(msg.REVIEW_TITLE)
-    st.write(f"**질문**: {draft.question}")
+    st.write(f"**질문**: {msg.md(draft.question)}")
     st.write(msg.KIND_TEXT[draft.kind])
     where = ", ".join(f"{t.emd_nm} ({t.start}~{t.end})" for t in draft.targets) or msg.FORM_ISLAND
-    st.write(f"**대상**: {where}")
-    st.write(f"**데이터**: {', '.join(draft.dataset_ids)} · 지표 {draft.metric_id}")
-    st.write(f"**받을 기간**: {check.fetch_range.start} ~ {check.fetch_range.end}")
+    st.write(f"**대상**: {msg.md(where)}")
+    names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
+    st.write(f"**데이터**: {names} · 지표 {metric_label(draft.dataset_ids[0], draft.metric_id)}")
+    st.write(msg.md(f"**받을 기간**: {check.fetch_range.start} ~ {check.fetch_range.end}"))
     st.write(f"**파일**: {msg.FILES_TEXT.format(auto=check.files.auto, manual=check.files.manual)}")
     st.write(f"**예상**: {msg.CAP_TEXT[check.expected.cap]}")
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
     for p in check.problems:
-        (st.error if p.severity == "error" else st.warning)(p.detail)
+        (st.error if p.severity == "error" else st.warning)(msg.md(p.detail))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
         st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤습니다 · 도구 {ss.loop.tool_calls}번 사용")

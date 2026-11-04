@@ -6,6 +6,16 @@
 APP_TITLE = "오름"
 APP_SUBTITLE = "제주 사업·행사 효과 판독"
 STEPS = ("① 묻기", "② 받기", "③ 받아 가기")
+
+
+def md(text: str) -> str:
+    """화면(마크다운)에 낼 문장의 «~»를 글자 그대로 보이게 합니다.
+
+    한 문장에 «~»가 두 번 있으면 그 사이가 취소선으로 바뀌기 때문입니다.
+    """
+    return str(text).replace("~", r"\~")
+
+
 INTRO_TITLE = "오름은 이렇게 씁니다"
 INTRO_STEPS = (
     ("① 묻기", "행사·사업과 날짜·지역을 적으면 분석 계획을 세웁니다. 계획은 확인하고 고칠 수 있습니다."),
@@ -65,6 +75,14 @@ FILTER_WORD_HINT = "예) 한식"
 FILTER_ADD = "거르기 넣기"
 FILTER_CLEAR = "거르기 지우기"
 FILTER_ON = "**거르기**: {col}에 «{word}» 글자가 든 행만"
+KIND_SHORT = {
+    "single": "한 곳 효과 판정",
+    "multi": "여러 곳 동시 효과 판정",
+    "staggered": "차례로 시작한 사업 효과 판정",
+    "status": "현황",
+    "islandwide": "제주 전체 이례성",
+}
+REVISIT_PREVIEW = "{kind} · {data} · {start}부터 {length}{unit}"
 KIND_TEXT = {
     "single": "효과 판정 — 한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
     "multi": "효과 판정 — 여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
@@ -134,6 +152,7 @@ ROUTE_TEXT = {
     "temporal": "같은 지역의 과거와 비교",
     "staggered": "시작 순서대로 비교",
 }
+RAIN_DONE = "했음 — 비 온 날 {days}일 빼고 {effect:+.1f}%"
 RAIN_TEXT = {
     "done": "했음",
     "missing": "강수 자료 없음",
@@ -143,6 +162,8 @@ RAIN_TEXT = {
 }
 DETAIL = "자세히"
 STATUS_TITLE = "현황"
+STATUS_NO_YOY = "동봉 데이터에 전년 같은 기간이 없어 전년 대비 증감률과 순위는 내지 않았습니다."
+FIGURES_TITLE = "그림과 표"
 LIMITS_TITLE = "한계"
 LIMITS_ALWAYS = [
     "유동인구는 통신 자료로 추정한 값입니다.",
@@ -157,6 +178,9 @@ GATE_BLOCKED = "반출 점검에 걸려 파일을 만들지 않았습니다"
 FILES_SAVED = "저장한 곳: {path}"
 REVISIT_TITLE = "재방문 코드"
 REVISIT_NOTE = "다음에 이 코드를 넣으면 같은 계획이 다시 나옵니다."
+REVISIT_FILTERS = (
+    "재방문 코드에는 거르기 조건이 담기지 않습니다. 다시 올 때 계획 확인 화면에서 넣어 주세요: {items}"
+)
 NEW_QUESTION = "새 질문"
 MAKE_REPORT = "보고서 만들기"
 EXPLAIN_SOURCE = {

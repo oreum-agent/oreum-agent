@@ -124,7 +124,10 @@ def plan_check(
     for i, f in enumerate(draft.filters):
         dims = {c.en: c.ko for d in datasets if d.source == "center" for c in d.columns if c.role == "dim"}
         if f.column not in dims:
-            choices = ", ".join(dims.values()) or "없음 (허브 데이터는 거를 칸이 없습니다)"
+            choices = (
+                ", ".join(f"{ko}({en})" for en, ko in dims.items())
+                or "없음 (허브 데이터는 거를 칸이 없습니다)"
+            )
             msg = f"거를 수 없는 칸입니다: {f.column}. 고를 수 있는 칸: {choices}"
             add("FILTER_COLUMN", "error", f"filters[{i}]", msg)
 
@@ -198,8 +201,15 @@ def plan_check(
 
     calls = sum(_hub_calls(d, rng, coverage, today) for d in datasets if d.source == "hub")
     if calls > HUB_DAILY_QUOTA * HUB_QUOTA_STOP:
-        end = coverage[1] if coverage else None
-        msg = f"허브 보충 호출이 {calls}회로 하루 한도를 넘습니다. {end}까지의 동봉 데이터로 분석합니다"
+        if coverage and rng.start < coverage[0]:
+            gap = f"{rng.start}~{coverage[0] - timedelta(days=1)}"
+        else:
+            gap = f"{coverage[1] + timedelta(days=1) if coverage else rng.start}~{rng.end}"
+        have = f"{coverage[0]}~{coverage[1]}" if coverage else "없음"
+        msg = (
+            f"동봉 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {calls:,}회 필요해 하루 한도를 "
+            "넘습니다. 동봉 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+        )
         add("HUB_QUOTA", "warn", "fetch_range", msg)
 
     months = _months(rng.start, rng.end)
