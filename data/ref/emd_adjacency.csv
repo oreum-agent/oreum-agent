@@ -7,7 +7,7 @@ emd_cd,emd_nm,neighbor_cd,neighbor_nm,min_station_km,method
 50110253,애월읍,50110670,외도동,0.08,station_distance
 50110253,애월읍,50130310,안덕면,1.48,station_distance
 50110256,구좌읍,50110259,조천읍,0.28,station_distance
-50110256,구좌읍,50110330,우도면,0.44,station_distance
+50110256,구좌읍,50110330,우도면,,manual
 50110256,구좌읍,50130259,성산읍,1.33,station_distance
 50110256,구좌읍,50130320,표선면,0.88,station_distance
 50110259,조천읍,50110256,구좌읍,0.28,station_distance
@@ -16,8 +16,8 @@ emd_cd,emd_nm,neighbor_cd,neighbor_nm,min_station_km,method
 50110259,조천읍,50130253,남원읍,0.06,station_distance
 50110310,한경면,50110250,한림읍,0.30,station_distance
 50110310,한경면,50130250,대정읍,0.01,station_distance
-50110330,우도면,50110256,구좌읍,0.44,station_distance
-50110330,우도면,50130259,성산읍,0.02,station_distance
+50110330,우도면,50110256,구좌읍,,manual
+50110330,우도면,50130259,성산읍,,manual
 50110510,일도1동,50110520,일도2동,0.02,station_distance
 50110510,일도1동,50110530,이도1동,0.27,station_distance
 50110510,일도1동,50110540,이도2동,1.00,station_distance
@@ -164,7 +164,7 @@ emd_cd,emd_nm,neighbor_cd,neighbor_nm,min_station_km,method
 50130253,남원읍,50130550,효돈동,0.08,station_distance
 50130253,남원읍,50130560,영천동,0.03,station_distance
 50130259,성산읍,50110256,구좌읍,1.33,station_distance
-50130259,성산읍,50110330,우도면,0.02,station_distance
+50130259,성산읍,50110330,우도면,,manual
 50130259,성산읍,50130320,표선면,0.04,station_distance
 50130310,안덕면,50110250,한림읍,1.40,station_distance
 50130310,안덕면,50110253,애월읍,1.48,station_distance
