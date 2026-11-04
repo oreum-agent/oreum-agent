@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from oreum.gate import gate_llm, strip_for_llm
-from oreum.llm import load_prompt
+from oreum.llm import load_prompt, provider_of
+from oreum.llm.providers import Provider, Structured, structured
 from oreum.rules import Rules
 from oreum.schema.artifacts import Number
 from oreum.schema.run import LlmCall
@@ -107,23 +108,14 @@ def build_payload(question: str, effect=None, status=None, anomaly=None) -> dict
     return strip_for_llm(raw)
 
 
-def _ask(client: Any, rules: Rules, payload: dict, feedback: str | None):
+def _ask(client: Any, rules: Rules, payload: dict, feedback: str | None, provider: Provider) -> Structured:
     user = "결과 JSON:\n" + json.dumps(payload, ensure_ascii=False, sort_keys=True)
     if feedback:
         user += f"\n\n앞 답변의 문제: {feedback} 결과 JSON의 숫자만 써서 다시 써 주세요."
-    return client.messages.create(
-        model=rules.llm.model,
-        max_tokens=EXPLAIN_MAX_TOKENS,
-        system=[
-            {
-                "type": "text",
-                "text": load_prompt(rules.llm.explain_prompt),
-                "cache_control": {"type": "ephemeral"},
-            }
-        ],
-        messages=[{"role": "user", "content": user}],
-        output_config={"effort": EXPLAIN_EFFORT, "format": {"type": "json_schema", "schema": EXPLAIN_SCHEMA}},
-    )
+    return structured(
+        provider, client, rules.llm.model, EXPLAIN_EFFORT, EXPLAIN_MAX_TOKENS,
+        load_prompt(rules.llm.explain_prompt), user, EXPLAIN_SCHEMA, "explanation",
+    )  # fmt: skip
 
 
 def explain(
@@ -131,6 +123,7 @@ def explain(
     rules: Rules,
     payload: dict,
     template: Explanation,
+    provider: Provider | None = None,
 ) -> Explanation:
     """LLM 설명. client가 없거나 실패하면 template를 그대로(이유를 달아) 돌려줍니다."""
     if client is None:
@@ -138,27 +131,24 @@ def explain(
     if not gate_llm(payload).passed:
         return _fallback(template, "LLM_WHITELIST", [])
     question = payload.get("question", "")
+    provider = provider or provider_of(rules.llm.model)
     calls: list[LlmCall] = []
     feedback = None
     for _ in range(2):  # 처음 + 다시 쓰기 1회
         try:
-            response = _ask(client, rules, payload, feedback)
+            got = _ask(client, rules, payload, feedback, provider)
         except Exception:  # 연결·한도·인증 등 → 템플릿 (판정에는 영향 없음)
             return _fallback(template, "LLM_UNAVAILABLE", calls)
-        usage = getattr(response, "usage", None)
         calls.append(
             LlmCall(
                 stage="explain", model=rules.llm.model, prompt_version=rules.llm.explain_prompt,
-                input_tokens=getattr(usage, "input_tokens", 0) or 0,
-                output_tokens=getattr(usage, "output_tokens", 0) or 0,
+                input_tokens=got.input_tokens, output_tokens=got.output_tokens,
             )
         )  # fmt: skip
-        if response.stop_reason in ("refusal", "max_tokens"):
+        if got.stop in ("refusal", "max_tokens"):
             return _fallback(template, "LLM_REFUSAL", calls)
-        try:
-            text = next(b.text for b in response.content if getattr(b, "type", "") == "text")
-            out = json.loads(text)
-        except (StopIteration, json.JSONDecodeError):
+        out = got.data
+        if out is None:
             feedback = "JSON 형식이 아닙니다."
             continue
         body = " ".join([out["answer"], out["detail"], *out["limitations"]])

@@ -10,7 +10,7 @@ from views.result import get_view, result_view
 from oreum import __version__
 from oreum.config import mask_key, read_env, write_env
 from oreum.data import bundle
-from oreum.llm import make_client, model_options
+from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of
 from oreum.pipeline import clear_runs, draft_from_revisit
 from oreum.plan.check import plan_check
 from oreum.report import messages as msg
@@ -21,8 +21,11 @@ st.set_page_config(page_title=msg.APP_TITLE, page_icon="⛰️", layout="wide")
 ss = st.session_state
 ss.setdefault("step", "ask")
 rules = default_rules()
-if ss.get("model") and ss.model != rules.llm.model:  # 설정에서 고른 모델 (규칙 해시에는 들어가지 않음)
-    rules = rules.model_copy(update={"llm": rules.llm.model_copy(update={"model": ss.model})})
+# 설정에서 고른 모델. 고르지 않았으면 키가 있는 회사의 모델 (판정 규칙이 아니라 규칙 해시에는 들어가지 않음)
+model = ss.get("model") or default_model(rules.llm.model)
+if model != rules.llm.model:
+    rules = rules.model_copy(update={"llm": rules.llm.model_copy(update={"model": model})})
+ss.client = make_client(provider_of(model))
 
 STEP_INDEX = {"ask": 0, "review": 0, "get": 1, "result": 2}
 
@@ -34,7 +37,8 @@ def header() -> None:
     st.write(" → ".join(f"**{s}**" if i == now else s for i, s in enumerate(msg.STEPS)))
     cov = bundle.coverage()
     period = msg.DATA_PERIOD.format(start=cov[0], end=cov[1]) if cov else msg.DATA_NONE
-    st.caption(f"{period} · {msg.AI_ON if make_client() else msg.AI_OFF}")
+    ai = msg.AI_ON.format(name=model_options().get(model, {}).get("name", model)) if ss.client else msg.AI_OFF
+    st.caption(f"{period} · {ai}")
 
 
 def sidebar() -> None:
@@ -62,15 +66,16 @@ def sidebar() -> None:
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
         st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)
-        st.caption(msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env("ANTHROPIC_API_KEY"))))
-        key = st.text_input(msg.SETTING_AI_KEY, type="password", key="ai_key_input")
-        if key and st.button(msg.SETTING_AI_KEY_SAVE):
-            write_env("ANTHROPIC_API_KEY", key)
-            ss.pop("ai_key_input", None)
-            st.success(msg.SETTING_AI_KEY_DONE)
+        for provider, label in msg.SETTING_AI_KEYS.items():
+            name = KEY_OF[provider]
+            st.caption(f"{label} · " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
+            key = st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
+            if key and st.button(msg.SETTING_AI_KEY_SAVE, key=f"save_{provider}"):
+                write_env(name, key)
+                st.success(msg.SETTING_AI_KEY_DONE)
         options = model_options()
         models = list(options)
-        default = default_rules().llm.model
+        default = default_model(default_rules().llm.model)
         st.selectbox(
             msg.SETTING_MODEL,
             models,

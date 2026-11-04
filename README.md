@@ -27,7 +27,7 @@
 | 폴더 | 내용 |
 | --- | --- |
 | `python/` | Python 3.11.16 독립 실행형 배포판 (python-build-standalone, uv가 설치한 것을 그대로 복사) |
-| `lib/` | 실행 패키지 55개. 버전·해시는 `requirements.lock` 그대로 |
+| `lib/` | 실행 패키지 56개. 버전·해시는 `requirements.lock` 그대로 |
 | `app/`, `oreum/` | 오름 코드 |
 | `data/` | 동봉 허브 데이터, 참조표, 가상 데이터 (센터 데이터 없음) |
 | `runs/` | 실행 결과(보고서·그림·run.json). 실행하면 생깁니다 |
