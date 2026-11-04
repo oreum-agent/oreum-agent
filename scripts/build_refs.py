@@ -135,6 +135,8 @@ def build() -> None:
             lat, lon = float(s["latitude"]), float(s["longitude"])
         except (TypeError, ValueError):
             return None
+        if 126.0 < lat < 127.0 and 33.0 < lon < 34.1:  # 원본에 위도·경도가 뒤바뀐 정류소가 있음
+            lat, lon = lon, lat
         return (lat, lon) if 33.0 < lat < 34.1 and 126.0 < lon < 127.0 else None
 
     # 2) 주소로 정한 정류소로 행정동 중심점 계산 (중앙값 — 주소가 틀린 정류소에 덜 흔들림)
@@ -196,8 +198,8 @@ def build() -> None:
                 "emd_cd": hit["emd_cd"] if hit else "",
                 "emd_nm": hit["emd_nm"] if hit else "",
                 "method": method if hit else "unmatched",
-                "lat": s["latitude"],
-                "lon": s["longitude"],
+                "lat": f"{c[0]:.6f}" if c else "",
+                "lon": f"{c[1]:.6f}" if c else "",
             }
         )
     rows.sort(key=lambda r: (r["station_name"], r["station_id"]))
