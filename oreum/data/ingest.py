@@ -21,7 +21,7 @@ import pandas as pd
 from oreum.data import refs
 from oreum.data.bundle import PANEL_COLUMNS
 from oreum.schema.ingest import IngestFile, IngestManifest, MissingItem
-from oreum.schema.plan import PlanCheck, PlanDraft
+from oreum.schema.plan import DimFilter, PlanCheck, PlanDraft
 from oreum.schema.spec import SpecDataset
 from oreum.spec import get_spec, load_spec, metric_column
 
@@ -210,11 +210,14 @@ def is_synthetic(manifest: IngestManifest) -> bool:
     return bool(manifest.files) and all(SYNTHETIC_MARK in Path(f.path).stem for f in manifest.files)
 
 
-def center_panel(manifest: IngestManifest, dataset_id: str, metric_id: str) -> tuple[pd.DataFrame, int]:
+def center_panel(
+    manifest: IngestManifest, dataset_id: str, metric_id: str, filters: list[DimFilter] | None = None
+) -> tuple[pd.DataFrame, int]:
     """반입한 파일 → 행정동·기간 합계 표준 패널. 돌려주는 두 번째 값은 행정동을 찾지 못한 행 수.
 
     법정동 데이터는 (시, 법정동 이름) → 행정동으로 합칩니다 (bjd_to_emd.csv).
-    업종 같은 다른 칼럼은 모두 더합니다.
+    filters가 있으면 그 칸에 검색어가 든 행만 남기고, 업종 같은 다른 칼럼은 모두 더합니다.
+    맞는 행이 하나도 없으면 IngestError (행 값은 문구에 넣지 않음).
     """
     ds = get_spec(dataset_id)
     value_col = metric_column(ds, metric_id)
@@ -229,6 +232,13 @@ def center_panel(manifest: IngestManifest, dataset_id: str, metric_id: str) -> t
     if not frames:
         raise IngestError(f"{ds.name_ko} 파일이 없습니다")
     df = pd.concat(frames, ignore_index=True)
+    for f in filters or []:
+        if f.column not in df.columns:
+            raise IngestError(f"{ds.name_ko} 파일에 거를 칸({f.column})이 없습니다")
+        df = df[df[f.column].fillna("").str.contains(f.contains.strip(), regex=False)]
+        if df.empty:
+            ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)
+            raise IngestError(f"{ko}에 «{f.contains}» 글자가 든 행이 없습니다. 검색어를 바꿔 주세요")
 
     emd = refs.emd()
     if ds.region_level == "emd":

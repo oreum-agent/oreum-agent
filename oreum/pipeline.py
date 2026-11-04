@@ -20,7 +20,7 @@ from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub
-from oreum.data.ingest import center_panel
+from oreum.data.ingest import IngestError, center_panel
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.mask import mask_numbers
@@ -93,7 +93,10 @@ def load_panel(
     if ds.source == "center":
         if manifest is None or not any(f.dataset_id == ds.id for f in manifest.files):
             raise NotReady("CENTER_INGEST", f"{ds.name_ko} 파일을 넣어 주세요 (센터에서 받은 CSV 폴더)")
-        panel, unmapped = center_panel(manifest, ds.id, plan.metric_id)
+        try:
+            panel, unmapped = center_panel(manifest, ds.id, plan.metric_id, plan.filters)
+        except IngestError as e:
+            raise NotReady("CENTER_DATA", str(e)) from None
         panel.attrs["unmapped"] = unmapped
         return panel, None
     cov = bundle.coverage()
@@ -171,6 +174,11 @@ def analyze(
         out.notes.append(panel.attrs["hub_note"])
     if panel.attrs.get("unmapped"):
         out.notes.append(f"행정동을 찾지 못한 행 {panel.attrs['unmapped']:,}개는 뺐습니다")
+    for f in plan.filters:
+        ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)
+        out.notes.append(
+            f"{ko}에 «{f.contains}» 글자가 든 행만 셌습니다 (재방문 코드에는 이 조건이 담기지 않습니다)"
+        )
     if ds.region_level == "bjd":
         out.notes.append(
             "법정동 단위 데이터라 정방동·천지동은 따로 셀 수 없습니다 (서귀동이 네 동에 걸쳐 있음)"

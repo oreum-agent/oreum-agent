@@ -119,3 +119,16 @@ def test_센터_날씨를_쓰면_달마다_파일이_하나씩_늘어난다():
     form = {**FORM_CASES[0]["form"], "rain": {"use": True, "source": "center_5_02"}}
     res = check(form)
     assert res.files.manual == 14 and "RAIN_MISSING" not in [p.code for p in res.problems]
+
+
+def test_거르기는_센터_데이터의_범주_칸만():
+    pos = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+           "targets": [["애월읍", "2026-01-01", "2026-06-30"]]}  # fmt: skip
+    ok = check({**pos, "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
+    assert "FILTER_COLUMN" not in [p.code for p in ok.problems]
+    bad = check({**pos, "filters": [{"column": "sale_amt", "contains": "1"}]})
+    p = next(p for p in bad.problems if p.code == "FILTER_COLUMN")
+    assert not bad.ok and "중분류업종명" in p.detail
+    hub = check({**FORM_CASES[0]["form"], "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
+    detail = next(p.detail for p in hub.problems if p.code == "FILTER_COLUMN")
+    assert "허브 데이터는 거를 칸이 없습니다" in detail

@@ -33,6 +33,16 @@ class RainOption(Model):
     source: Literal["kma_asos", "center_5_02", "none"] = "none"
 
 
+class DimFilter(Model):
+    """센터 데이터의 범주 칸(업종 등)으로 거르기. 사용자가 적은 검색어가 든 행만 셉니다.
+
+    검색어는 사용자가 입력한 것이라 파일 내용(행 값)을 화면에 보여 줄 필요가 없습니다.
+    """
+
+    column: str  # 명세의 dim 칼럼 영문 이름 (예: biz_mid_nm)
+    contains: str = Field(min_length=1, max_length=40)
+
+
 class Expected(Model):
     """plan_check가 미리 알려 주는 예상. 데이터를 받은 뒤 estimate_effect가 확정합니다."""
 
@@ -61,6 +71,7 @@ class PlanDraft(Model):
     purpose: Literal["report", "status"] = "report"
     commercial: bool = False
     rain: RainOption = RainOption(use=False)
+    filters: list[DimFilter] = Field(default=[], max_length=3)  # 센터 데이터만. 재방문 코드에는 담지 않음
 
     @model_validator(mode="after")
     def _targets_match_kind(self) -> PlanDraft:
@@ -92,7 +103,7 @@ class AnalysisPlan(PlanDraft):
 ProblemCode = Literal[
     "UNKNOWN_DATASET", "UNKNOWN_EMD", "DATE_AMBIGUOUS", "DATE_OUT_OF_RANGE", "EVENT_TOO_LONG",
     "PER_EMD_ONLY", "NO_COUNT_PAIR", "ISLANDWIDE", "ANOMALY_SHORT", "TOO_MANY_FILES", "RAIN_MISSING",
-    "HUB_QUOTA", "COMMERCIAL_R",
+    "HUB_QUOTA", "COMMERCIAL_R", "FILTER_COLUMN",
 ]  # fmt: skip
 
 
