@@ -1,0 +1,200 @@
+"""LLM 계획 루프 — 가짜 클라이언트로 루프 제어를 시험합니다 (API 호출·비용 없음)."""
+
+from datetime import date
+from types import SimpleNamespace as NS
+
+import pytest
+
+from oreum.plan.form import FormError, draft_from_form
+from oreum.plan.loop import PLAN_SCHEMA, PlanSession, tools
+from oreum.plan.mask import mask_numbers
+from oreum.rules import default_rules
+
+R = default_rules()
+TODAY = date(2026, 11, 4)
+FULL_HUB = (date(2019, 1, 1), date(2026, 7, 31))
+
+PLAN = {
+    "kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
+    "period_range": None, "direction": "two", "commercial": False, "rain_use": True,
+}  # fmt: skip
+BAD = {**PLAN, "targets": [{"emd_nm": "대정읍", "start": "2017-11-24", "end": "2017-11-26"}]}
+
+
+def use(name, args, i=0):
+    return NS(type="tool_use", id=f"tu_{name}_{i}", name=name, input=args)
+
+
+def reply(*blocks, stop="tool_use"):
+    return NS(content=list(blocks), stop_reason=stop, usage=NS(input_tokens=100, output_tokens=20))
+
+
+class FakeClient:
+    """미리 정한 응답을 차례로 돌려주고, 받은 요청을 기록합니다."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests = []
+        self.messages = self
+
+    def create(self, **kwargs):
+        self.requests.append({**kwargs, "messages": list(kwargs["messages"])})  # 그때의 대화를 복사해 둠
+        r = self.responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def session(client, **kw):
+    return PlanSession(client, R, today=TODAY, hub_coverage=FULL_HUB, **kw)
+
+
+def test_검색_점검_제출로_계획을_만든다():
+    client = FakeClient(
+        reply(use("search_spec", {"query": "방문객", "source": "any"})),
+        reply(use("plan_check", PLAN)),
+        reply(use("submit_plan", PLAN)),
+    )
+    res = session(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객이 늘었나")
+    assert res.status == "submitted" and res.check.ok and res.tool_calls == 3
+    assert res.draft.targets[0].emd_cd == "50130250" and res.draft.rain.use
+    assert len(res.llm_calls) == 3 and all(c.stage == "plan" and c.input_tokens == 100 for c in res.llm_calls)
+    req = client.requests[0]
+    assert req["model"] == R.llm.model and req["output_config"] == {"effort": R.llm.effort}
+    assert "temperature" not in req and req["system"][0]["cache_control"] == {"type": "ephemeral"}
+    first = req["messages"][0]["content"]
+    assert first.startswith("오늘: 2026-11-04") and "질문: 2024.11.28~12.1 대정읍" in first
+
+
+def test_질문_속_금액은_가려서_보낸다():
+    client = FakeClient(reply(use("submit_plan", PLAN)))
+    session(client).start("예산 3억 들인 2024.10.15~17 중문동 국제행사 효과")
+    assert "예산 [수치] 들인 2024.10.15~17 중문동" in client.requests[0]["messages"][0]["content"]
+
+
+def test_되묻기에서_멈추고_답을_받아_이어_간다():
+    client = FakeClient(
+        reply(use("ask_user", {"question": "어느 해 축제인가요?", "options": ["2024년", "2025년"]})),
+        reply(use("submit_plan", PLAN)),
+    )
+    s = session(client)
+    res = s.start("방어축제 효과 있었어?")
+    assert res.status == "ask_user" and res.ask.options == ["2024년", "2025년"]
+    res = s.answer("2024년")
+    assert res.status == "submitted"
+    last_user = client.requests[1]["messages"][-1]["content"]
+    assert last_user[0]["type"] == "tool_result" and "2024년" in last_user[0]["content"]
+
+
+def test_점검에_걸리면_고쳐서_다시_낸다():
+    client = FakeClient(
+        reply(use("plan_check", BAD)),
+        reply(use("plan_check", PLAN, 1)),
+        reply(use("submit_plan", PLAN)),
+    )
+    res = session(client).start("2017년 대정읍 축제 효과")
+    assert res.status == "submitted" and len(res.revisions) == 1
+    assert "DATE_OUT_OF_RANGE" in res.revisions[0].problem
+    sent = client.requests[1]["messages"][-1]["content"][0]
+    assert "DATE_OUT_OF_RANGE" in sent["content"]
+
+
+def test_ok가_아닌_계획은_제출을_받지_않는다():
+    client = FakeClient(reply(use("submit_plan", BAD)), reply(use("submit_plan", PLAN, 1)))
+    res = session(client).start("시험")
+    assert res.status == "submitted"
+    rejected = client.requests[1]["messages"][-1]["content"][0]
+    assert rejected["is_error"] and "제출할 수 없습니다" in rejected["content"]
+
+
+def test_수정이_3번을_넘으면_폼_모드():
+    client = FakeClient(*[reply(use("plan_check", BAD, i)) for i in range(4)])
+    res = session(client).start("시험")
+    assert res.status == "form_mode" and res.reason == "LIMIT_REVISIONS"
+    assert res.draft is not None and not res.check.ok  # 마지막 초안과 문제를 폼에 넘김
+
+
+def test_도구_호출이_12번을_넘으면_폼_모드():
+    client = FakeClient(
+        *[reply(use("search_spec", {"query": "사람", "source": "any"}, i)) for i in range(13)]
+    )
+    res = session(client).start("시험")
+    assert res.status == "form_mode" and res.reason == "LIMIT_TOOLS"
+
+
+def test_시간이_넘으면_폼_모드():
+    t = iter([0.0, 0.0, 999.0])
+    client = FakeClient(reply(use("search_spec", {"query": "사람", "source": "any"})))
+    res = session(client, clock=lambda: next(t)).start("시험")
+    assert res.reason == "LIMIT_TIME"
+
+
+@pytest.mark.parametrize(
+    ("responses", "reason"),
+    [
+        ([RuntimeError("연결 끊김")], "LLM_UNAVAILABLE"),
+        ([reply(stop="refusal")], "LLM_REFUSAL"),
+        ([reply(stop="max_tokens")], "LLM_MAX_TOKENS"),
+        ([reply(NS(type="text", text="좋아요"), stop="end_turn")] * 2, "NO_SUBMIT"),
+    ],
+)
+def test_실패하면_폼_모드(responses, reason):
+    assert session(FakeClient(*responses)).start("시험").reason == reason
+
+
+def test_키가_없으면_바로_폼_모드():
+    res = session(None).start("시험")
+    assert res.status == "form_mode" and res.reason == "LLM_UNAVAILABLE" and res.tool_calls == 0
+
+
+def test_제출하지_않고_끝나면_한_번_다시_부탁한다():
+    client = FakeClient(
+        reply(NS(type="text", text="계획을 세웠습니다"), stop="end_turn"), reply(use("submit_plan", PLAN))
+    )
+    res = session(client).start("시험")
+    assert res.status == "submitted"
+    assert "submit_plan" in client.requests[1]["messages"][-1]["content"]
+
+
+def test_모르는_읍면동은_도구_오류로_돌려준다():
+    wrong = {**PLAN, "targets": [{"emd_nm": "함덕리", "start": "2024-11-28", "end": "2024-12-01"}]}
+    client = FakeClient(reply(use("plan_check", wrong)), reply(use("submit_plan", PLAN)))
+    res = session(client).start("시험")
+    err = client.requests[1]["messages"][-1]["content"][0]
+    assert err["is_error"] and "함덕리" in err["content"] and res.status == "submitted"
+
+
+def test_도구_정의는_strict이고_캐시_지점이_있다():
+    t = tools()
+    assert [x["name"] for x in t] == ["search_spec", "plan_check", "ask_user", "submit_plan"]
+    assert all(x["strict"] and x["input_schema"]["additionalProperties"] is False for x in t)
+    assert t[-1]["cache_control"] == {"type": "ephemeral"}
+    assert set(PLAN_SCHEMA["required"]) == set(PLAN_SCHEMA["properties"])
+
+
+def test_폼_입력_변환():
+    d = draft_from_form(PLAN, "질문")
+    assert d.kind == "single" and d.rain.source == "kma_asos"
+    island = {
+        **PLAN,
+        "kind": "islandwide",
+        "targets": [],
+        "period_range": {"start": "2024-07-01", "end": "2024-08-31"},
+    }
+    assert draft_from_form(island, "q").fetch_range.end == date(2024, 8, 31)
+    with pytest.raises(FormError, match="기간이 없습니다"):
+        draft_from_form({**island, "period_range": None}, "q")
+
+
+@pytest.mark.parametrize(
+    ("text", "expect"),
+    [
+        ("예산 3억 들인 2024.10.15~17 중문동 국제행사", "예산 [수치] 들인 2024.10.15~17 중문동 국제행사"),
+        ("2024.5.4~6 우도 땅콩축제", "2024.5.4~6 우도 땅콩축제"),
+        ("이도2동에 1,200명 모인 2024년 3월 5일 행사", "이도2동에 [수치]명 모인 2024년 3월 5일 행사"),
+        ("참가비 15,000원, 30% 할인", "참가비 [수치], [수치]% 할인"),
+    ],
+)
+def test_숫자_가리기(text, expect):
+    assert mask_numbers(text) == expect
