@@ -1,7 +1,125 @@
-"""화면에 보이는 한국어 문구. 문구는 이 파일에만 둡니다 (CONTRIBUTING.md 4장)."""
+"""화면에 보이는 한국어 문구. 문구는 이 파일에만 둡니다 (CONTRIBUTING.md 4장, 화면 설계).
+
+통계 용어(p, z, 이중차분)는 화면 본문에 쓰지 않고 «자세히» 안에만 둡니다.
+"""
 
 APP_TITLE = "오름"
 APP_SUBTITLE = "제주 사업·행사 효과 판독"
 STEPS = ("① 묻기", "② 받기", "③ 받아 가기")
 FOOTER_DATA_STAYS = "원본 데이터는 이 PC 밖으로 나가지 않습니다."
 UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
+
+# 위 띠
+AI_ON = "AI 연결됨"
+AI_OFF = "폼 모드 (AI 없음)"
+DATA_PERIOD = "동봉 데이터 기간: {start} ~ {end}"
+DATA_NONE = "동봉 데이터 없음"
+SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
+
+# ① 묻기
+ASK_PLACEHOLDER = "예) 2024년 11월 28일~12월 1일 대정읍 방어축제 뒤에 방문객이 정말 늘었나요?"
+ASK_EXAMPLES = {
+    "방어축제": "2024.11.28~12.1 대정읍 방어축제 뒤 방문객이 늘었나",
+    "애월 외식업 현황": "애월읍 외식업 매출 2026년 상반기 추이",
+    "제주 전체 캠페인": "2024 여름 도 전체 관광 캠페인 뒤 방문객",
+}
+ASK_MASK_NOTE = "질문 속 날짜·지역명이 아닌 숫자는 [수치]로 가린 뒤 AI에 보냅니다."
+ASK_BUTTON = "계획 세우기"
+ASK_FORM_FALLBACK = "AI가 계획을 마치지 못해 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
+ASK_OTHER = "직접 입력"
+FORM_TITLE = "입력 폼"
+FORM_METRIC = "무엇이 달라졌는지"
+FORM_WHERE = "어디서"
+FORM_ISLAND = "제주 전체"
+FORM_WHEN = "언제"
+FORM_HOW = "어떻게 했는지"
+FORM_HOW_OPTIONS = {
+    "single": "한 곳",
+    "multi": "여러 곳 동시",
+    "staggered": "지역별 차례로",
+    "status": "현황만 보기",
+    "islandwide": "제주 전체 사업",
+}
+FORM_SUBMIT = "계획 확인"
+
+# 계획 확인
+REVIEW_TITLE = "계획 확인"
+KIND_TEXT = {
+    "single": "효과 판정 — 한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
+    "multi": "효과 판정 — 여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
+    "staggered": "효과 판정 — 지역마다 시작한 때가 달라, 시작한 순서대로 비교합니다",
+    "status": "현황 — 추이와 전년 대비, 43곳 중 순위를 봅니다",
+    "islandwide": "이례성 — 제주 전체가 예년 같은 기간과 얼마나 달랐는지 봅니다 (원인은 말하지 않습니다)",
+}
+CAP_TEXT = {
+    "strong": "최대 «근거 강함»까지 나올 수 있습니다",
+    "weak": "최대 «근거 약함»까지 나올 수 있습니다",
+    "undecidable": "이 계획으로는 판단할 수 없습니다",
+    "status_only": "현황(과 이례성)만 볼 수 있습니다",
+}
+FILES_TEXT = "자동 {auto}개 · 센터에서 받을 파일 {manual}개"
+REVIEW_GO = "이 계획으로 진행"
+REVIEW_AGAIN = "다시 묻기"
+REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없습니다."
+
+# ② 받기
+GET_TITLE = "데이터 받기"
+GET_HUB_OK = "동봉 허브 데이터로 분석합니다 ({start} ~ {end})"
+GET_CENTER_TODO = "센터에서 받을 파일 {n}개 — 폴더 넣기는 다음 버전에서 연결됩니다"
+GET_RUN = "분석 실행"
+GET_STEPS = "데이터 합치기 → 비교 지역 고르기 → 가짜 사건 계산 → 검사 → 반출 점검 → 보고서"
+
+# ③ 받아 가기
+VERDICT_BADGE = {
+    "strong": ("●●●", "달라졌다고 볼 근거가 강합니다"),
+    "weak": ("●●○", "달라졌을 수 있지만 근거가 약합니다"),
+    "none": ("●○○", "평소와 다르다고 볼 근거가 없습니다"),
+    "undecidable": ("○○○", "이 데이터로는 판단할 수 없습니다"),
+}
+TILE_EFFECT = "비교 지역보다 더 달라진 폭"
+TILE_CHANCE = "우연일 가능성"
+TILE_CHANCE_VALUE = "{n}번 중 {k}번꼴"
+TILE_REGIONS = "비교한 지역"
+CHECK_PRETREND = "사건 전 흐름이 비슷했는지"
+CHECK_RAIN = "비 온 날을 빼고 다시 계산"
+CHECK_ROUTE = "비교 방법"
+ROUTE_TEXT = {
+    "spatial": "다른 지역과 비교",
+    "multi": "다른 지역 묶음과 비교",
+    "temporal": "같은 지역의 과거와 비교",
+    "staggered": "시작 순서대로 비교",
+}
+RAIN_TEXT = {
+    "done": "했음",
+    "missing": "강수 자료 없음",
+    "not_applicable": "해당 없음 (월 단위)",
+    "no_rain_days": "사건 기간에 비 없음",
+    "all_rain_days": "사건 기간 내내 비",
+}
+DETAIL = "자세히"
+STATUS_TITLE = "현황"
+LIMITS_TITLE = "한계"
+LIMITS_ALWAYS = [
+    "유동인구는 통신 자료로 추정한 값입니다.",
+    "같은 기간에 다른 행사·사업이 있었다면 그 영향이 섞여 있을 수 있습니다.",
+    "이웃 지역으로 번진 효과는 비교에서 빼지 못할 수 있습니다.",
+]
+BUNDLE_TOGGLE = "내보낼 묶음"
+BUNDLE_OPTIONS = {"A": "A 상대 (지수·증감률)", "B": "B 수준 (값 그림)"}
+BUNDLE_NOTE = "둘을 함께 내보내면 원래 값이 복원되어 하나만 고릅니다."
+GATE_PASSED = "사전 점검 통과 — 반출 승인은 센터가 합니다"
+GATE_BLOCKED = "반출 점검에 걸려 파일을 만들지 않았습니다"
+FILES_SAVED = "저장한 곳: {path}"
+REVISIT_TITLE = "재방문 코드"
+REVISIT_NOTE = "다음에 이 코드를 넣으면 같은 계획이 다시 나옵니다."
+NEW_QUESTION = "새 질문"
+
+# 사이드바·설정
+SIDEBAR_REVISIT = "재방문 코드 입력"
+SIDEBAR_REVISIT_GO = "코드로 계획 불러오기"
+SETTINGS = "설정"
+SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
+SETTING_SYNTHETIC_HELP = (
+    "동봉 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."
+)
+ERROR_TITLE = "진행할 수 없습니다"

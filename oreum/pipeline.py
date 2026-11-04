@@ -1,0 +1,209 @@
+"""한 번의 실행 흐름: 잠긴 계획 → 패널 → 판정·현황·이례성 → 보고서·실행 기록 (기술 설계 5장).
+
+화면(app/)은 이 모듈만 부릅니다. 패널(데이터 값)은 메모리에만 두고 파일로 저장하지 않습니다.
+지금은 허브 데이터(동봉본)와 가상 데이터로 미리 보기만 연결되어 있고, 센터 CSV 반입은 다음 단계입니다.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from oreum import __version__
+from oreum.analysis.effect import EffectInputError, Event, estimate_effect, estimate_staggered, falsify
+from oreum.analysis.status import compute_anomaly, compute_status
+from oreum.config import RUNS_DIR
+from oreum.data import bundle, refs
+from oreum.data.synthetic import SynthConfig, make_panel
+from oreum.report.render import RenderResult, ReportInput, render_report
+from oreum.report.revisit import RevisitPlan, encode
+from oreum.rules import Rules
+from oreum.schema.common import Bundle
+from oreum.schema.plan import PlanCheck, PlanDraft
+from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
+from oreum.schema.run import LlmCall, RunRecord
+from oreum.spec import get_spec, spec_hash
+
+EFFECT_KINDS = {"single", "multi", "staggered"}
+
+
+class NotReady(Exception):
+    """분석에 필요한 데이터가 아직 없음. code는 화면 문구를 고르는 데 씁니다."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass
+class Analysis:
+    plan: PlanDraft
+    check: PlanCheck
+    synthetic: bool
+    grade: str
+    dataset_name: str
+    data_start: date
+    data_end: date
+    effect: EffectResult | None = None
+    status: StatusResult | None = None
+    anomaly: AnomalyResult | None = None
+    event: tuple[date, date] | None = None
+    errors: list[str] = field(default_factory=list)
+
+
+def _codes(plan: PlanDraft) -> list[str]:
+    return [t.emd_cd for t in plan.targets] or list(refs.emd()["emd_cd"])
+
+
+def load_panel(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bool = False):
+    """계획 → (표준 패널, 강수 표 또는 None). 가상 미리 보기는 같은 기간의 가상 패널을 만듭니다."""
+    ds = get_spec(plan.dataset_ids[0])
+    rng = check.fetch_range
+    if synthetic:
+        cfg = SynthConfig(
+            start=rng.start, days=(rng.end - rng.start).days + 1, metric_id=plan.metric_id, source_id=ds.id
+        )
+        sp = make_panel(cfg, rules.seed)
+        return sp.panel, sp.rain
+    if ds.id != "hub:583":
+        raise NotReady(
+            "CENTER_INGEST",
+            "센터 CSV 반입은 아직 연결 중입니다. 설정에서 «가상 데이터로 미리 보기»를 켜 주세요",
+        )
+    cov = bundle.coverage()
+    if cov is None or rng.start < cov[0] or rng.end > cov[1]:
+        have = f"{cov[0]}~{cov[1]}" if cov else "없음"
+        raise NotReady(
+            "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 동봉 데이터({have})가 덮지 않습니다"
+        )
+    return bundle.load_pop(plan.metric_id, rng.start, rng.end), None  # 강수 자료(ASOS)는 키를 받은 뒤 연결
+
+
+def analyze(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bool = False) -> Analysis:
+    """판정·현황·이례성 계산. 효과를 계산할 수 없어도 현황은 냅니다 (빈손 없음)."""
+    ds = get_spec(plan.dataset_ids[0])
+    panel, rain = load_panel(plan, check, rules, synthetic=synthetic)
+    dates = pd.to_datetime(panel["date"])
+    out = Analysis(
+        plan=plan,
+        check=check,
+        synthetic=synthetic,
+        grade=ds.grade,
+        dataset_name=ds.name_ko,
+        data_start=dates.min().date(),
+        data_end=dates.max().date(),
+    )
+    codes = _codes(plan)
+    if plan.kind in EFFECT_KINDS:
+        out.event = (min(t.start for t in plan.targets), max(t.end for t in plan.targets))
+        try:
+            if plan.kind == "staggered":
+                cohorts = [Event((t.emd_cd,), t.start, t.end, plan.direction) for t in plan.targets]
+                out.effect = estimate_staggered(panel, cohorts, rules, rain)
+            else:
+                t0 = plan.targets[0]
+                ev = Event(tuple(codes), t0.start, t0.end, plan.direction)
+                out.effect = falsify(panel, estimate_effect(panel, ev, rules), rules, rain)
+        except EffectInputError as e:
+            out.errors.append(str(e))
+    start, end = (check.fetch_range.start, check.fetch_range.end)
+    if plan.kind in ("status", "islandwide"):
+        start, end = plan.fetch_range.start, plan.fetch_range.end
+    out.status = compute_status(panel, codes, start, end)
+    if plan.kind == "islandwide":
+        out.anomaly = compute_anomaly(panel, start, end, rules)
+    return out
+
+
+def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> RevisitPlan:
+    """계획 → 재방문 코드 내용. 효과는 사건 길이(일·개월), 현황·도 전체는 조회 기간의 개월 수."""
+    if plan.kind in EFFECT_KINDS:
+        t0 = min(plan.targets, key=lambda t: t.start)
+        start = t0.start
+        length = (t0.end - t0.start).days + 1 if plan.period == "D" else _months(t0.start, t0.end)
+    else:
+        start, length = plan.fetch_range.start, _months(plan.fetch_range.start, plan.fetch_range.end)
+    stagger = tuple((t.start - start).days for t in plan.targets[1:]) if plan.kind == "staggered" else ()
+    return RevisitPlan(
+        kind=plan.kind,
+        dataset_id=plan.dataset_ids[0],
+        metric_id=plan.metric_id,
+        targets=tuple(t.emd_cd for t in plan.targets),
+        start=start,
+        length=length,
+        rules_version=rules.version,
+        seed=rules.seed,
+        stagger_days=stagger,
+        direction=plan.direction,
+        rain=plan.rain.use,
+        bundle=bundle_choice,
+        commercial=plan.commercial,
+    )
+
+
+def _months(a: date, b: date) -> int:
+    return (pd.Period(b, "M") - pd.Period(a, "M")).n + 1
+
+
+def finish(
+    analysis: Analysis,
+    rules: Rules,
+    *,
+    bundle_choice: Bundle = "A",
+    llm_calls: list[LlmCall] | None = None,
+    runs_dir: Path = RUNS_DIR,
+    run_id: str | None = None,
+) -> tuple[RenderResult, str]:
+    """보고서를 쓰고(반출 점검을 통과할 때만) 실행 기록 run.json을 남깁니다.
+
+    돌려주는 값: (보고서 결과, 재방문 코드).
+    """
+    run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
+    inp = ReportInput(
+        run_id=run_id,
+        question=analysis.plan.question,
+        grade=analysis.grade,
+        dataset_name=analysis.dataset_name,
+        data_start=analysis.data_start,
+        data_end=analysis.data_end,
+        revisit_code=code,
+        bundle=bundle_choice,
+        synthetic=analysis.synthetic,
+        effect=analysis.effect,
+        status=analysis.status,
+        anomaly=analysis.anomaly,
+        event=analysis.event,
+    )
+    result = render_report(inp, rules, runs_dir)
+    if result.written:
+        status = analysis.status
+        if status is not None and analysis.grade == "R":  # R등급 수준·지수 계열은 기록에도 남기지 않음 (G2)
+            status = status.model_copy(update={"level_series": [], "index_series": []})
+        record = RunRecord(
+            run_id=run_id,
+            created_at=datetime.now(),
+            app_version=__version__,
+            rules_version=rules.version,
+            rules_hash=rules.hash,
+            spec_dict_hash=spec_hash(),
+            effect=analysis.effect,
+            status=status,
+            anomaly=analysis.anomaly,
+            gate=result.gate,
+            llm_calls=llm_calls or [],
+            errors=analysis.errors,
+        )
+        path = runs_dir / run_id / "run.json"
+        path.write_text(
+            json.dumps(record.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        result.files.append(path)
+    return result, code
