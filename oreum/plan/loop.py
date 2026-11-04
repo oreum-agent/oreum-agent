@@ -1,0 +1,313 @@
+"""LLM 계획 루프 — 질문 → 분석 계획 (도구(API) 설계 3장, 프롬프트 설계 2·3장).
+
+LLM에는 도구 4개(search_spec, plan_check, ask_user, submit_plan)만 줍니다. 루프 제어는 파이썬이 합니다.
+- 수정은 rules.plan.max_revisions회, 도구 호출은 max_tool_calls회, 전체 시간은 max_seconds초까지.
+  넘으면 마지막 초안과 문제 목록을 들고 폼 모드로 넘어갑니다.
+- submit_plan의 입력은 plan_check를 한 번 더 돌려 ok일 때만 받습니다.
+- 질문 속 날짜·지역 이름 밖 숫자는 [수치]로 가려 보냅니다.
+- 키가 없거나, API 오류·거절·토큰 초과면 폼 모드 (판정은 LLM과 무관하므로 결과가 같습니다).
+ask_user를 부르면 루프가 멈추고 질문을 화면에 돌려줍니다. 사용자가 답하면 answer()로 이어 갑니다.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Literal
+
+from oreum.data import bundle
+from oreum.llm import load_prompt, tool_descriptions
+from oreum.plan.check import plan_check
+from oreum.plan.form import draft_from_form
+from oreum.plan.mask import mask_numbers
+from oreum.rules import Rules
+from oreum.schema.plan import PlanCheck, PlanDraft, Revision
+from oreum.schema.run import LlmCall
+from oreum.spec import get_spec, search_spec
+
+DATE_HINT = "YYYY-MM-DD"
+_TARGET = {
+    "type": "object",
+    "properties": {
+        "emd_nm": {"type": "string", "description": "행정동(읍면동) 이름, 예: 대정읍, 노형동"},
+        "start": {"type": "string", "description": f"시작일 {DATE_HINT} (현황이면 조회 시작일)"},
+        "end": {"type": "string", "description": f"종료일 {DATE_HINT}"},
+    },
+    "required": ["emd_nm", "start", "end"],
+    "additionalProperties": False,
+}
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "kind": {"type": "string", "enum": ["single", "multi", "staggered", "status", "islandwide"]},
+        "metric_id": {"type": "string", "description": "search_spec 결과의 metrics 중 하나"},
+        "dataset_ids": {"type": "array", "items": {"type": "string"}, "description": "예: hub:583"},
+        "period": {"type": "string", "enum": ["D", "M"], "description": "데이터의 기간 단위"},
+        "targets": {
+            "type": "array",
+            "items": _TARGET,
+            "description": "대상 읍면동 (최대 4곳). 제주 전체면 빈 배열",
+        },
+        "period_range": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {"start": {"type": "string"}, "end": {"type": "string"}},
+                    "required": ["start", "end"],
+                    "additionalProperties": False,
+                },
+                {"type": "null"},
+            ],
+            "description": f"제주 전체(islandwide)일 때만 분석 기간 {DATE_HINT}. 그 밖에는 null",
+        },
+        "direction": {
+            "type": "string",
+            "enum": ["two", "up", "down"],
+            "description": "기대 방향을 미리 밝혔으면 up/down",
+        },
+        "commercial": {"type": "boolean", "description": "가게 홍보 등 영리 목적이면 true"},
+        "rain_use": {
+            "type": "boolean",
+            "description": "강수 자료로 비 온 날 민감도를 볼지 (일 단위 효과면 true 권장)",
+        },
+    },
+    "required": [
+        "kind",
+        "metric_id",
+        "dataset_ids",
+        "period",
+        "targets",
+        "period_range",
+        "direction",
+        "commercial",
+        "rain_use",
+    ],
+    "additionalProperties": False,
+}
+SCHEMAS = {
+    "search_spec": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string"},
+            "source": {"type": "string", "enum": ["hub", "center", "any"]},
+        },
+        "required": ["query", "source"],
+        "additionalProperties": False,
+    },
+    "plan_check": PLAN_SCHEMA,
+    "ask_user": {
+        "type": "object",
+        "properties": {
+            "question": {"type": "string"},
+            "options": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["question", "options"],
+        "additionalProperties": False,
+    },
+    "submit_plan": PLAN_SCHEMA,
+}
+NUDGE = "계획은 submit_plan으로 제출하고, 확정할 수 없는 것이 있으면 ask_user로 물어 주세요."
+FormReason = Literal[
+    "LLM_UNAVAILABLE", "LLM_AUTH", "LLM_REFUSAL", "LLM_MAX_TOKENS",
+    "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "NO_SUBMIT",
+]  # fmt: skip
+
+
+def tools(version: str = "v1") -> list[dict]:
+    desc = tool_descriptions(version)
+    out = [{"name": n, "description": desc[n], "input_schema": s, "strict": True} for n, s in SCHEMAS.items()]
+    out[-1] = {**out[-1], "cache_control": {"type": "ephemeral"}}  # system + 도구 정의까지 캐시
+    return out
+
+
+@dataclass(frozen=True)
+class AskUser:
+    question: str
+    options: list[str]
+
+
+@dataclass
+class LoopResult:
+    status: Literal["submitted", "ask_user", "form_mode"]
+    draft: PlanDraft | None = None
+    check: PlanCheck | None = None
+    ask: AskUser | None = None
+    reason: FormReason | None = None
+    revisions: list[Revision] = field(default_factory=list)
+    tool_calls: int = 0
+    llm_calls: list[LlmCall] = field(default_factory=list)
+
+
+def _header(today: date, coverage: tuple[date, date] | None) -> str:
+    hub = f"{coverage[0]} ~ {coverage[1]} (동봉본)" if coverage else "동봉본 없음"
+    card, pos = get_spec("center:1-08").available_from, get_spec("center:1-19").available_from
+    return (
+        f"오늘: {today} / 허브 유동인구 데이터 기간: {hub} / "
+        f"센터 카드(읍면동): {card} ~ / 센터 외식업 포스: {pos} ~"
+    )
+
+
+class PlanSession:
+    """질문 하나의 계획 루프. start() → (ask_user면 answer() 반복) → submitted 또는 form_mode."""
+
+    def __init__(
+        self,
+        client: Any,
+        rules: Rules,
+        *,
+        today: date | None = None,
+        hub_coverage: tuple[date, date] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.client, self.rules, self.clock = client, rules, clock
+        self.today = today or date.today()
+        self.coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
+        self.prompt_version = rules.llm.plan_prompt
+        self.messages: list[dict] = []
+        self.result = LoopResult(status="form_mode")
+        self.question = ""
+        self._pending: tuple[list[dict], str] | None = (
+            None  # ask_user 답을 기다리는 (다른 도구 결과, tool_use id)
+        )
+        self._deadline = 0.0
+        self._nudged = False
+
+    # ---------------------------------------------------------------- 진입점
+
+    def start(self, question: str) -> LoopResult:
+        self.question = mask_numbers(question)
+        self._deadline = self.clock() + self.rules.plan.max_seconds
+        if self.client is None:
+            return self._form("LLM_UNAVAILABLE")
+        self.messages = [
+            {"role": "user", "content": f"{_header(self.today, self.coverage)}\n\n질문: {self.question}"}
+        ]
+        return self._run()
+
+    def answer(self, text: str) -> LoopResult:
+        """ask_user에 대한 사용자의 답으로 루프를 이어 갑니다."""
+        if self._pending is None:
+            raise RuntimeError("기다리는 질문이 없습니다")
+        results, ask_id = self._pending
+        self._pending = None
+        answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
+        self.messages.append({"role": "user", "content": [*results, _result(ask_id, answer)]})
+        return self._run()
+
+    # ---------------------------------------------------------------- 루프
+
+    def _form(self, reason: FormReason) -> LoopResult:
+        self.result.status, self.result.reason, self.result.ask = "form_mode", reason, None
+        return self.result
+
+    def _call(self):
+        import anthropic
+
+        llm = self.rules.llm
+        try:
+            response = self.client.messages.create(
+                model=llm.model,
+                max_tokens=llm.max_tokens,
+                system=[
+                    {
+                        "type": "text",
+                        "text": load_prompt(self.prompt_version),
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
+                tools=tools(),
+                messages=self.messages,
+                output_config={"effort": llm.effort},
+            )
+        except anthropic.AuthenticationError:
+            return "LLM_AUTH"
+        except Exception:  # 연결·한도·서버 오류 등 → 폼 모드 (판정에는 영향 없음)
+            return "LLM_UNAVAILABLE"
+        usage = getattr(response, "usage", None)
+        self.result.llm_calls.append(
+            LlmCall(
+                stage="plan", model=llm.model, prompt_version=self.prompt_version,
+                input_tokens=getattr(usage, "input_tokens", 0) or 0,
+                output_tokens=getattr(usage, "output_tokens", 0) or 0,
+                tool_calls=sum(getattr(b, "type", "") == "tool_use" for b in response.content),
+            )
+        )  # fmt: skip
+        return response
+
+    def _run(self) -> LoopResult:
+        plan_cfg = self.rules.plan
+        while True:
+            if self.clock() > self._deadline:
+                return self._form("LIMIT_TIME")
+            response = self._call()
+            if isinstance(response, str):
+                return self._form(response)
+            self.messages.append({"role": "assistant", "content": response.content})
+            if response.stop_reason == "refusal":
+                return self._form("LLM_REFUSAL")
+            if response.stop_reason == "max_tokens":
+                return self._form("LLM_MAX_TOKENS")
+            uses = [b for b in response.content if getattr(b, "type", "") == "tool_use"]
+            if not uses:
+                if self._nudged:
+                    return self._form("NO_SUBMIT")
+                self._nudged = True
+                self.messages.append({"role": "user", "content": NUDGE})
+                continue
+
+            results: list[dict] = []
+            ask: tuple[str, AskUser] | None = None
+            for block in uses:
+                self.result.tool_calls += 1
+                if self.result.tool_calls > plan_cfg.max_tool_calls:
+                    return self._form("LIMIT_TOOLS")
+                if block.name == "ask_user":
+                    ask = (block.id, AskUser(block.input["question"], list(block.input["options"])))
+                    continue
+                content, is_error, done = self._tool(block.name, block.input)
+                if done:
+                    self.result.status, self.result.reason = "submitted", None
+                    return self.result
+                results.append(_result(block.id, content, is_error))
+                if len(self.result.revisions) > plan_cfg.max_revisions:
+                    return self._form("LIMIT_REVISIONS")
+            if ask is not None:
+                self._pending = (results, ask[0])
+                self.result.status, self.result.ask = "ask_user", ask[1]
+                return self.result
+            self.messages.append({"role": "user", "content": results})
+
+    def _tool(self, name: str, args: dict) -> tuple[str, bool, bool]:
+        """도구 실행 → (돌려줄 내용, 오류 여부, 계획 제출 완료 여부)."""
+        if name == "search_spec":
+            source = None if args.get("source") == "any" else args.get("source")
+            hits = search_spec(args["query"], k=8, source=source)
+            return json.dumps([h.model_dump(mode="json") for h in hits], ensure_ascii=False), False, False
+        if name not in ("plan_check", "submit_plan"):
+            return f"모르는 도구입니다: {name}", True, False
+        try:
+            draft = draft_from_form(args, self.question)
+        except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
+            return str(e), True, False
+        check = plan_check(draft, self.rules, today=self.today, hub_coverage=self.coverage)
+        self.result.draft, self.result.check = draft, check
+        if not check.ok:  # 점검에 걸린 초안 하나 = 고칠 차례 하나. max_revisions번을 넘게 걸리면 폼 모드
+            codes = ", ".join(p.code for p in check.problems if p.severity == "error")
+            n = len(self.result.revisions) + 1
+            self.result.revisions.append(Revision(n=n, problem=codes, change="계획을 고쳐 다시 점검"))
+        body = check.model_dump_json()
+        if name == "submit_plan":
+            if check.ok:
+                return body, False, True
+            return f"plan_check가 ok가 아니라 제출할 수 없습니다: {body}", True, False
+        return body, False, False
+
+
+def _result(tool_use_id: str, content: str, is_error: bool = False) -> dict:
+    out = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
+    if is_error:
+        out["is_error"] = True
+    return out
