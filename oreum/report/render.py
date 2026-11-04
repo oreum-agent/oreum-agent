@@ -1,0 +1,215 @@
+"""render_report — 결과 → 그림·표·한 장 보고서(docx)·반출 사유 문안. 파일을 쓰기 전에 gate(save)를 부릅니다.
+
+그림은 메모리에서 png 바이트로 만들고, 그 메타데이터(y_axis, series_kind, numbers …)로 ArtifactBundle을 꾸려
+gate에 넣습니다. 막히면 파일을 하나도 쓰지 않고 GateReport만 돌려줍니다 (골든셋 G-03·G-06).
+
+설명 문장은 지금은 템플릿만 씁니다 (LLM 설명 단계는 계획 루프와 함께 붙임). 문장 속 숫자는 종류와 함께
+TextArtifact.numbers에 남겨 gate가 읽습니다.
+"""
+
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+from docx import Document
+from docx.shared import Inches
+
+from oreum.gate import run_gate
+from oreum.report import figures
+from oreum.report.revisit import format_code
+from oreum.rules import Rules
+from oreum.schema.artifacts import (
+    ArtifactBundle,
+    FigureArtifact,
+    GateReport,
+    Number,
+    TableArtifact,
+    TextArtifact,
+)
+from oreum.schema.common import Bundle, Grade
+from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
+
+VERDICT_KO = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
+REASON_KO = {
+    "PRETREND_FAIL": "사건 전부터 대상 지역과 비교 지역의 흐름이 달랐습니다",
+    "TARGET_SMALL": "대상 지역의 표본이 너무 작습니다",
+    "FEW_COMPARISON": "비교할 지역이 3곳보다 적습니다",
+    "FEW_PLACEBO": "비교할 수 있는 가짜 사건이 모자랍니다",
+    "ALL_COHORTS_DROPPED": "모든 시행 묶음에 비교 지역이 모자랍니다",
+}
+
+
+@dataclass
+class ReportInput:
+    run_id: str
+    question: str
+    grade: Grade
+    dataset_name: str
+    data_start: date
+    data_end: date
+    revisit_code: str
+    bundle: Bundle = "A"
+    synthetic: bool = False
+    effect: EffectResult | None = None
+    status: StatusResult | None = None
+    anomaly: AnomalyResult | None = None
+    event: tuple[date, date] | None = None
+    add_level_figure: bool = False  # 시연(S-02): 묶음 A에 수준 그림을 더하면 G3로 막히는 장면
+
+
+@dataclass
+class RenderResult:
+    gate: GateReport
+    files: list[Path] = field(default_factory=list)
+
+    @property
+    def written(self) -> bool:
+        return bool(self.files)
+
+
+def source_label(inp: ReportInput, rules: Rules) -> str:
+    start, end = inp.data_start.strftime("%Y.%m"), inp.data_end.strftime("%Y.%m")
+    if inp.grade == "R":
+        return rules.gate.source_label.format(dataset=inp.dataset_name, start=start, end=end)
+    return f"제주데이터허브, {inp.dataset_name}({start}~{end})"
+
+
+def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
+    """결과 → 문장과 그 안의 숫자(종류 포함). 인과 표현은 효과 판정에서만, 그것도 판정 단계와 함께."""
+    out: list[tuple[str, list[Number]]] = []
+    e = inp.effect
+    if e is not None:
+        if e.verdict == "undecidable":
+            reasons = " / ".join(REASON_KO[r] for r in e.undecidable_reasons)
+            out.append((f"{VERDICT_KO[e.verdict]}: {reasons}.", []))
+        else:
+            more = "많았습니다" if e.effect_pct >= 0 else "적었습니다"
+            rank = e.placebo_z_summary.rank if e.placebo_z_summary else None
+            nums = [Number(value=abs(e.effect_pct), kind="pct"), Number(value=e.p, kind="p")]
+            text = f"{VERDICT_KO[e.verdict]}: 사건 기간에 비교 지역보다 {abs(e.effect_pct):.1f}% {more}"
+            if rank is not None:
+                text += f" (가짜 사건 {e.n_placebo}개와 견주어 {rank}위, p = {e.p:.3f})"
+                nums += [Number(value=rank, kind="rank"), Number(value=e.n_placebo, kind="scalar")]
+            out.append((text + ".", nums))
+    s = inp.status
+    if s is not None:
+        if s.total_growth_pct is not None:
+            way = "늘었습니다" if s.total_growth_pct >= 0 else "줄었습니다"
+            pct = abs(s.total_growth_pct)
+            out.append((f"전년 같은 기간보다 {pct:.1f}% {way}.", [Number(value=pct, kind="growth")]))
+        if s.rank is not None:
+            nums = [Number(value=s.rank.value, kind="rank"), Number(value=s.rank.of, kind="scalar")]
+            out.append((f"{s.rank.of}곳 가운데 {s.rank.value}위입니다.", nums))
+    a = inp.anomaly
+    if a is not None:
+        out.append((f"{a.wording} (이례성 z = {a.island_z:.1f}).", [Number(value=a.island_z, kind="z")]))
+    return out
+
+
+def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list[str]]:
+    """메모리에서 그림·표를 만들고 메타데이터를 남깁니다. 돌려주는 값: {id: png}, 산출물 목록, 범주화 기록."""
+    src = source_label(inp, rules)
+    pngs: dict[str, bytes] = {}
+    arts: list = []
+    notes: list[str] = []
+    s = inp.status
+    want_level = inp.bundle == "B" or inp.add_level_figure or inp.grade == "O"
+    if s is not None and (inp.bundle == "A" or inp.grade == "O"):
+        pngs["fig_index"] = figures.index_figure(s.index_series, "추이 (지수)", src, event=inp.event,
+                                                 synthetic=inp.synthetic)  # fmt: skip
+        arts.append(
+            FigureArtifact(id="fig_index", path="figures/fig_index.png", y_axis="index", source_label=src)
+        )
+        if s.yoy:
+            pngs["tbl_yoy"] = figures.growth_table(s.yoy, "전년 같은 달 대비", src, synthetic=inp.synthetic)
+            arts.append(TableArtifact(id="tbl_yoy", path="tables/tbl_yoy.png", columns=["월", "증감률"],
+                                      series_kind="growth"))  # fmt: skip
+    if s is not None and want_level:
+        g = rules.gate
+        png, drawn_min = figures.level_figure(
+            s.level_series, "추이 (수준)", src,
+            min_cell=g.min_cell_count, small_label=g.small_cell_label, synthetic=inp.synthetic,
+        )  # fmt: skip
+        pngs["fig_level"] = png
+        arts.append(FigureArtifact(id="fig_level", path="figures/fig_level.png", y_axis="level",
+                                   source_label=src, min_cell_count=drawn_min))  # fmt: skip
+        hidden = sum(
+            1 for p in s.level_series if (p.count if p.count is not None else p.value) < g.min_cell_count
+        )
+        if hidden:
+            notes.append(
+                f"fig_level: {g.min_cell_count} 미만 칸 {hidden}개를 «{g.small_cell_label}»으로 표시"
+            )
+    for i, (_, nums) in enumerate(template_texts(inp)):
+        arts.append(TextArtifact(id=f"txt_{i}", numbers=nums))
+    return pngs, arts, notes
+
+
+def _docx(
+    inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
+) -> bytes:
+    doc = Document()
+    doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
+    doc.add_heading("오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""), level=1)
+    doc.add_paragraph(f"질문: {inp.question}")
+    for t in texts:
+        doc.add_paragraph(t)
+    for key in ("fig_index", "fig_level", "tbl_yoy"):
+        if key in pngs:
+            doc.add_picture(io.BytesIO(pngs[key]), width=Inches(6))
+    if limitations:
+        doc.add_heading("한계", level=2)
+        for line in limitations:
+            doc.add_paragraph(line, style="List Bullet")
+    doc.add_paragraph(f"출처: {src}")
+    doc.add_paragraph(f"재방문 코드: {format_code(inp.revisit_code)}")
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def _export_reason(inp: ReportInput, files: list[str], src: str) -> str:
+    """반출 신청 사유 문안 (파일마다 «파일명 / 출처 / 분석 방식 / 활용 사유»)."""
+    how = {"fig_index": "응용집계(지수) 시각화", "fig_level": "단순집계 시각화(10 미만 범주처리)",
+           "tbl_yoy": "응용집계(증감률) 표 그림", "report.docx": "응용집계 결과 보고서"}  # fmt: skip
+    lines = [f"반출 신청 사유 — 오름 실행 {inp.run_id}", ""]
+    for name in files:
+        key = Path(name).stem if not name.endswith(".docx") else "report.docx"
+        lines.append(f"{name} / {src} / {how.get(key, '응용집계')} / 사업·행사 효과 판독 보고서 작성")
+    return "\n".join(lines) + "\n"
+
+
+def render_report(inp: ReportInput, rules: Rules, runs_dir: Path) -> RenderResult:
+    """gate(save)를 통과하면 runs_dir/<run_id>/ 아래에 파일을 쓰고, 막히면 아무것도 쓰지 않습니다."""
+    pngs, arts, notes = _build(inp, rules)
+    bundle = ArtifactBundle(grade=inp.grade, bundle=inp.bundle if inp.grade == "R" else None, artifacts=arts)
+    report, _ = run_gate(bundle, rules, "save")
+    if notes:
+        report = report.model_copy(update={"auto_fixes": [*report.auto_fixes, *notes]})
+    if not report.passed:
+        return RenderResult(gate=report)
+
+    src = source_label(inp, rules)
+    limitations = list(inp.effect.limitations) if inp.effect else []
+    texts = [t for t, _ in template_texts(inp)]
+    out = runs_dir / inp.run_id
+    written: list[Path] = []
+    for a in arts:
+        if a.id in pngs:
+            path = out / a.path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(pngs[a.id])
+            written.append(path)
+    out.mkdir(parents=True, exist_ok=True)
+    docx_path = out / "report.docx"
+    docx_path.write_bytes(_docx(inp, texts, pngs, limitations, src))
+    written.append(docx_path)
+    if inp.grade == "R":
+        reason = out / "export_reason.txt"
+        names = [p.relative_to(out).as_posix() for p in written]
+        reason.write_text(_export_reason(inp, names, src), encoding="utf-8", newline="\n")
+        written.append(reason)
+    return RenderResult(gate=report, files=written)
