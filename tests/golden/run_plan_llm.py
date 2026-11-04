@@ -1,10 +1,13 @@
 """계획 골든셋 LLM 경로 — 실제 Claude API를 부릅니다 (비용 발생, CI에서 돌리지 않음).
 
-문항마다 --runs번 실행해 tests/golden/report_plan.md에 문항별 통과율·도구 호출·수정 횟수·토큰·시간을 씁니다.
+문항마다 --runs번 실행해 tests/golden/report_plan_<프롬프트 버전>.md(예: report_plan_v2.md)에
+문항별 통과율·도구 호출·수정 횟수·토큰·시간을 씁니다.
 통과 기준 (노션 «골든셋 설계» 5.4):
 - P-01~P-20: 제출한 계획의 kind·대상 읍면동·데이터·사건 날짜·문제 코드가 기대(form/expect)와 같음
 - 되묻기·안내 문항(form이 null) 과 막혀야 하는 문항(expect.ok=false): 계획을 제출하지 않음
-비용은 90번 × 약 $0.002 ≈ $0.2 (Haiku 5.5, 2026-10 공시 단가).
+실행마다 무엇을 물었고 무엇을 제출했는지는 runs/golden_plan_llm.jsonl에 남깁니다
+(레포 제외, 실패 원인 보기용).
+실측 (2026-11-04, Haiku 5.5, 90번): 입력 약 30만 · 출력 약 9만 토큰.
 
 사용 예 (.env에 ANTHROPIC_API_KEY 필요):
     uv run python tests/golden/run_plan_llm.py --runs 3
@@ -28,7 +31,7 @@ from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "plan_cases.jsonl"
-REPORT = ROOT / "tests" / "golden" / "report_plan.md"
+LOG = ROOT / "runs" / "golden_plan_llm.jsonl"
 TODAY = date(2026, 11, 4)  # 문항 날짜는 이 날 기준으로 썼음
 FULL_HUB = (date(2019, 1, 1), date(2026, 7, 31))
 
@@ -53,6 +56,28 @@ def judge(case: dict, res) -> bool:
     )  # fmt: skip
 
 
+def _record(case: dict, res, ok: bool, rules) -> dict:
+    """실패 원인을 볼 수 있게 한 번의 실행을 요약합니다 (질문·계획만, 데이터 값 없음)."""
+    rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "ok": ok, "status": res.status,
+           "reason": res.reason}  # fmt: skip
+    if res.ask:
+        rec["ask"] = {"question": res.ask.question, "options": res.ask.options}
+    if res.draft:
+        d = res.draft
+        rec["draft"] = {
+            "kind": d.kind,
+            "dataset_ids": d.dataset_ids,
+            "period": d.period,
+            "commercial": d.commercial,
+            "targets": [[t.emd_nm, t.start.isoformat(), t.end.isoformat()] for t in d.targets],
+            "fetch_range": [d.fetch_range.start.isoformat(), d.fetch_range.end.isoformat()],
+        }
+    if res.check:
+        rec["codes"] = sorted(p.code for p in res.check.problems)
+    rec["log"] = res.log
+    return rec
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
@@ -67,13 +92,17 @@ def main() -> None:
         cases = [c for c in cases if c["id"] in args.only]
 
     rows, total_in, total_out = [], 0, 0
+    LOG.parent.mkdir(exist_ok=True)
+    log = LOG.open("a", encoding="utf-8")
     for case in cases:
         passed, calls, revs, secs, statuses = 0, 0, 0, 0.0, []
         for _ in range(args.runs):
             t = time.perf_counter()
             res = PlanSession(client, rules, today=TODAY, hub_coverage=FULL_HUB).start(case["question"])
             secs += time.perf_counter() - t
-            passed += bool(judge(case, res))
+            ok = bool(judge(case, res))
+            passed += ok
+            log.write(json.dumps(_record(case, res, ok, rules), ensure_ascii=False) + "\n")
             calls += res.tool_calls
             revs += len(res.revisions)
             statuses.append(res.status if res.status != "form_mode" else f"form:{res.reason}")
@@ -92,8 +121,10 @@ def main() -> None:
         "| 문항 | 통과 | 도구 호출 | 수정 | 초 | 결과 |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
-    REPORT.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
-    print(f"→ {REPORT.relative_to(ROOT)}")
+    log.close()
+    report = ROOT / "tests" / "golden" / f"report_plan_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
+    report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
+    print(f"→ {report.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
