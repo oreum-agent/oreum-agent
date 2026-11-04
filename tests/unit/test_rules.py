@@ -41,6 +41,13 @@ def test_모르는_항목은_거부(raw):
         Rules.model_validate(raw)
 
 
+def test_반출_정책_개정일과_그림_형식이_있다():
+    gate = load_rules().gate
+    assert gate.policy_version == "2026-09-01"
+    assert set(gate.figure_formats) <= {"png", "jpg"}
+    assert "{dataset}" in gate.source_label
+
+
 def test_시드는_32비트_안():
     assert 0 <= load_rules().seed < 2**32
 

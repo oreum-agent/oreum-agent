@@ -51,8 +51,11 @@ anomaly:
   years: 3                     # 직전 3년 같은 기간
 
 gate:
-  min_cell_count: 10           # 센터 반출 기준: 10 미만 수치 불가
+  policy_version: "2026-09-01"  # 제주빅데이터센터 데이터 반출 정책 개정일 (제주데이터허브 공지 48)
+  min_cell_count: 10           # 반출 정책: 10 미만 단순집계 반출 불가 (건수 없는 지표는 값 자체로 판단)
   small_cell_label: "10 미만"
+  figure_formats: [png, jpg]   # 반출 정책: 시각화는 그림파일(png, jpg)만
+  source_label: "제주빅데이터센터, {dataset}({start}~{end})"  # 반출 정책 출처 표기 형식
   r_bundles: [A, B]
   default_bundle: A
   min_region_level: emd

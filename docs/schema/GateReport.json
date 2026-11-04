@@ -6,10 +6,11 @@
         "rule": {
           "enum": [
             "G1_RAW_ROWS",
-            "G2_MULTI_PERIOD_LEVEL_TABLE",
+            "G2_LEVEL_AS_TEXT",
             "G3_GROWTH_WITH_LEVEL",
             "G4_SMALL_CELLS",
             "G5_BELOW_EMD",
+            "G6_FIGURE_FORMAT_SOURCE",
             "LLM_WHITELIST"
           ],
           "title": "Rule",

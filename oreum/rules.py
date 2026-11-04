@@ -88,8 +88,11 @@ class Anomaly(_Section):
 
 
 class Gate(_Section):
+    policy_version: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     min_cell_count: int = Field(gt=0)
     small_cell_label: str
+    figure_formats: list[Literal["png", "jpg"]] = Field(min_length=1)
+    source_label: str
     r_bundles: list[Bundle]
     default_bundle: Bundle
     min_region_level: Literal["emd"]

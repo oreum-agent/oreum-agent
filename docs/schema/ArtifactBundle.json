@@ -17,6 +17,17 @@
           "title": "Path",
           "type": "string"
         },
+        "format": {
+          "default": "png",
+          "enum": [
+            "png",
+            "jpg",
+            "svg",
+            "html"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
         "y_axis": {
           "enum": [
             "level",
@@ -42,6 +53,18 @@
           ],
           "default": null,
           "title": "Min Cell Count"
+        },
+        "source_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Label"
         }
       },
       "required": [

@@ -13,12 +13,14 @@ from oreum.schema.common import Bundle, Grade, Model
 
 SeriesKind = Literal["level", "index", "growth"]
 NumberKind = Literal["level", "index", "growth", "rank", "pct", "p", "z", "count", "scalar"]
+# 반출 기준(제주빅데이터센터 데이터 반출 정책, 2026.09.01 개정)과의 대응은 노션 «도구(API) 설계» 2.7.
 GateRule = Literal[
-    "G1_RAW_ROWS",
-    "G2_MULTI_PERIOD_LEVEL_TABLE",
-    "G3_GROWTH_WITH_LEVEL",
-    "G4_SMALL_CELLS",
-    "G5_BELOW_EMD",
+    "G1_RAW_ROWS",  # 원본·발췌 불가
+    "G2_LEVEL_AS_TEXT",  # 단순집계(수준값)는 텍스트·표·CSV 불가, 그림 안에서만
+    "G3_GROWTH_WITH_LEVEL",  # 증감률 계열과 수준값을 한 묶음에 두면 역변환 가능
+    "G4_SMALL_CELLS",  # 10 미만 단순집계는 범주·삭제·비식별 처리
+    "G5_BELOW_EMD",  # 읍면동보다 작은 단위 불가 (정책은 블록 초과, 오름은 더 엄격)
+    "G6_FIGURE_FORMAT_SOURCE",  # 그림은 png·jpg만, 출처 표기 필수
     "LLM_WHITELIST",
 ]
 
@@ -27,9 +29,11 @@ class FigureArtifact(Model):
     id: str
     kind: Literal["figure"] = "figure"
     path: str
+    format: Literal["png", "jpg", "svg", "html"] = "png"
     y_axis: SeriesKind
     has_value_labels: bool = False
     min_cell_count: int | None = None
+    source_label: str | None = None  # 예: "제주빅데이터센터, 카드 이용 현황(읍면동)_v02(2025.05~2026.04)"
 
 
 class TableArtifact(Model):
