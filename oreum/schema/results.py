@@ -67,6 +67,8 @@ class EffectResult(Model):
     route_changed_from_plan: bool = False
     limitations: list[str] = []
     seed: int = Field(ge=0, lt=2**32)
+    # 가짜 사건 z 분포. 그림(가짜 사건 분포)에만 쓰고 JSON·실행 기록·LLM으로는 내보내지 않습니다 (8.1).
+    placebo_z: list[float] = Field(default=[], exclude=True)
 
     @model_validator(mode="after")
     def _consistent(self) -> EffectResult:

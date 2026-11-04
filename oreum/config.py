@@ -42,3 +42,17 @@ def mask_key(value: str | None) -> str:
     if not value:
         return "(없음)"
     return value[:4] + "…"
+
+
+def write_env(name: str, value: str, env_path: Path = ENV_PATH) -> None:
+    """.env에 한 줄을 넣거나 바꿉니다 (설정 화면의 키 저장).
+
+    다른 줄은 그대로 둡니다. 빈 값이면 그 줄을 지웁니다.
+    """
+    if name not in KEY_NAMES:
+        raise ValueError(f"저장할 수 없는 이름입니다: {name}")
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    kept = [line for line in lines if line.split("=", 1)[0].strip() != name]
+    if value.strip():
+        kept.append(f"{name}={value.strip()}")
+    env_path.write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")

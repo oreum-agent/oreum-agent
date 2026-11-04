@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -239,3 +239,33 @@ def finish(
         )
         result.files.append(path)
     return result, code
+
+
+def draft_from_revisit(rp: RevisitPlan, question: str = "(재방문 코드로 불러온 계획)") -> PlanDraft:
+    """재방문 코드 → 계획 초안 (revisit_plan의 반대). 질문 문장은 코드에 없으므로 자리 표시 문구를 씁니다."""
+    ds = get_spec(rp.dataset_id)
+    names = refs.emd().set_index("emd_cd")["emd_nm"]
+
+    def span(start: date) -> tuple[date, date]:
+        if rp.kind in EFFECT_KINDS and ds.period == "D":
+            return start, start + timedelta(days=rp.length - 1)
+        last = pd.Period(start, "M") + (rp.length - 1)
+        return start, last.end_time.date()
+
+    starts = [rp.start, *(rp.start + timedelta(days=d) for d in rp.stagger_days)]
+    if len(starts) < len(rp.targets):
+        starts += [rp.start] * (len(rp.targets) - len(starts))
+    targets = [
+        {"emd_cd": c, "emd_nm": names[c], "start": s.isoformat(), "end": span(s)[1].isoformat()}
+        for c, s in zip(rp.targets, starts, strict=False)
+    ]
+    first, last = span(rp.start)
+    if targets:
+        first = min(date.fromisoformat(t["start"]) for t in targets)
+        last = max(date.fromisoformat(t["end"]) for t in targets)
+    return PlanDraft.model_validate({
+        "question": question, "kind": rp.kind, "metric_id": rp.metric_id, "dataset_ids": [rp.dataset_id],
+        "targets": targets, "period": ds.period, "fetch_range": {"start": first, "end": last},
+        "direction": rp.direction, "commercial": rp.commercial,
+        "rain": {"use": rp.rain, "source": "kma_asos" if rp.rain else "none"},
+    })  # fmt: skip

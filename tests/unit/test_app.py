@@ -54,3 +54,26 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     at.checkbox[0].check()
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)
+
+
+def test_재방문_코드로_계획을_불러온다():
+    from datetime import date
+
+    from oreum.report.revisit import RevisitPlan, encode, format_code
+
+    plan = RevisitPlan(
+        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
+        start=date(2024, 11, 28), length=4, rules_version=1, seed=20261120,
+    )  # fmt: skip
+    code = encode(plan)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.text_input[0].set_value(format_code(code)).run(timeout=30)
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert not at.exception and at.subheader[0].value == msg.REVIEW_TITLE
+    assert any("대정읍 (2024-11-28~2024-12-01)" in m.value for m in at.markdown)
+
+
+def test_재방문_코드_오타는_바로_알린다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK").run(timeout=30)
+    assert any("맞지 않습니다" in e.value for e in at.sidebar.error)

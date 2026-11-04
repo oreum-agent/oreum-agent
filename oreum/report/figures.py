@@ -96,6 +96,21 @@ def level_figure(
     return _finish(fig, source, synthetic), min(drawn) if drawn else None
 
 
+def placebo_figure(
+    placebo_z: list[float], real_z: float, title: str, source: str, *, synthetic: bool = False
+) -> bytes:
+    """가짜 사건 분포 위에 실제 값 위치 («실제는 여기»). y축은 개수, x축은 평소 변동 대비 두드러짐."""
+    fig, ax = _new(title)
+    ax.hist(placebo_z, bins=min(20, max(5, len(placebo_z) // 2)), color=MUTED, edgecolor="white")
+    ax.axvline(real_z, color=ACCENT, lw=2.2)
+    top = ax.get_ylim()[1]
+    ax.annotate("실제는 여기", xy=(real_z, top * 0.9), xytext=(8, 0), textcoords="offset points",
+                color=ACCENT, fontsize=10, va="center")  # fmt: skip
+    ax.set_xlabel("평소 변동 대비 두드러짐 (가짜 사건 = 회색)", fontsize=9)
+    ax.set_ylabel("가짜 사건 수", fontsize=9)
+    return _finish(fig, source, synthetic)
+
+
 def growth_table(rows: list[PctPoint], title: str, source: str, *, synthetic: bool = False) -> bytes:
     """전년 같은 달 대비 증감률 표 (그림)."""
     fig, ax = _new(title)

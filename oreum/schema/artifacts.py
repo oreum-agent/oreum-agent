@@ -11,7 +11,7 @@ from pydantic import Field
 
 from oreum.schema.common import Bundle, Grade, Model
 
-SeriesKind = Literal["level", "index", "growth"]
+SeriesKind = Literal["level", "index", "growth", "stat"]  # stat: 가짜 사건 z 분포 같은 검정 통계 (응용집계)
 NumberKind = Literal["level", "index", "growth", "rank", "pct", "p", "z", "count", "scalar"]
 # 반출 기준(제주빅데이터센터 데이터 반출 정책, 2026.09.01 개정)과의 대응은 노션 «도구(API) 설계» 2.7.
 GateRule = Literal[
