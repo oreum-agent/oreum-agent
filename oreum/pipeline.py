@@ -21,7 +21,9 @@ from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.ingest import center_panel
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
-from oreum.report.render import RenderResult, ReportInput, render_report
+from oreum.llm.explain import build_payload, explain
+from oreum.plan.mask import mask_numbers
+from oreum.report.render import RenderResult, ReportInput, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
@@ -189,6 +191,7 @@ def finish(
     runs_dir: Path = RUNS_DIR,
     run_id: str | None = None,
     add_level_figure: bool = False,
+    client=None,
 ) -> tuple[RenderResult, str]:
     """보고서를 쓰고(반출 점검을 통과할 때만) 실행 기록 run.json을 남깁니다.
 
@@ -212,7 +215,13 @@ def finish(
         event=analysis.event,
         add_level_figure=add_level_figure,
     )
+    payload = build_payload(
+        mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly
+    )
+    inp.explanation = explain(client, rules, payload, template_explanation(inp))
+    llm_calls = [*(llm_calls or []), *inp.explanation.llm_calls]
     result = render_report(inp, rules, runs_dir)
+    result.explanation = inp.explanation
     if result.written:
         status = analysis.status
         if status is not None and analysis.grade == "R":  # R등급 수준·지수 계열은 기록에도 남기지 않음 (G2)

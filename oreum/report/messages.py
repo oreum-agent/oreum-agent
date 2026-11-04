@@ -124,6 +124,10 @@ REVISIT_TITLE = "재방문 코드"
 REVISIT_NOTE = "다음에 이 코드를 넣으면 같은 계획이 다시 나옵니다."
 NEW_QUESTION = "새 질문"
 MAKE_REPORT = "보고서 만들기"
+EXPLAIN_SOURCE = {
+    "llm": "AI가 쓴 설명입니다 (숫자는 결과와 대조했습니다).",
+    "template": "정해진 문장 틀로 쓴 설명입니다.",
+}
 ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 반출 점검에 걸립니다)"
 
 # 사이드바·설정
