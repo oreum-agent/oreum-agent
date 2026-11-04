@@ -57,6 +57,14 @@ FORM_SUBMIT = "계획 확인"
 
 # 계획 확인
 REVIEW_TITLE = "계획 확인"
+FILTER_TITLE = "업종 등으로 거르기 (센터 데이터)"
+FILTER_NOTE = "거를 칸을 고르고 검색어를 적으면 그 말이 든 행만 셉니다. 파일 내용은 화면에 나오지 않습니다."
+FILTER_COLUMN = "거를 칸"
+FILTER_WORD = "검색어"
+FILTER_WORD_HINT = "예) 한식"
+FILTER_ADD = "거르기 넣기"
+FILTER_CLEAR = "거르기 지우기"
+FILTER_ON = "**거르기**: {col}에 «{word}» 글자가 든 행만"
 KIND_TEXT = {
     "single": "효과 판정 — 한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
     "multi": "효과 판정 — 여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",

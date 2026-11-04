@@ -119,6 +119,12 @@ def plan_check(
             datasets.append(specs[ds_id])
     if datasets and not any(draft.metric_id in d.metrics for d in datasets):
         add("UNKNOWN_DATASET", "error", "metric_id", f"고른 데이터에 지표 {draft.metric_id}가 없습니다")
+    for i, f in enumerate(draft.filters):
+        dims = {c.en: c.ko for d in datasets if d.source == "center" for c in d.columns if c.role == "dim"}
+        if f.column not in dims:
+            choices = ", ".join(dims.values()) or "없음 (허브 데이터는 거를 칸이 없습니다)"
+            msg = f"거를 수 없는 칸입니다: {f.column}. 고를 수 있는 칸: {choices}"
+            add("FILTER_COLUMN", "error", f"filters[{i}]", msg)
 
     emd = refs.emd().set_index("emd_cd")["emd_nm"]
     for i, t in enumerate(draft.targets):

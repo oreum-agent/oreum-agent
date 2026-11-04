@@ -21,6 +21,7 @@ from oreum.pipeline import analyze, finish
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.rules import default_rules
+from oreum.schema.plan import DimFilter
 from oreum.spec import get_spec
 
 R = default_rules()
@@ -109,6 +110,25 @@ def test_명세에_없는_칼럼이_있으면_갱신_경고(plan, tmp_path):
     m = profile_csv(tmp_path, *plan)
     assert m.files[0].dataset_id == "center:1-19" and m.files[0].issues == ["SCHEMA_CHANGED"]
     assert all(f.issues == [] for f in profile_csv(POS_DIR, *plan).files)
+
+
+def test_업종으로_거르면_그_행만_센다(plan):
+    m = profile_csv(POS_DIR, *plan)
+    whole, _ = center_panel(m, "center:1-19", "pos_amt")
+    raw = pd.concat(pd.read_csv(f, dtype=str, encoding="utf-8") for f in POS_DIR.glob("*.csv"))
+    word = "한식"  # 가상 포스의 중분류 업종
+    part, _ = center_panel(m, "center:1-19", "pos_amt", [DimFilter(column="biz_mid_nm", contains=word)])
+    want = pd.to_numeric(raw.loc[raw["biz_mid_nm"].str.contains(word, regex=False), "sale_amt"]).sum()
+    assert part["value"].sum() == want and 0 < want < whole["value"].sum()
+    with pytest.raises(IngestError, match="«없는업종» 글자가 든 행이 없습니다"):
+        center_panel(m, "center:1-19", "pos_amt", [DimFilter(column="biz_mid_nm", contains="없는업종")])
+
+
+def test_거르기는_분석_한계에_적는다(plan):
+    d, c = plan
+    f = d.model_copy(update={"filters": [DimFilter(column="biz_mid_nm", contains="한식")]})
+    a = analyze(f, c, R, manifest=profile_csv(POS_DIR, *plan))
+    assert any("중분류업종명에 «한식» 글자가 든 행만" in n for n in a.notes) and a.status is not None
 
 
 def test_반입_기록에는_행_내용이_없다(plan):

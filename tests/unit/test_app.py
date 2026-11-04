@@ -116,3 +116,23 @@ def test_재방문_코드_오타는_바로_알린다():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK").run(timeout=30)
     assert any("맞지 않습니다" in e.value for e in at.sidebar.error)
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_계획_확인에서_업종_거르기를_넣는다():
+    from datetime import date
+
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    at.selectbox[0].set_value(pos)
+    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    at.selectbox(key="filter_col").set_value("biz_mid_nm")
+    at.text_input(key="filter_word").set_value("한식").run(timeout=30)
+    next(b for b in at.button if b.label == msg.FILTER_ADD).click().run(timeout=30)
+    assert not at.exception
+    assert any("«한식» 글자가 든 행만" in m.value for m in at.markdown)
+    assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok

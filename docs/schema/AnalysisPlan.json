@@ -21,6 +21,28 @@
       "title": "DateRange",
       "type": "object"
     },
+    "DimFilter": {
+      "additionalProperties": false,
+      "description": "센터 데이터의 범주 칸(업종 등)으로 거르기. 사용자가 적은 검색어가 든 행만 셉니다.\n\n검색어는 사용자가 입력한 것이라 파일 내용(행 값)을 화면에 보여 줄 필요가 없습니다.",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "contains": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Contains",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "contains"
+      ],
+      "title": "DimFilter",
+      "type": "object"
+    },
     "Expected": {
       "additionalProperties": false,
       "description": "plan_check가 미리 알려 주는 예상. 데이터를 받은 뒤 estimate_effect가 확정합니다.",
@@ -230,6 +252,15 @@
         "use": false,
         "source": "none"
       }
+    },
+    "filters": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DimFilter"
+      },
+      "maxItems": 3,
+      "title": "Filters",
+      "type": "array"
     },
     "plan_id": {
       "title": "Plan Id",

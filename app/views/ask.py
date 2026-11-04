@@ -11,7 +11,8 @@ from oreum.plan.check import plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
 from oreum.report import messages as msg
-from oreum.spec import load_spec
+from oreum.schema.plan import DimFilter
+from oreum.spec import get_spec, load_spec
 
 ss = st.session_state
 
@@ -147,6 +148,38 @@ def agent_log() -> None:
                 st.caption(line)
 
 
+def _filter_box(draft, rules) -> None:
+    """센터 데이터를 업종 등으로 거르기 (계획 확인 화면).
+
+    칸은 명세에서, 검색어는 사용자가 직접 적습니다 (파일 값은 보여 주지 않음).
+    """
+    dims = {
+        c.en: c.ko
+        for d in draft.dataset_ids
+        if get_spec(d).source == "center"
+        for c in get_spec(d).columns
+        if c.role == "dim" and not c.en.endswith("_cd")
+    }
+    if not dims:
+        return
+    for f in draft.filters:
+        st.write(msg.FILTER_ON.format(col=dims.get(f.column, f.column), word=f.contains))
+    with st.expander(msg.FILTER_TITLE):
+        st.caption(msg.FILTER_NOTE)
+        col = st.selectbox(msg.FILTER_COLUMN, list(dims), format_func=dims.get, key="filter_col")
+        word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=msg.FILTER_WORD_HINT)
+        c1, c2 = st.columns(2)
+        new = None
+        if c1.button(msg.FILTER_ADD, disabled=not word.strip()):
+            new = [*draft.filters, DimFilter(column=col, contains=word.strip())][-3:]
+        if draft.filters and c2.button(msg.FILTER_CLEAR):
+            new = []
+        if new is not None:
+            d = draft.model_copy(update={"filters": new})
+            ss.draft, ss.check = d, plan_check(d, rules)
+            st.rerun()
+
+
 def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
@@ -159,6 +192,8 @@ def review_view(rules) -> None:
     st.write(f"**받을 기간**: {check.fetch_range.start} ~ {check.fetch_range.end}")
     st.write(f"**파일**: {msg.FILES_TEXT.format(auto=check.files.auto, manual=check.files.manual)}")
     st.write(f"**예상**: {msg.CAP_TEXT[check.expected.cap]}")
+    _filter_box(draft, rules)
+    draft, check = ss.draft, ss.check
     for p in check.problems:
         (st.error if p.severity == "error" else st.warning)(p.detail)
     agent_log()

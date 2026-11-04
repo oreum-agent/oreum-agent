@@ -107,7 +107,8 @@
             "TOO_MANY_FILES",
             "RAIN_MISSING",
             "HUB_QUOTA",
-            "COMMERCIAL_R"
+            "COMMERCIAL_R",
+            "FILTER_COLUMN"
           ],
           "title": "Code",
           "type": "string"
