@@ -132,3 +132,13 @@ def test_거르기는_센터_데이터의_범주_칸만():
     hub = check({**FORM_CASES[0]["form"], "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
     detail = next(p.detail for p in hub.problems if p.code == "FILTER_COLUMN")
     assert "허브 데이터는 거를 칸이 없습니다" in detail
+
+
+def test_강수를_쓰면_동봉_강수_기간을_본다():
+    form = {**FORM_CASES[0]["form"], "rain": {"use": True, "source": "kma_asos"}}
+    ok = check(form, rain_coverage=(date(2019, 1, 1), date(2026, 11, 3)))
+    assert "RAIN_MISSING" not in [p.code for p in ok.problems] and ok.expected.cap == "strong"
+    # 기준 기간(사건 전 56일)을 못 덮음
+    short = check(form, rain_coverage=(date(2024, 11, 1), date(2026, 11, 3)))
+    p = next(p for p in short.problems if p.code == "RAIN_MISSING")
+    assert "2024-11-01" in p.detail and short.expected.cap == "weak"

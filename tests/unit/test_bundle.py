@@ -121,3 +121,15 @@ def test_표준_패널_칼럼은_데이터_설계와_같다():
     ]
     assert expected == bundle.PANEL_COLUMNS
     assert isinstance(pd.DataFrame(columns=bundle.PANEL_COLUMNS), pd.DataFrame)
+
+
+def test_동봉_강수는_관측소_4곳_매일():
+    cov = bundle.rain_coverage()
+    assert cov is not None and cov[0] <= date(2023, 11, 1) and cov[1] >= date(2024, 12, 31)
+    r = bundle.load_rain(date(2024, 11, 28), date(2024, 12, 1))
+    assert list(r.columns) == ["date", "stn_id", "rain_mm"]
+    assert sorted(r["stn_id"].unique()) == sorted(set(refs.emd_to_observatory().values()))
+    assert len(r) == 4 * 4 and (r["rain_mm"] >= 0).all()
+    assert bundle.load_rain(cov[0], cov[1] + pd.Timedelta(days=1)) is None  # 기간을 못 덮으면 없음
+    m = bundle.manifest()["rain"]
+    assert m["rows"] == 4 * ((cov[1] - cov[0]).days + 1) and "기상청" in m["source"]

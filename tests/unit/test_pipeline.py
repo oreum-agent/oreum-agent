@@ -167,3 +167,15 @@ def test_기록_지우기(tmp_path):
     n = clear_runs(tmp_path / "runs")
     assert n >= 4 and not any((tmp_path / "runs").iterdir())
     assert clear_runs(tmp_path / "없음") == 0
+
+
+def test_동봉_허브_판정에_기상청_강수가_붙는다():
+    """방어축제 2024 실데이터: 강수 민감도까지 해서 상한이 풀림 (비 온 날을 빼도 효과가 유지)."""
+    d = draft_from_form(SINGLE, "2024.11.28~12.1 대정읍 방어축제 뒤 방문객")
+    a = analyze(d, plan_check(d, R), R)
+    e = a.effect
+    assert e.rain.status == "done" and e.rain.rain_days_removed > 0 and "RAIN_MISSING" not in e.downgrades
+    off = draft_from_form({**SINGLE, "rain_use": False}, "같은 질문, 강수 끔")
+    b = analyze(off, plan_check(off, R), R)
+    assert b.effect.rain.status == "missing" and "RAIN_MISSING" in b.effect.downgrades
+    assert (b.effect.effect_pct, b.effect.p) == (e.effect_pct, e.p)  # 강수는 판정 단계만 바꾸고 효과는 같음

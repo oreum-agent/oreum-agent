@@ -6,7 +6,7 @@ from datetime import date
 
 import streamlit as st
 
-from oreum.data import refs
+from oreum.data import bundle, refs
 from oreum.plan.check import plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
@@ -112,7 +112,9 @@ def form_view(rules, question: str) -> None:
     if kind == "staggered":
         for r in regions:
             starts[r] = st.date_input(f"{r} 시작일", value=start, key=f"st_{r}")
-    rain = st.checkbox("비 온 날 민감도 보기 (강수 자료가 있을 때)", value=False)
+    rain = st.checkbox(
+        "비 온 날 민감도 보기 (기상청 강수, 일 단위 효과 판정)", value=bundle.rain_coverage() is not None
+    )
     commercial = st.checkbox("영리 목적 (가게 홍보 등)", value=ss.get("purpose") == msg.ASK_PURPOSES[2])
     if st.button(msg.FORM_SUBMIT, type="primary"):
         targets = [
