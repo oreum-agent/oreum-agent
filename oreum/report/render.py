@@ -31,7 +31,7 @@ from oreum.schema.artifacts import (
     TextArtifact,
 )
 from oreum.schema.common import Bundle, Grade
-from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
+from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 
 VERDICT_KO = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
 REASON_KO = {
@@ -60,6 +60,7 @@ class ReportInput:
     event: tuple[date, date] | None = None
     add_level_figure: bool = False  # 시연(S-02): 묶음 A에 수준 그림을 더하면 G3로 막히는 장면
     explanation: Explanation | None = None  # LLM 설명 (없으면 템플릿 문장)
+    compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (효과 판정일 때)
 
 
 @dataclass
@@ -139,8 +140,14 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     s = inp.status
     want_level = inp.bundle == "B" or inp.add_level_figure or inp.grade == "O"
     if s is not None and (inp.bundle == "A" or inp.grade == "O"):
-        pngs["fig_index"] = figures.index_figure(s.index_series, "추이 (지수)", src, event=inp.event,
-                                                 synthetic=inp.synthetic)  # fmt: skip
+        pngs["fig_index"] = figures.index_figure(
+            s.index_series,
+            "추이 (지수)",
+            src,
+            event=inp.event,
+            synthetic=inp.synthetic,
+            compare=inp.compare_index,
+        )
         arts.append(
             FigureArtifact(id="fig_index", path="figures/fig_index.png", y_axis="index", source_label=src)
         )

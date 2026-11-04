@@ -30,7 +30,7 @@ from oreum.rules import Rules
 from oreum.schema.common import Bundle
 from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import PlanCheck, PlanDraft
-from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
+from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
 from oreum.spec import get_spec, spec_hash
 
@@ -60,6 +60,7 @@ class Analysis:
     event: tuple[date, date] | None = None
     errors: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # 한계로 보여 줄 것 (행정동을 못 찾은 행 등)
+    compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (지수 그림에 함께 그림)
 
 
 def _codes(plan: PlanDraft) -> list[str]:
@@ -104,6 +105,13 @@ def load_panel(
                 f"허브에서 {hub.calls_used}회 호출로 보충했습니다" if hub.calls_used else None
             )
             return panel, None
+        short = _short_start(plan, rules, cov)
+        if short is not None:  # 앞쪽만 모자라고 판정에 꼭 필요한 기간은 있음 → 있는 만큼으로 분석
+            panel = bundle.load_pop(plan.metric_id, short, rng.end)
+            panel.attrs["hub_note"] = (
+                f"동봉 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
+            )
+            return panel, None
         have = f"{cov[0]}~{cov[1]}" if cov else "없음"
         if hub.note:
             have += f". {hub.note}"
@@ -111,6 +119,26 @@ def load_panel(
             "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 동봉 데이터({have})가 덮지 않습니다"
         )
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), None  # 강수 자료(ASOS)는 키를 받은 뒤 연결
+
+
+def _short_start(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> date | None:
+    """동봉본이 계획의 조회 시작보다 늦게 시작하지만 판정에 꼭 필요한 기간은 덮으면 그 시작일.
+
+    꼭 필요한 기간: 효과 판정은 사건 전 비교 지역 고르기·사전 추세 기간(일 단위 182일),
+    현황은 조회 기간 자체(전년 대비만 빠짐). 그 밖(도 전체 이례성 등)은 None.
+    """
+    if cov is None or plan.period != "D":
+        return None
+    w = rules.windows
+    if plan.kind in EFFECT_KINDS:
+        first = min(t.start for t in plan.targets)
+        need = first - timedelta(days=max(w.corr_days, w.pretrend_days, w.baseline_days))
+    elif plan.kind == "status":
+        need = plan.fetch_range.start
+    else:
+        return None
+    last = max(t.end for t in plan.targets) if plan.targets else plan.fetch_range.end
+    return cov[0] if cov[0] <= need and last <= cov[1] else None
 
 
 def analyze(
@@ -163,6 +191,9 @@ def analyze(
     if plan.kind in ("status", "islandwide"):
         start, end = plan.fetch_range.start, plan.fetch_range.end
     out.status = compute_status(panel, codes, start, end)
+    if out.effect is not None and out.effect.comparison:
+        compare = [c.emd_cd for c in out.effect.comparison]
+        out.compare_index = compute_status(panel, compare, start, end).index_series
     if plan.kind == "islandwide":
         out.anomaly = compute_anomaly(panel, start, end, rules)
     return out
@@ -230,6 +261,7 @@ def finish(
         anomaly=analysis.anomaly,
         event=analysis.event,
         add_level_figure=add_level_figure,
+        compare_index=analysis.compare_index,
     )
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly

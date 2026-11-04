@@ -66,11 +66,15 @@ def _shade(ax, event: tuple[date, date] | None) -> None:
 
 def index_figure(
     points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
-    synthetic: bool = False,
+    synthetic: bool = False, compare: list[IndexPoint] | None = None,
 ) -> bytes:  # fmt: skip
-    """지수 추이 (y축 눈금 없음)."""
+    """지수 추이 (y축 눈금 없음). compare가 있으면 비교 지역 평균 지수를 함께 그립니다."""
     fig, ax = _new(title)
-    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6)
+    if compare:
+        ax.plot([p.date for p in compare], [p.index for p in compare], color=MUTED, lw=1.4,
+                label="비교 지역 평균")  # fmt: skip
+    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6,
+            label="대상 지역" if compare else None)  # fmt: skip
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
     ax.set_yticks([])
     ax.set_ylabel("지수 (조회 기간 평균 = 100)", fontsize=9)

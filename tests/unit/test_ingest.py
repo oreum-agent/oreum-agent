@@ -7,11 +7,21 @@ import pandas as pd
 import pytest
 
 from oreum.config import SYNTHETIC_DIR
-from oreum.data.ingest import center_panel, is_synthetic, months_text, profile_csv
+from oreum.data.ingest import (
+    IngestError,
+    center_panel,
+    file_header,
+    is_synthetic,
+    map_unknown,
+    months_text,
+    profile_csv,
+    required_columns,
+)
 from oreum.pipeline import analyze, finish
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.rules import default_rules
+from oreum.spec import get_spec
 
 R = default_rules()
 POS_DIR = SYNTHETIC_DIR / "center" / "1-19"
@@ -68,6 +78,37 @@ def test_모르는_파일은_따로_알린다(plan, tmp_path):
     (tmp_path / "memo.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     m = profile_csv(_copy(tmp_path), *plan)
     assert m.unknown_files == ["memo.csv"] and len(m.files) == 18
+
+
+def test_모르는_파일을_칼럼_연결로_넣는다(plan, tmp_path):
+    src = next(POS_DIR.glob("*202601*.csv"))
+    df = pd.read_csv(src, dtype=str, encoding="utf-8")
+    renamed = {c: f"항목_{i}" for i, c in enumerate(df.columns)}  # 헤더가 명세와 전혀 다른 파일
+    df.rename(columns=renamed).to_csv(tmp_path / "x.csv", index=False, encoding="utf-8")
+    m = profile_csv(tmp_path, *plan)
+    assert m.unknown_files == ["x.csv"] and m.files == []
+    assert file_header(tmp_path / "x.csv") == list(renamed.values())
+    with pytest.raises(IngestError, match="필수 칼럼"):
+        map_unknown(m, tmp_path, "x.csv", "center:1-19", {"sale_amt": "항목_11"}, *plan)
+    cmap = {col: renamed[col] for col in required_columns(get_spec("center:1-19"))}
+    m2 = map_unknown(m, tmp_path, "x.csv", "center:1-19", cmap, *plan)
+    f = m2.files[0]
+    assert m2.unknown_files == [] and f.match == "user_mapped" and f.column_map == cmap
+    assert f.period_covered == (date(2026, 1, 1), date(2026, 1, 31)) and "2026-01" not in {
+        i.month for i in m2.missing
+    }
+    panel, unmapped = center_panel(m2, "center:1-19", "pos_amt")
+    assert unmapped == 0 and panel["value"].sum() == pd.to_numeric(df["sale_amt"]).sum()
+
+
+def test_명세에_없는_칼럼이_있으면_갱신_경고(plan, tmp_path):
+    src = next(POS_DIR.glob("*202601*.csv"))
+    pd.read_csv(src, dtype=str, encoding="utf-8").assign(new_col="1").to_csv(
+        tmp_path / "a.csv", index=False, encoding="utf-8"
+    )
+    m = profile_csv(tmp_path, *plan)
+    assert m.files[0].dataset_id == "center:1-19" and m.files[0].issues == ["SCHEMA_CHANGED"]
+    assert all(f.issues == [] for f in profile_csv(POS_DIR, *plan).files)
 
 
 def test_반입_기록에는_행_내용이_없다(plan):

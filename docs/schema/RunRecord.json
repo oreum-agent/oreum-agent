@@ -871,6 +871,14 @@
           "default": null,
           "title": "Match"
         },
+        "column_map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Column Map",
+          "type": "object"
+        },
         "period_covered": {
           "anyOf": [
             {
@@ -922,6 +930,7 @@
             "enum": [
               "ENCODING_GUESSED",
               "COLUMN_MISSING",
+              "SCHEMA_CHANGED",
               "DUP_ROWS",
               "EMPTY"
             ],

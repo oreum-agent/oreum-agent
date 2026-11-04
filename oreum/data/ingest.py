@@ -4,6 +4,8 @@
 - 인코딩: BOM이 있으면 utf-8-sig, 아니면 utf-8, 안 되면 cp949 (ENCODING_GUESSED).
   전부 안 되면 «읽을 수 없는 파일».
 - 식별: 헤더 집합이 spec_dict의 fingerprint를 포함하면 그 데이터. 칼럼 순서·대소문자·앞뒤 공백은 무시.
+  못 알아본 파일은 사용자가 데이터와 칼럼을 직접 연결합니다 (map_unknown, match=user_mapped).
+  명세에 없는 칼럼이 있으면 SCHEMA_CHANGED («센터 데이터가 갱신되었을 수 있습니다», 진행은 가능).
 - 기간: 날짜 칼럼만 읽어 최소·최대. 계획의 받을 기간과 대조해 빠진 달(missing)을 만듭니다.
 - **행 내용은 화면·로그에 내지 않습니다.** 원본은 복사하지 않고 경로에서 읽어 메모리 패널로만 만듭니다.
 """
@@ -74,26 +76,66 @@ def _parse_dates(values: pd.Series, fmt: str | None) -> pd.Series:
     return pd.to_datetime(s, errors="coerce")
 
 
-def _read(path: Path, encoding: str, usecols=None) -> pd.DataFrame:
+def _read(path: Path, encoding: str, usecols=None, column_map: dict[str, str] | None = None) -> pd.DataFrame:
+    """CSV를 문자열로 읽고 칼럼 이름을 정리합니다. column_map(명세 → 파일)이 있으면 명세 이름으로 바꿉니다."""
     df = pd.read_csv(path, encoding=encoding, dtype=str, usecols=usecols)
     df.columns = [_norm(c) for c in df.columns]
+    if column_map:
+        df = df.rename(columns={_norm(v): k for k, v in column_map.items()})
     return df
 
 
-def profile_file(path: Path, prefer: list[str] | None = None) -> IngestFile | None:
-    """파일 하나의 반입 기록. 읽을 수 없거나 어떤 데이터인지 모르면 None (unknown_files로)."""
+def file_header(path: Path) -> list[str]:
+    """화면의 칼럼 연결 표에 쓸 헤더만 (값은 읽지 않음). 읽을 수 없으면 빈 목록."""
+    enc, _ = _encoding(path)
+    return list(pd.read_csv(path, encoding=enc, nrows=0).columns) if enc else []
+
+
+def required_columns(ds: SpecDataset) -> list[str]:
+    """사용자가 직접 연결해야 하는 명세 칼럼: 지문 칼럼 (날짜·지역·지표가 모두 들어 있음)."""
+    return list(ds.fingerprint)
+
+
+def _structure_issues(header: list[str], ds: SpecDataset) -> list[str]:
+    """명세에 없는 칼럼이 있으면 SCHEMA_CHANGED (센터 데이터가 갱신되었을 수 있음)."""
+    known = {_norm(c.en) for c in ds.columns}
+    return ["SCHEMA_CHANGED"] if {_norm(c) for c in header} - known else []
+
+
+def profile_file(
+    path: Path,
+    prefer: list[str] | None = None,
+    *,
+    dataset_id: str | None = None,
+    column_map: dict[str, str] | None = None,
+) -> IngestFile | None:
+    """파일 하나의 반입 기록. 읽을 수 없거나 어떤 데이터인지 모르면 None (unknown_files로).
+
+    dataset_id·column_map을 주면 지문 대신 사용자가 연결한 대로 읽습니다 (match=user_mapped).
+    """
     enc, guessed = _encoding(path)
     if enc is None:
         return None
     header = list(pd.read_csv(path, encoding=enc, nrows=0).columns)
-    ds = identify(header, prefer)
+    if dataset_id:
+        ds = get_spec(dataset_id)
+        column_map = {k: v for k, v in (column_map or {}).items() if v}
+        if {_norm(v) for v in column_map.values()} - {_norm(c) for c in header}:
+            return None
+        if not set(required_columns(ds)) <= set(column_map):
+            return None
+    else:
+        ds, column_map = identify(header, prefer), {}
     if ds is None:
         return None
     dcol = _date_col(ds)
+    src = _norm(column_map.get(dcol.en, dcol.en))
     dates = _parse_dates(
-        _read(path, enc, usecols=lambda c: _norm(c) == dcol.en)[dcol.en], dcol.format
+        _read(path, enc, usecols=lambda c: _norm(c) == src, column_map=column_map)[dcol.en], dcol.format
     ).dropna()
     issues = ["ENCODING_GUESSED"] if guessed else []
+    if not column_map:
+        issues += _structure_issues(header, ds)
     if dates.empty:
         issues.append("EMPTY")
         covered = None
@@ -104,7 +146,8 @@ def profile_file(path: Path, prefer: list[str] | None = None) -> IngestFile | No
         covered = (dates.min().date(), end.date())
     return IngestFile(
         path=str(path), sha256=hashlib.sha256(path.read_bytes()).hexdigest(), encoding=enc, dataset_id=ds.id,
-        match="fingerprint", period_covered=covered, rows=len(dates), grade=ds.grade, issues=issues,
+        match="user_mapped" if column_map else "fingerprint", column_map=column_map, period_covered=covered,
+        rows=len(dates), grade=ds.grade, issues=issues,
     )  # fmt: skip
 
 
@@ -123,6 +166,32 @@ def profile_csv(folder: Path, plan: PlanDraft, check: PlanCheck) -> IngestManife
             unknown.append(path.name)
         else:
             files.append(rec)
+    return _manifest(files, unknown, plan, check)
+
+
+def map_unknown(
+    manifest: IngestManifest,
+    folder: Path,
+    name: str,
+    dataset_id: str,
+    column_map: dict[str, str],
+    plan: PlanDraft,
+    check: PlanCheck,
+) -> IngestManifest:
+    """모르는 파일 하나를 사용자가 고른 데이터·칼럼으로 연결해 반입 기록에 넣습니다.
+
+    연결이 맞지 않으면(칼럼이 파일에 없음, 필수 칼럼 빠짐) IngestError.
+    """
+    rec = profile_file(Path(folder) / name, dataset_id=dataset_id, column_map=column_map)
+    if rec is None:
+        raise IngestError(f"{name}: 고른 칼럼으로 읽을 수 없습니다. 필수 칼럼을 모두 골라 주세요")
+    unknown = [u for u in manifest.unknown_files if u != name]
+    return _manifest([*manifest.files, rec], unknown, plan, check)
+
+
+def _manifest(
+    files: list[IngestFile], unknown: list[str], plan: PlanDraft, check: PlanCheck
+) -> IngestManifest:
     have: dict[str, set[str]] = {}
     for f in files:
         if f.period_covered:
@@ -152,7 +221,11 @@ def center_panel(manifest: IngestManifest, dataset_id: str, metric_id: str) -> t
     col = next(c for c in ds.columns if c.en == value_col)
     count_col = col.count_pair if col.role == "amount" else (value_col if col.role == "count" else None)
     dcol = _date_col(ds)
-    frames = [_read(Path(f.path), f.encoding) for f in manifest.files if f.dataset_id == dataset_id]
+    frames = [
+        _read(Path(f.path), f.encoding, column_map=f.column_map)
+        for f in manifest.files
+        if f.dataset_id == dataset_id
+    ]
     if not frames:
         raise IngestError(f"{ds.name_ko} 파일이 없습니다")
     df = pd.concat(frames, ignore_index=True)

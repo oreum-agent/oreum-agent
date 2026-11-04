@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from oreum.data.synthetic import SynthConfig, make_panel
 from oreum.pipeline import NotReady, analyze, finish, load_panel, revisit_plan
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
@@ -31,6 +32,7 @@ def test_가상_미리_보기로_효과_판정과_현황이_나온다():
     assert a.effect is not None and a.effect.verdict in {"strong", "weak", "none", "undecidable"}
     assert a.status is not None and a.event == (date(2024, 11, 28), date(2024, 12, 1))
     assert a.synthetic and a.grade == "O" and a.data_start == date(2023, 11, 1)
+    assert a.compare_index and len(a.compare_index) == len(a.status.index_series)  # 지수 그림의 비교 지역 선
 
 
 def test_시차_시행과_도_전체도_돈다():
@@ -61,6 +63,22 @@ def test_동봉본이_기간을_덮지_않으면_안내한다(monkeypatch):
     with pytest.raises(NotReady) as e:
         load_panel(*planned(SINGLE), R)
     assert e.value.code == "HUB_COVERAGE" and "2023-11-01" in str(e.value)
+
+
+def test_앞쪽만_모자라면_있는_기간으로_판정한다(monkeypatch):
+    """사건 전 182일(비교 지역·사전 추세)만 있으면 계획의 12개월을 다 채우지 못해도 분석합니다."""
+    monkeypatch.setattr("oreum.pipeline.bundle.coverage", lambda: (date(2024, 5, 1), date(2024, 12, 31)))
+    loaded = {}
+
+    def load_pop(metric_id, start, end, extra=None):
+        loaded["start"] = start
+        return make_panel(SynthConfig(start=start, days=(end - start).days + 1), R.seed).panel
+
+    monkeypatch.setattr("oreum.pipeline.bundle.load_pop", load_pop)
+    panel, _ = load_panel(*planned(SINGLE), R)
+    assert loaded["start"] == date(2024, 5, 1) and "2024-05-01부터" in panel.attrs["hub_note"]
+    a = analyze(*planned(SINGLE), R)
+    assert a.effect is not None and a.effect.route == "spatial" and a.notes
 
 
 def test_보고서와_실행_기록을_쓴다(tmp_path):

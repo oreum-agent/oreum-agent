@@ -45,7 +45,7 @@ def sidebar() -> None:
     with st.sidebar:
         if st.button(msg.NEW_QUESTION):
             for k in list(ss.keys()):
-                if k != "synthetic":
+                if k not in ("synthetic", "intro_seen"):
                     del ss[k]
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
