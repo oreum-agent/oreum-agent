@@ -12,7 +12,7 @@ PLAN = {
     "kind": "single",
     "metric_id": "pop_visit",
     "dataset_ids": ["hub:583"],
-    "targets": [{"emd_cd": "50130259", "emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
+    "targets": [{"emd_cd": "50130250", "emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
     "period": "D",
     "fetch_range": {"start": "2023-11-01", "end": "2024-12-31"},
     "direction": "two",
@@ -26,7 +26,7 @@ PLAN = {
 }
 
 
-def target(start: str, end: str, cd: str = "50130259", nm: str = "대정읍") -> dict:
+def target(start: str, end: str, cd: str = "50130250", nm: str = "대정읍") -> dict:
     return {"emd_cd": cd, "emd_nm": nm, "start": start, "end": end}
 
 
