@@ -93,6 +93,20 @@ def test_사전_추세가_어긋나면_판단_불가():
     assert res.pretrend is not None and not res.pretrend.passed
 
 
+@pytest.mark.golden_fast
+def test_골든_E04a_추세를_뺀_비교를_더하면_사전_추세를_더_잡는다():
+    """효과용 비교 지역만 보면 추세를 따라가는 지역이 뽑혀 놓칩니다 (52%). combined는 66% (200회)."""
+    old = R.model_copy(update={"verdict": R.verdict.model_copy(update={"pretrend_basis": "comparison"})})
+    assert R.verdict.pretrend_basis == "combined"
+    cases = [_case(0.0, seed=s, pretrend=0.2) for s in range(20)]
+    new_hits = sum(_run(*c).verdict == "undecidable" for c in cases)
+    old_hits = sum(_run(*c, rules=old).verdict == "undecidable" for c in cases)
+    assert new_hits >= old_hits and new_hits >= 11  # 빠른 골든: 20회 중 55% 이상
+    sp, ev = _case(0.25, seed=0)
+    a, b = _run(sp, ev), _run(sp, ev, rules=old)  # 효과 추정은 같고 사전 추세 검사만 다름
+    assert (a.effect_pct, a.z, a.p) == (b.effect_pct, b.z, b.p)
+
+
 def test_강수_자료가_없으면_약함까지():
     sp, ev = _case(0.4, seed=0)
     res = _run(sp, ev, rain=None)
