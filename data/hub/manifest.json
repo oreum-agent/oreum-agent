@@ -5,12 +5,19 @@
     "name_ko": "읍면동 단위 내국인 유동인구",
     "source": "제주데이터허브 Open API (https://www.jejudatahub.net/data/view/data/583)",
     "file": "pop_daily.csv.gz",
-    "start": "2024-08-19",
+    "start": "2024-04-06",
     "end": "2024-12-31",
-    "n_days": 135,
-    "missing_days": [],
-    "rejected": [],
-    "rows": 5805,
+    "n_days": 269,
+    "missing_days": [
+      "2024-05-16"
+    ],
+    "rejected": [
+      {
+        "file": "20240516.csv",
+        "reason": "행 수 687 (기대 [688, 774])"
+      }
+    ],
+    "rows": 11567,
     "emd_per_day": 43
   }
 }

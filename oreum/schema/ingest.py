@@ -12,7 +12,8 @@ from pydantic import Field
 
 from oreum.schema.common import Grade, Model
 
-IssueCode = Literal["ENCODING_GUESSED", "COLUMN_MISSING", "DUP_ROWS", "EMPTY"]
+# SCHEMA_CHANGED: 명세에 없는 칼럼이 있음 (센터 데이터 구조가 갱신되었을 수 있음, 진행은 가능)
+IssueCode = Literal["ENCODING_GUESSED", "COLUMN_MISSING", "SCHEMA_CHANGED", "DUP_ROWS", "EMPTY"]
 
 
 class IngestFile(Model):
@@ -21,6 +22,7 @@ class IngestFile(Model):
     encoding: Literal["utf-8", "utf-8-sig", "cp949"]
     dataset_id: str | None = None
     match: Literal["fingerprint", "user_mapped"] | None = None
+    column_map: dict[str, str] = {}  # user_mapped일 때 명세 칼럼 → 파일 칼럼 (칼럼 이름만, 값 없음)
     period_covered: tuple[date, date] | None = None
     rows: int = Field(ge=0)
     grade: Grade | None = None

@@ -6,6 +6,16 @@
 APP_TITLE = "오름"
 APP_SUBTITLE = "제주 사업·행사 효과 판독"
 STEPS = ("① 묻기", "② 받기", "③ 받아 가기")
+INTRO_TITLE = "오름은 이렇게 씁니다"
+INTRO_STEPS = (
+    ("① 묻기", "행사·사업과 날짜·지역을 적으면 분석 계획을 세웁니다. 계획은 확인하고 고칠 수 있습니다."),
+    ("② 받기", "허브 데이터는 함께 들어 있습니다. 센터 데이터가 필요하면 받을 파일 목록을 알려 드립니다."),
+    ("③ 받아 가기", "판정과 그림·보고서를 만들고, 반출 전에 규정에 맞는지 먼저 점검합니다."),
+)
+INTRO_NOTE = (
+    "원본 데이터는 이 PC 밖으로 나가지 않습니다. 판정은 공개된 규칙이 하고, AI는 계획과 설명 문장만 돕습니다."
+)
+INTRO_OK = "알겠습니다"
 FOOTER_DATA_STAYS = "원본 데이터는 이 PC 밖으로 나가지 않습니다."
 UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 
@@ -78,6 +88,15 @@ GET_MONTH_MISSING = "{month} 파일이 없습니다. 같은 조건으로 받아 
 GET_NO_FILES = "이 데이터의 파일을 찾지 못했습니다."
 GET_UNKNOWN_FILE = "어떤 데이터인지 알아보지 못한 파일: {name}"
 GET_ENCODING_GUESSED = "일부 파일은 인코딩을 추측해서 읽었습니다 (cp949)."
+GET_SCHEMA_CHANGED = (
+    "{name}에 명세에 없는 칼럼이 있습니다. 센터 데이터가 갱신되었을 수 있습니다 (분석은 진행할 수 있습니다)."
+)
+GET_MAP_TITLE = "이 파일은 어떤 데이터인가요?"
+GET_MAP_DATASET = "데이터"
+GET_MAP_COLUMN = "«{col}»에 해당하는 칼럼"
+GET_MAP_NOTE = "칼럼 이름만 보여 드립니다. 파일 내용은 화면에 나오지 않습니다."
+GET_MAP_GO = "이 칼럼으로 연결"
+GET_MAP_DONE = "연결했습니다: {name}"
 GET_RUN_PARTIAL = "받은 기간만으로 분석"
 GET_RUN = "분석 실행"
 GET_STEPS = "데이터 합치기 → 비교 지역 고르기 → 가짜 사건 계산 → 검사 → 반출 점검 → 보고서"

@@ -7,11 +7,19 @@ from pathlib import Path
 import streamlit as st
 
 from oreum.data import bundle
-from oreum.data.ingest import expected_months, months_text, profile_csv
+from oreum.data.ingest import (
+    IngestError,
+    expected_months,
+    file_header,
+    map_unknown,
+    months_text,
+    profile_csv,
+    required_columns,
+)
 from oreum.pipeline import NotReady, analyze, finish
 from oreum.report import messages as msg
 from oreum.report.revisit import format_code
-from oreum.spec import get_spec
+from oreum.spec import get_spec, load_spec
 
 ss = st.session_state
 
@@ -43,9 +51,46 @@ def _center_box(draft, check) -> None:
         if ds_id not in got:
             st.caption(msg.GET_NO_FILES)
     for name in m.unknown_files:
-        st.caption(msg.GET_UNKNOWN_FILE.format(name=name))
-    if any(f.issues for f in m.files):
+        _map_box(name, draft, check)
+    if any("ENCODING_GUESSED" in f.issues for f in m.files):
         st.caption(msg.GET_ENCODING_GUESSED)
+    for f in m.files:
+        if "SCHEMA_CHANGED" in f.issues:
+            st.warning(msg.GET_SCHEMA_CHANGED.format(name=Path(f.path).name))
+
+
+def _map_box(name: str, draft, check) -> None:
+    """모르는 파일: 데이터를 고르고 필수 칼럼을 파일 헤더와 연결 (화면 설계 4.2). 값은 보여 주지 않습니다."""
+    folder = Path(ss.center_dir.strip().strip('"'))
+    header = file_header(folder / name)
+    with st.expander(f"{msg.GET_UNKNOWN_FILE.format(name=name)} — {msg.GET_MAP_TITLE}"):
+        centers = [d for d in draft.dataset_ids if get_spec(d).source == "center"]
+        others = [d.id for d in load_spec() if d.source == "center" and d.id not in centers]
+        ds_id = st.selectbox(
+            msg.GET_MAP_DATASET,
+            centers + others,
+            format_func=lambda d: get_spec(d).name_ko,
+            key=f"map_ds_{name}",
+        )
+        st.caption(msg.GET_MAP_NOTE)
+        options = ["", *header]
+        cmap = {
+            col: st.selectbox(
+                msg.GET_MAP_COLUMN.format(col=col),
+                options,
+                index=options.index(col) if col in options else 0,
+                key=f"map_{name}_{col}",
+            )
+            for col in required_columns(get_spec(ds_id))
+        }
+        if st.button(msg.GET_MAP_GO, key=f"map_go_{name}"):
+            try:
+                ss.manifest = map_unknown(ss.manifest, folder, name, ds_id, cmap, draft, check)
+            except IngestError as e:
+                st.error(str(e))
+            else:
+                st.toast(msg.GET_MAP_DONE.format(name=name))
+                st.rerun()
 
 
 def get_view(rules) -> None:

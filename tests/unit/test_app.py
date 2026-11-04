@@ -15,6 +15,13 @@ def test_첫_화면이_오류_없이_뜬다():
     assert msg.APP_TITLE in at.title[0].value
 
 
+def test_처음_안내는_알겠습니다를_누르면_숨는다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert any(msg.INTRO_TITLE in m.value for m in at.markdown)
+    at.button(key="intro_ok").click().run(timeout=30)
+    assert not at.exception and not any(msg.INTRO_TITLE in m.value for m in at.markdown)
+
+
 @pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
@@ -54,6 +61,38 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     at.checkbox[0].check()
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
+    from datetime import date
+
+    import pandas as pd
+
+    from oreum.config import SYNTHETIC_DIR
+
+    for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*.csv"):
+        df = pd.read_csv(f, dtype=str, encoding="utf-8")
+        if "202601" in f.name:  # 한 달만 헤더를 바꿔 알아보지 못하게
+            df = df.rename(columns={"sale_amt": "매출"})
+        df.to_csv(tmp_path / f.name, index=False, encoding="utf-8")
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    at.selectbox[0].set_value(pos)
+    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    assert any("18개월 중 17개월 확인" in s.value for s in at.warning)
+    name = next(f.name for f in tmp_path.glob("*202601*.csv"))
+    at.selectbox(key=f"map_{name}_sale_amt").set_value("매출")
+    at.button(key=f"map_go_{name}").click().run(timeout=30)
+    assert not at.exception
+    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
 
 
 def test_재방문_코드로_계획을_불러온다():
