@@ -9,7 +9,11 @@ from oreum.data.bundle import POP_METRICS
 from oreum.spec import get_spec, load_spec, query_terms, search_spec, spec_hash
 
 PLAN_CASES = [
-    json.loads(line) for line in (ROOT / "tests" / "golden" / "plan_cases.jsonl").open(encoding="utf-8")
+    case
+    for case in (
+        json.loads(line) for line in (ROOT / "tests" / "golden" / "plan_cases.jsonl").open(encoding="utf-8")
+    )
+    if "spec_hits" in case  # P-21~ 는 되묻기·거절 문항이라 검색 정답이 없음
 ]
 
 

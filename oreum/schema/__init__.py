@@ -2,7 +2,7 @@
 
 from oreum.schema.artifacts import ArtifactBundle, GateReport
 from oreum.schema.ingest import IngestManifest
-from oreum.schema.plan import AnalysisPlan, DownloadTable, PlanDraft
+from oreum.schema.plan import AnalysisPlan, DownloadTable, PlanCheck, PlanDraft
 from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
 from oreum.schema.run import RunRecord
 from oreum.schema.spec import SpecDataset, SpecHit
@@ -15,6 +15,7 @@ __all__ = [
     "EffectResult",
     "GateReport",
     "IngestManifest",
+    "PlanCheck",
     "PlanDraft",
     "RunRecord",
     "SpecDataset",
