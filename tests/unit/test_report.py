@@ -138,3 +138,27 @@ def test_수준_그림은_작은_칸을_그리지_않는다():
     pts = [LevelPoint(date=date(2024, m, 1), value=v, count=c) for m, v, c in [(1, 100, 50), (2, 9.4, None)]]
     png, drawn_min = figures.level_figure(pts, "t", "출처", min_cell=10, small_label="10 미만")
     assert png.startswith(PNG) and drawn_min == 50  # 9.4는 건수가 없어 값 자체로 판단 → 범주화
+
+
+def test_칸이_많은_수준_그림은_달이_바뀌는_칸에만_눈금():
+    """일 단위 270칸에 눈금을 다 달면 날짜가 겹쳐 뭉개짐 (2026-11-04 패키지 시험에서 발견)."""
+    from datetime import timedelta
+
+    import matplotlib.pyplot as plt
+
+    from oreum.schema.results import LevelPoint
+
+    pts = [LevelPoint(date=date(2024, 4, 6) + timedelta(days=i), value=80000.0) for i in range(270)]
+    seen = {}
+    real_close = plt.close
+
+    def keep(fig=None):
+        seen["ticks"] = len(fig.axes[0].get_xticks())
+        real_close(fig)
+
+    plt.close = keep
+    try:
+        png, _ = figures.level_figure(pts, "수준", "시험", min_cell=10, small_label="10 미만")
+    finally:
+        plt.close = real_close
+    assert png[:4] == b"\x89PNG" and seen["ticks"] == 9  # 2024-04 ~ 2024-12
