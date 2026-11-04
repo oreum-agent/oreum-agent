@@ -1,8 +1,11 @@
-"""일 단위 효과 판정 (estimate_effect → falsify). 판정 비율 시험은 반복이 적은 빠른 골든만 여기서."""
+"""효과 판정 (estimate_effect → falsify, estimate_staggered).
+
+판정 비율 시험은 반복이 적은 빠른 골든만 여기서 합니다.
+"""
 
 import time
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from statistics import median
 
 import pandas as pd
@@ -11,13 +14,16 @@ import pytest
 from oreum.analysis.effect import (
     EffectInputError,
     Event,
+    _locate,
     _temporal_windows,
     _verdict,
+    _wide,
     estimate_effect,
+    estimate_staggered,
     falsify,
 )
 from oreum.data import refs
-from oreum.data.synthetic import SynthConfig, default_event, make_panel
+from oreum.data.synthetic import Effect, SynthConfig, default_event, make_panel, to_monthly
 from oreum.rules import default_rules
 
 R = default_rules()
@@ -169,3 +175,63 @@ def test_패널이_기간을_덮지_않으면_오류():
 )
 def test_판정과_하향_규칙(p, rain, route, expect):
     assert _verdict(p, R, rain, route) == expect
+
+
+# 시차 시행·월 단위
+
+COHORTS = [("구좌읍", 3), ("성산읍", 4), ("표선면", 5)]
+
+
+def _staggered(size, seed=0):
+    effects = tuple(Effect((refs.emd_code(n),), date(2024, m, 1), 30, size) for n, m in COHORTS)
+    sp = make_panel(replace(CFG, effects=effects), seed)
+    return sp, [Event(e.targets, e.start, e.end) for e in effects]
+
+
+def test_시차_시행은_코호트를_가중평균해_판정한다():
+    sp, cohorts = _staggered(0.15)
+    res = estimate_staggered(sp.panel, cohorts, R, sp.rain)
+    assert res.route == "staggered" and res.n_placebo >= R.placebo.spatial_min_n
+    assert 10 <= res.effect_pct <= 20 and res.verdict in {"strong", "weak"}
+    assert estimate_staggered(sp.panel, cohorts, R, sp.rain).model_dump_json() == res.model_dump_json()
+
+
+def test_시차_시행_효과가_없으면_강함이_아니다():
+    sp, cohorts = _staggered(0.0, seed=1)
+    res = estimate_staggered(sp.panel, cohorts, R, sp.rain)
+    assert res.verdict in {"none", "weak", "undecidable"} and abs(res.effect_pct) < 10
+
+
+def test_시차_시행_가짜_배정이_모자라면_판단_불가():
+    sp, cohorts = _staggered(0.15)
+    res = estimate_staggered(sp.panel, cohorts, _rules(staggered_draws=10), sp.rain)
+    assert res.verdict == "undecidable" and res.undecidable_reasons == ["FEW_PLACEBO"]
+
+
+def _monthly(size=0.15, seed=0):
+    e = Effect((refs.emd_code("대정읍"),), date(2024, 9, 1), 91, size)
+    sp = make_panel(replace(CFG, effects=(e,)), seed)
+    return to_monthly(sp.panel), Event(e.targets, date(2024, 9, 1), date(2024, 11, 30))
+
+
+def test_월_단위는_공간_경로만_쓰고_강수는_해당_없음():
+    m, ev = _monthly()
+    core = estimate_effect(m, ev, R)
+    assert core.grid.period == "M" and core.route == "spatial"
+    res = falsify(m, core, R, rain=None)
+    assert res.rain.status == "not_applicable" and "RAIN_MISSING" not in res.downgrades
+    assert 8 <= res.effect_pct <= 20
+
+
+def test_월_단위에서_공간_N이_모자라면_판단_불가():
+    m, ev = _monthly()
+    res = falsify(m, estimate_effect(m, ev, _rules(spatial_min_n=100)), _rules(spatial_min_n=100))
+    assert res.route == "spatial" and res.undecidable_reasons == ["FEW_PLACEBO"]
+
+
+def test_월_경계를_걸친_사건은_종료월까지_포함():
+    m, _ = _monthly()
+    ev = Event((refs.emd_code("대정읍"),), date(2024, 9, 20), date(2024, 10, 5))
+    core = estimate_effect(m, ev, R)
+    w = _wide(m)
+    assert _locate(w, ev, core.grid)[1] == 2
