@@ -35,6 +35,7 @@ class SpecDataset(Model):
     provider: str | None = None
     period: Period
     available_from: str | None = None
+    available_to: str | None = None  # 끝난 데이터의 마지막 달 (YYYY-MM). None이면 계속 갱신
     region_level: RegionLevel
     whole_region_one_file: bool | None = None
     keywords: list[str] = []
@@ -69,4 +70,5 @@ class SpecHit(Model):
     period: Period
     region_level: RegionLevel
     available_from: str | None = None
+    available_to: str | None = None
     metrics: list[str] = []

@@ -189,6 +189,7 @@ def search_spec(
                 period=d.period,
                 region_level=d.region_level,
                 available_from=d.available_from,
+                available_to=d.available_to,
                 metrics=d.metrics,
             )
         )

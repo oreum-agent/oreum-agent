@@ -189,6 +189,20 @@ def available_from(desc: str) -> str | None:
     return f"{y}-{m:02d}"
 
 
+def available_to(desc: str) -> str | None:
+    """설명의 «기간: 2016년 9월부터 2018년 12월까지» → 2018-12. «현재까지»·끝이 없으면 None (계속 갱신)."""
+    if "기간" not in desc:
+        return None
+    period = desc.split("기간", 1)[1].split(" - ", 1)[0]
+    if "현재" in period or "까지" not in period:
+        return None
+    found = re.findall(r"(20\d\d)\s*[년.]\s*(\d{1,2})\s*월?", period.split("까지", 1)[0])
+    if not found:
+        return None
+    y, m = max((int(y), int(m)) for y, m in found)
+    return f"{y}-{m:02d}"
+
+
 def date_format(example: str) -> str | None:
     digits = re.sub(r"\D", "", example.split(",")[0])
     return {8: "YYYYMMDD", 6: "YYYYMM"}.get(len(digits))
@@ -241,6 +255,7 @@ def center_dataset(num: str, sheet: dict) -> dict:
         "provider": sheet.get("provider"),
         "period": period,
         "available_from": available_from(sheet.get("desc", "")),
+        "available_to": available_to(sheet.get("desc", "")),
         "region_level": level,
         "whole_region_one_file": None,
         "keywords": words,
@@ -266,6 +281,7 @@ def hub_dataset(h: dict) -> dict:
         "provider": h["provider"],
         "period": h["period"],
         "available_from": h["available_from"],
+        "available_to": None,
         "region_level": h["region_level"],
         "whole_region_one_file": True,
         "keywords": h["keywords"],

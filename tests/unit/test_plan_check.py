@@ -85,6 +85,19 @@ def test_센터_데이터가_사건_전_비교_기간을_못_채우면_막는다
     assert "DATE_OUT_OF_RANGE" in codes  # 4-11은 2025-05부터, 12개월 전(2024-11)부터 필요
 
 
+@pytest.mark.parametrize(
+    ("dataset_id", "suggest"),
+    [("center:1-01", []), ("center:1-07", ["center:1-08"])],  # 2018-12까지 / 2025-06까지(v01 → v02 제안)
+)
+def test_끝난_데이터는_그_뒤_기간을_막는다(dataset_id, suggest):
+    form = {"kind": "islandwide", "metric_id": "card_amt", "dataset_ids": [dataset_id], "period": "M",
+            "targets": [], "fetch_range": ["2026-06-01", "2026-06-30"]}  # fmt: skip
+    res = check(form)
+    p = next(p for p in res.problems if p.code == "DATE_OUT_OF_RANGE")
+    assert not res.ok and p.suggest == suggest and "밖입니다" in p.detail
+    assert res.hub_calls_needed == 0
+
+
 def test_없는_데이터와_맞지_않는_지역():
     bad = draft(FORM_CASES[0]["form"]).model_copy(update={"dataset_ids": ["hub:999"]})
     res = plan_check(bad, R, today=TODAY, hub_coverage=FULL_HUB)
