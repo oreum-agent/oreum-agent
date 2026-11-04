@@ -1,0 +1,108 @@
+"""plan_check — 골든 계획 문항의 폼 경로와 규칙별 세부."""
+
+import json
+from datetime import date
+
+import pytest
+
+from oreum.config import ROOT
+from oreum.data import refs
+from oreum.plan.check import plan_check
+from oreum.rules import default_rules
+from oreum.schema.plan import PlanDraft
+
+R = default_rules()
+TODAY = date(2026, 11, 4)
+FULL_HUB = (
+    date(2019, 1, 1),
+    date(2026, 7, 31),
+)  # 허브를 다 받았다고 가정 (동봉본이 늘어도 시험이 흔들리지 않게)
+CASES = [json.loads(line) for line in (ROOT / "tests" / "golden" / "plan_cases.jsonl").open(encoding="utf-8")]
+FORM_CASES = [c for c in CASES if c["form"]]
+
+
+def draft(form: dict, question: str = "시험") -> PlanDraft:
+    targets = [{"emd_cd": refs.emd_code(n), "emd_nm": n, "start": s, "end": e} for n, s, e in form["targets"]]
+    if "fetch_range" in form:
+        fr = form["fetch_range"]
+    else:
+        fr = [min(t["start"] for t in targets), max(t["end"] for t in targets)]
+    rest = {k: v for k, v in form.items() if k not in ("targets", "fetch_range")}
+    return PlanDraft.model_validate(
+        {"question": question, **rest, "targets": targets, "fetch_range": {"start": fr[0], "end": fr[1]}}
+    )
+
+
+def check(form: dict, **kw):
+    return plan_check(draft(form), R, today=TODAY, hub_coverage=kw.pop("hub_coverage", FULL_HUB), **kw)
+
+
+def test_골든_계획_문항은_30개():
+    assert [c["id"] for c in CASES] == [f"P-{i:02d}" for i in range(1, 31)]
+    assert len(FORM_CASES) == 23  # 나머지 7개(P-21~25, 29, 30)는 되묻기·안내라 LLM 경로에서만 시험
+
+
+@pytest.mark.golden_fast
+@pytest.mark.parametrize("case", FORM_CASES, ids=[c["id"] for c in FORM_CASES])
+def test_골든_폼_경로(case):
+    res = check(case["form"])
+    exp = case["expect"]
+    codes = [p.code for p in res.problems]
+    assert sorted(codes) == sorted(exp["codes"]), codes
+    assert res.ok == exp["ok"]
+    assert res.expected.route == exp["route"] and res.expected.cap == exp["cap"]
+    if "suggest" in exp:
+        assert any(exp["suggest"] in p.suggest for p in res.problems)
+    if "manual" in exp:
+        assert res.files.manual == exp["manual"]
+
+
+def test_방어축제_받을_기간은_사건_전_12개월부터():
+    res = check(FORM_CASES[0]["form"])
+    assert (res.fetch_range.start, res.fetch_range.end) == (date(2023, 11, 1), date(2024, 12, 31))
+    assert res.files.auto == 1 and res.files.manual == 0 and res.hub_calls_needed == 0
+
+
+def test_동봉본_밖은_허브_호출_수를_세고_한도를_넘으면_알린다():
+    form = FORM_CASES[0]["form"]
+    short = (date(2024, 8, 19), date(2024, 12, 31))
+    res = check(form, hub_coverage=short)
+    gap = (date(2024, 8, 19) - date(2023, 11, 1)).days
+    assert res.hub_calls_needed == gap * 7
+    assert "HUB_QUOTA" in [p.code for p in res.problems] and res.ok  # 경고일 뿐
+
+
+def test_읍면동별로만_받는_데이터는_파일_수가_43배():
+    res = check(next(c for c in FORM_CASES if c["id"] == "P-19")["form"])
+    p = next(p for p in res.problems if p.code == "PER_EMD_ONLY")
+    assert "43곳" in p.detail and res.files.manual == 43 * 13
+
+
+def test_센터_데이터가_사건_전_비교_기간을_못_채우면_막는다():
+    form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["center:4-11"], "period": "D",
+            "targets": [["대정읍", "2025-11-20", "2025-11-23"]]}  # fmt: skip
+    codes = [p.code for p in check(form).problems]
+    assert "DATE_OUT_OF_RANGE" in codes  # 4-11은 2025-05부터, 12개월 전(2024-11)부터 필요
+
+
+def test_없는_데이터와_맞지_않는_지역():
+    bad = draft(FORM_CASES[0]["form"]).model_copy(update={"dataset_ids": ["hub:999"]})
+    res = plan_check(bad, R, today=TODAY, hub_coverage=FULL_HUB)
+    assert not res.ok and "UNKNOWN_DATASET" in [p.code for p in res.problems]
+    d = draft(FORM_CASES[0]["form"])
+    wrong = d.model_copy(update={"targets": [d.targets[0].model_copy(update={"emd_nm": "애월읍"})]})
+    assert "UNKNOWN_EMD" in [
+        p.code for p in plan_check(wrong, R, today=TODAY, hub_coverage=FULL_HUB).problems
+    ]
+
+
+def test_월_단위_사건_길이_상한():
+    form = {"kind": "single", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+            "targets": [["애월읍", "2024-01-01", "2025-06-30"]]}  # fmt: skip
+    assert "EVENT_TOO_LONG" in [p.code for p in check(form).problems]
+
+
+def test_센터_날씨를_쓰면_달마다_파일이_하나씩_늘어난다():
+    form = {**FORM_CASES[0]["form"], "rain": {"use": True, "source": "center_5_02"}}
+    res = check(form)
+    assert res.files.manual == 14 and "RAIN_MISSING" not in [p.code for p in res.problems]

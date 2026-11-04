@@ -89,6 +89,39 @@ class AnalysisPlan(PlanDraft):
     rules_version: int
 
 
+ProblemCode = Literal[
+    "UNKNOWN_DATASET", "UNKNOWN_EMD", "DATE_AMBIGUOUS", "DATE_OUT_OF_RANGE", "EVENT_TOO_LONG",
+    "PER_EMD_ONLY", "NO_COUNT_PAIR", "ISLANDWIDE", "ANOMALY_SHORT", "TOO_MANY_FILES", "RAIN_MISSING",
+    "HUB_QUOTA", "COMMERCIAL_R",
+]  # fmt: skip
+
+
+class Problem(Model):
+    """plan_check가 찾은 문제 하나. error가 하나라도 있으면 ok=false (warn은 알리기만)."""
+
+    code: ProblemCode
+    severity: Literal["error", "warn"]
+    field: str
+    detail: str
+    suggest: list[str] = []
+
+
+class FileCount(Model):
+    auto: int = Field(ge=0)
+    manual: int = Field(ge=0)
+
+
+class PlanCheck(Model):
+    """plan_check 결과 (도구(API) 설계 2.2). LLM에는 이 객체를 그대로 돌려줍니다."""
+
+    ok: bool
+    problems: list[Problem] = []
+    files: FileCount
+    fetch_range: DateRange
+    expected: Expected
+    hub_calls_needed: int = Field(ge=0)
+
+
 class AutoItem(Model):
     dataset_id: str
     range: DateRange

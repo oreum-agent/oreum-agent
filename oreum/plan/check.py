@@ -1,0 +1,203 @@
+"""plan_check — 계획 초안을 데이터를 받기 전에 점검합니다 (도구(API) 설계 2.2).
+
+LLM 계획 루프와 폼 모드가 똑같이 부릅니다. 돌려주는 것: 문제 목록(코드·심각도·고칠 곳·대안), 파일 수,
+받을 기간, 예상 경로와 판정 상한, 허브 보충 호출 수. 상한은 «예상»이고, 데이터를 받은 뒤
+estimate_effect가 경로를 확정합니다 (다르면 route_changed_from_plan).
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pandas as pd
+
+from oreum.data import bundle, refs
+from oreum.rules import Rules
+from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem
+from oreum.schema.spec import SpecDataset
+from oreum.spec import load_spec
+
+EFFECT_KINDS = {"single", "multi", "staggered"}
+HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:613": 64, "hub:612": 0}  # 허브 API 실측 (데이터 설계 3장)
+HUB_DAILY_QUOTA = 1000  # 데이터별 하루 호출 한도 (기본값, 증량 신청 중)
+HUB_QUOTA_STOP = 0.95  # 한도의 95%에서 멈춤 (fetch_hub와 같은 기준)
+HUB_ALT = "hub:583"  # 읍면동별로만 받는 센터 데이터의 대안 지표 (방문인구)
+ROUTE_OF = {"single": "spatial", "multi": "multi", "staggered": "staggered"}
+
+
+def _months(start: date, end: date) -> int:
+    return (pd.Period(end, "M") - pd.Period(start, "M")).n + 1
+
+
+def _month_start(d: date, back: int = 0) -> date:
+    return (pd.Period(d, "M") - back).start_time.date()
+
+
+def _month_end(d: date) -> date:
+    return pd.Period(d, "M").end_time.date()
+
+
+def _data_end(ds: SpecDataset, today: date) -> date:
+    """받을 수 있는 마지막 날. 월 자료는 지난달까지, 일 자료는 어제까지 (허브 실제 끝날은 수집 뒤 확인)."""
+    if ds.period == "M":
+        return _month_start(today) - timedelta(days=1)
+    return today - timedelta(days=1)
+
+
+def _per_emd_only(ds: SpecDataset) -> bool:
+    """읍면동별로만 조회되는 데이터. 센터는 «전체 읍면동 한 파일» 여부가 확인될 때까지 그렇다고 봅니다."""
+    return ds.source == "center" and ds.whole_region_one_file is not True
+
+
+def _analysis_range(draft: PlanDraft) -> tuple[date, date]:
+    if draft.targets:
+        return min(t.start for t in draft.targets), max(t.end for t in draft.targets)
+    return draft.fetch_range.start, draft.fetch_range.end
+
+
+def _fetch_range(draft: PlanDraft, rules: Rules) -> DateRange:
+    start, end = _analysis_range(draft)
+    if draft.kind in EFFECT_KINDS:
+        start = _month_start(start, rules.windows.pre_event_months_to_fetch)
+        end = _month_end(end)
+    elif draft.kind == "islandwide":
+        start = (pd.Timestamp(start) - pd.DateOffset(years=rules.anomaly.years)).date()
+    return DateRange(start=start, end=end)
+
+
+def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | None, today: date) -> int:
+    """동봉본 밖이면서 허브에 자료가 있는 날 × 하루 호출 수.
+
+    자료 기간 밖 날짜는 받을 수 없으니 세지 않습니다.
+    """
+    first = date.fromisoformat(f"{ds.available_from}-01") if ds.available_from else rng.start
+    lo, hi = max(rng.start, first), min(rng.end, _data_end(ds, today))
+    if lo > hi:
+        return 0
+    days = pd.date_range(lo, hi, freq="D")
+    if coverage:
+        days = days[(days < pd.Timestamp(coverage[0])) | (days > pd.Timestamp(coverage[1]))]
+    return len(days) * HUB_CALLS_PER_DAY.get(ds.id, 0)
+
+
+def plan_check(
+    draft: PlanDraft,
+    rules: Rules,
+    *,
+    today: date | None = None,
+    hub_coverage: tuple[date, date] | None = None,
+) -> PlanCheck:
+    """계획 초안 점검. hub_coverage를 주지 않으면 동봉 허브 묶음의 기간을 씁니다."""
+    today = today or date.today()
+    coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
+    specs = {d.id: d for d in load_spec()}
+    problems: list[Problem] = []
+
+    def add(code: str, severity: str, field: str, detail: str, suggest: list[str] | None = None) -> None:
+        problems.append(
+            Problem(code=code, severity=severity, field=field, detail=detail, suggest=suggest or [])
+        )
+
+    datasets = []
+    for ds_id in draft.dataset_ids:
+        if ds_id not in specs:
+            add("UNKNOWN_DATASET", "error", "dataset_ids", f"명세 사전에 없는 데이터: {ds_id}")
+        else:
+            datasets.append(specs[ds_id])
+    if datasets and not any(draft.metric_id in d.metrics for d in datasets):
+        add("UNKNOWN_DATASET", "error", "metric_id", f"고른 데이터에 지표 {draft.metric_id}가 없습니다")
+
+    emd = refs.emd().set_index("emd_cd")["emd_nm"]
+    for i, t in enumerate(draft.targets):
+        if t.emd_cd not in emd.index or emd[t.emd_cd] != t.emd_nm:
+            add(
+                "UNKNOWN_EMD",
+                "error",
+                f"targets[{i}]",
+                f"행정동 코드와 이름이 맞지 않습니다: {t.emd_cd} {t.emd_nm}",
+            )
+
+    rng = _fetch_range(draft, rules)
+    a_start, a_end = _analysis_range(draft)
+    effect = draft.kind in EFFECT_KINDS
+    for d in datasets:
+        first = date.fromisoformat(f"{d.available_from}-01") if d.available_from else None
+        last = _data_end(d, today)
+        if a_end > last or (first and a_start < first):
+            span = f"{d.available_from or '?'} ~ {last}"
+            add("DATE_OUT_OF_RANGE", "error", "targets", f"{d.name_ko}의 자료 기간({span}) 밖입니다")
+        elif effect and first and rng.start < first:
+            msg = f"{d.name_ko}는 {d.available_from}부터라 사건 전 비교 기간을 채울 수 없습니다 (현황만 가능)"
+            add("DATE_OUT_OF_RANGE", "error", "targets", msg, ["status"])
+        if effect and _per_emd_only(d):
+            n = len(refs.emd()) * _months(rng.start, rng.end)
+            add("PER_EMD_ONLY", "error", "dataset_ids",
+                f"읍면동별 조회만 가능: {len(refs.emd())}곳 × {_months(rng.start, rng.end)}개월 = {n}개 파일",
+                [HUB_ALT])  # fmt: skip
+        if draft.commercial and d.grade == "R":
+            add(
+                "COMMERCIAL_R",
+                "warn",
+                "commercial",
+                f"{d.name_ko}는 반출 불가(R) 데이터라 영리 목적이면 제공기관 협의가 필요합니다",
+            )
+        if draft.kind == "islandwide" and first and rng.start < first:
+            years = rules.anomaly.years
+            msg = f"{d.name_ko}는 {d.available_from}부터라 직전 {years}년과 비교할 수 없어 현황만 냅니다"
+            add("ANOMALY_SHORT", "warn", "kind", msg)
+
+    if effect:
+        for i, t in enumerate(draft.targets):
+            length = (t.end - t.start).days + 1 if draft.period == "D" else _months(t.start, t.end)
+            limit = rules.windows.max_event_days if draft.period == "D" else rules.windows.max_event_months
+            if length > limit:
+                unit = "일" if draft.period == "D" else "개월"
+                msg = (
+                    f"사건이 {length}{unit}로 상한({limit}{unit})보다 깁니다. 기간을 줄이거나 현황으로 보세요"
+                )
+                add("EVENT_TOO_LONG", "error", f"targets[{i}]", msg, ["status"])
+        if draft.period == "D" and not (draft.rain.use and draft.rain.source != "none"):
+            add("RAIN_MISSING", "warn", "rain", "강수 자료 없이 판정하면 «약함»까지만 낼 수 있습니다")
+    if draft.kind == "islandwide":
+        add(
+            "ISLANDWIDE",
+            "warn",
+            "kind",
+            "도 전체 사업은 비교 지역이 없어 현황·이례성만 내고, 인과 표현은 쓰지 않습니다",
+        )
+
+    calls = sum(_hub_calls(d, rng, coverage, today) for d in datasets if d.source == "hub")
+    if calls > HUB_DAILY_QUOTA * HUB_QUOTA_STOP:
+        end = coverage[1] if coverage else None
+        msg = f"허브 보충 호출이 {calls}회로 하루 한도를 넘습니다. {end}까지의 동봉 데이터로 분석합니다"
+        add("HUB_QUOTA", "warn", "fetch_range", msg)
+
+    months = _months(rng.start, rng.end)
+    manual = 0
+    for d in datasets:
+        if d.source == "center":
+            regions = len(refs.emd()) if (effect or draft.kind == "islandwide") else len(draft.targets)
+            manual += months * (regions if _per_emd_only(d) else 1)
+    if draft.rain.use and draft.rain.source == "center_5_02":
+        manual += months
+    files = FileCount(auto=sum(d.source == "hub" for d in datasets), manual=manual)
+
+    errors = [p for p in problems if p.severity == "error"]
+    reasons = [p.code for p in problems]
+    if draft.kind in ("status", "islandwide") or any(p.code == "PER_EMD_ONLY" for p in errors):
+        cap = "status_only"
+    elif errors:
+        cap = "undecidable"
+    elif any(p.code == "RAIN_MISSING" for p in problems):
+        cap = rules.rain.missing_cap
+    else:
+        cap = "strong"
+    expected = Expected(route=ROUTE_OF.get(draft.kind) if effect else None, cap=cap, reasons=reasons)
+    return PlanCheck(
+        ok=not errors,
+        problems=problems,
+        files=files,
+        fetch_range=rng,
+        expected=expected,
+        hub_calls_needed=calls,
+    )
