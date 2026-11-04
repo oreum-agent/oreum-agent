@@ -122,6 +122,9 @@ def main() -> None:
         "| --- | --- | --- | --- | --- | --- |",
     ]
     log.close()
+    if args.only:  # 일부 문항만 돌리면 전체 리포트를 덮어쓰지 않음 (결과는 위 출력과 실행 기록에)
+        print(f"토큰 입력 {total_in:,} · 출력 {total_out:,} (리포트 파일은 그대로)")
+        return
     report = ROOT / "tests" / "golden" / f"report_plan_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
     report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
     print(f"→ {report.relative_to(ROOT)}")

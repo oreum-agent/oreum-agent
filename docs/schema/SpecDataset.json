@@ -122,6 +122,18 @@
       "default": null,
       "title": "Available From"
     },
+    "available_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Available To"
+    },
     "region_level": {
       "enum": [
         "emd",

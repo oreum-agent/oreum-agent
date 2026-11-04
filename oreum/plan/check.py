@@ -38,10 +38,21 @@ def _month_end(d: date) -> date:
 
 
 def _data_end(ds: SpecDataset, today: date) -> date:
-    """받을 수 있는 마지막 날. 월 자료는 지난달까지, 일 자료는 어제까지 (허브 실제 끝날은 수집 뒤 확인)."""
+    """받을 수 있는 마지막 날. 끝난 데이터(available_to)는 그달 말일, 아니면 월 자료는 지난달까지,
+    일 자료는 어제까지 (허브 실제 끝날은 수집 뒤 확인)."""
+    if ds.available_to:
+        return (pd.Timestamp(f"{ds.available_to}-01") + pd.offsets.MonthEnd(0)).date()
     if ds.period == "M":
         return _month_start(today) - timedelta(days=1)
     return today - timedelta(days=1)
+
+
+def _newer_version(ds: SpecDataset) -> SpecDataset | None:
+    """끝난 _v01 데이터의 _v02 (예: 카드 이용 현황(읍면동)_v01 → _v02). 없으면 None."""
+    if not ds.name_ko.endswith("_v01"):
+        return None
+    name = ds.name_ko[: -len("_v01")] + "_v02"
+    return next((d for d in load_spec() if d.name_ko == name), None)
 
 
 def _per_emd_only(ds: SpecDataset) -> bool:
@@ -127,7 +138,9 @@ def plan_check(
         last = _data_end(d, today)
         if a_end > last or (first and a_start < first):
             span = f"{d.available_from or '?'} ~ {last}"
-            add("DATE_OUT_OF_RANGE", "error", "targets", f"{d.name_ko}의 자료 기간({span}) 밖입니다")
+            newer = _newer_version(d) if a_end > last else None
+            add("DATE_OUT_OF_RANGE", "error", "targets", f"{d.name_ko}의 자료 기간({span}) 밖입니다",
+                [newer.id] if newer else [])  # fmt: skip
         elif effect and first and rng.start < first:
             msg = f"{d.name_ko}는 {d.available_from}부터라 사건 전 비교 기간을 채울 수 없습니다 (현황만 가능)"
             add("DATE_OUT_OF_RANGE", "error", "targets", msg, ["status"])

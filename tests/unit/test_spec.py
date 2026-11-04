@@ -44,6 +44,14 @@ def test_격자_데이터는_격자_단위로_분류():
         assert get_spec(f"center:{i}").region_level == "grid"
 
 
+def test_끝난_데이터는_마지막_달이_있다():
+    ended = {d.id: d.available_to for d in load_spec() if d.available_to}
+    assert ended["center:1-01"] == "2018-12" and ended["center:1-02"] == "2017-11"
+    assert ended["center:1-07"] == "2025-06"  # v01은 2025-06까지, v02가 2025-05부터 이어 받음
+    assert get_spec("center:1-08").available_to is None and get_spec("hub:583").available_to is None
+    assert len(ended) == 10
+
+
 def test_카드_금액은_건수와_짝지어진다():
     cols = {c.en: c for c in get_spec("center:1-08").columns}
     assert cols["use_amt"].role == "amount" and cols["use_amt"].count_pair == "use_cnt"
