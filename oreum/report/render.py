@@ -15,6 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from docx import Document
+from docx.oxml.ns import qn
 from docx.shared import Inches
 
 from oreum.gate import run_gate
@@ -201,10 +202,35 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     return pngs, arts, notes
 
 
+DOCX_FONT = "맑은 고딕"  # Windows 기본 한글 글꼴. 센터 PC(Windows 11)에 있음
+
+
+def _korean_fonts(doc) -> None:
+    """모든 글자 스타일의 한글(동아시아) 글꼴을 맑은 고딕으로.
+
+    python-docx 기본 문서는 동아시아 글꼴이 비어 있어, Word가 영문 글꼴로 한글을 그리다 □로 보입니다
+    (2026-11-04 깨끗한 Windows에서 확인).
+    """
+    for style in doc.styles:
+        if not hasattr(style, "font"):
+            continue
+        style.font.name = DOCX_FONT
+        rpr = style.element.get_or_add_rPr()
+        fonts = rpr.find(qn("w:rFonts"))
+        if fonts is None:
+            fonts = rpr.makeelement(qn("w:rFonts"), {})
+            rpr.append(fonts)
+        for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+            fonts.set(qn(attr), DOCX_FONT)
+        for attr in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
+            fonts.attrib.pop(qn(attr), None)  # 테마 글꼴이 지정 글꼴보다 앞서므로 지움
+
+
 def _docx(
     inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
 ) -> bytes:
     doc = Document()
+    _korean_fonts(doc)
     doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
     doc.add_heading("오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""), level=1)
     doc.add_paragraph(f"질문: {inp.question}")
