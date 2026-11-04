@@ -1,0 +1,106 @@
+"""그림·표 그림(png) 만들기. 파일에 바로 쓰지 않고 png 바이트를 돌려줍니다 (gate를 통과한 뒤에만 씀).
+
+- 지수 그림(묶음 A): y축 눈금·값 레이블 없음. 수준을 읽을 수 없게 합니다
+- 수준 그림(묶음 B): 기준값 미만 칸은 막대를 그리지 않고 «10 미만»으로 표시합니다 (G4 범주화).
+  건수가 있으면 건수로, 없으면(유동인구) 값 자체로 판단합니다
+- 증감률 표: 표도 png로만 냅니다 (R등급 표는 텍스트·CSV 불가)
+모든 그림 아래에 출처를 쓰고, 가상 데이터면 «가상 데이터» 워터마크를 넣습니다.
+"""
+
+from __future__ import annotations
+
+import io
+import warnings
+from datetime import date
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+from oreum.schema.results import IndexPoint, LevelPoint, PctPoint
+
+FONTS = ["Malgun Gothic", "NanumGothic", "AppleGothic", "Noto Sans CJK KR", "DejaVu Sans"]
+SIZE = (8, 4)
+DPI = 120
+ACCENT = "#2f6f5e"
+MUTED = "#b8c4c0"
+EVENT = "#f3c969"
+
+
+def _font() -> str:
+    have = {f.name for f in font_manager.fontManager.ttflist}
+    return next((f for f in FONTS if f in have), "DejaVu Sans")
+
+
+def _finish(fig, source: str, synthetic: bool) -> bytes:
+    fig.text(0.01, 0.01, f"출처: {source}", fontsize=8, color="#555555", ha="left", va="bottom")
+    if synthetic:
+        fig.text(0.5, 0.5, "가상 데이터", fontsize=40, color="#999999", alpha=0.25, ha="center", va="center",
+                 rotation=20)  # fmt: skip
+    buf = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # 한글 글꼴이 없는 CI에서 글리프 경고
+        fig.savefig(buf, format="png", dpi=DPI, metadata={"Software": None})
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _new(title: str):
+    plt.rcParams["font.family"] = _font()
+    plt.rcParams["axes.unicode_minus"] = False
+    fig, ax = plt.subplots(figsize=SIZE)
+    fig.subplots_adjust(bottom=0.18)
+    ax.set_title(title, fontsize=12, loc="left")
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    return fig, ax
+
+
+def _shade(ax, event: tuple[date, date] | None) -> None:
+    if event:
+        ax.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0, label="사건 기간")
+        ax.legend(loc="upper left", frameon=False, fontsize=9)
+
+
+def index_figure(
+    points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
+    synthetic: bool = False,
+) -> bytes:  # fmt: skip
+    """지수 추이 (y축 눈금 없음)."""
+    fig, ax = _new(title)
+    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6)
+    ax.axhline(100, color=MUTED, lw=0.8, ls="--")
+    ax.set_yticks([])
+    ax.set_ylabel("지수 (조회 기간 평균 = 100)", fontsize=9)
+    _shade(ax, event)
+    return _finish(fig, source, synthetic)
+
+
+def level_figure(
+    points: list[LevelPoint], title: str, source: str, *, min_cell: int, small_label: str,
+    synthetic: bool = False,
+) -> tuple[bytes, int | None]:  # fmt: skip
+    """수준 막대. 돌려주는 두 번째 값은 그림에 실제로 그린 칸의 최솟값 (gate의 min_cell_count)."""
+    fig, ax = _new(title)
+    drawn: list[int] = []
+    for i, p in enumerate(points):
+        basis = p.count if p.count is not None else p.value  # 건수가 없으면 값 자체로 (유동인구)
+        if basis < min_cell:
+            ax.text(i, 0, small_label, rotation=90, fontsize=8, color="#777777", ha="center", va="bottom")
+            continue
+        ax.bar(i, p.value, color=ACCENT, width=0.7)
+        drawn.append(int(basis))
+    ax.set_xticks(range(len(points)), [p.date.strftime("%Y-%m") for p in points], rotation=45, fontsize=8)
+    return _finish(fig, source, synthetic), min(drawn) if drawn else None
+
+
+def growth_table(rows: list[PctPoint], title: str, source: str, *, synthetic: bool = False) -> bytes:
+    """전년 같은 달 대비 증감률 표 (그림)."""
+    fig, ax = _new(title)
+    ax.axis("off")
+    cells = [[p.date.strftime("%Y-%m"), f"{p.pct:+.1f}%"] for p in rows] or [["-", "-"]]
+    table = ax.table(cellText=cells, colLabels=["월", "전년 같은 달 대비"], loc="center", cellLoc="center")
+    table.scale(1, 1.3)
+    return _finish(fig, source, synthetic)

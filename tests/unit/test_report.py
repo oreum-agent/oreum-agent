@@ -1,0 +1,140 @@
+"""보고서(render_report)·그림·재방문 코드."""
+
+from datetime import date
+
+import pytest
+from docx import Document
+
+from oreum.analysis.effect import Event, estimate_effect, falsify
+from oreum.analysis.status import compute_status
+from oreum.data import refs
+from oreum.data.synthetic import SynthConfig, default_event, make_panel, to_monthly
+from oreum.report import figures
+from oreum.report.render import ReportInput, render_report, source_label, template_texts
+from oreum.report.revisit import ALPHABET, RevisitCodeError, RevisitPlan, decode, encode, format_code
+from oreum.rules import default_rules
+from oreum.schema.results import LevelPoint
+
+R = default_rules()
+AEWOL = refs.emd_code("애월읍")
+PNG = b"\x89PNG\r\n\x1a\n"
+
+PLAN = RevisitPlan(
+    kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=(refs.emd_code("대정읍"),),
+    start=date(2024, 11, 28), length=4, rules_version=1, seed=20261120, rain=True,
+)  # fmt: skip
+CODE = encode(PLAN)
+
+
+# ---------------------------------------------------------------- 재방문 코드
+
+
+def test_재방문_코드는_32자이고_되돌리면_같은_계획():
+    assert len(CODE) == 32 and set(CODE) <= set(ALPHABET)
+    assert decode(CODE) == PLAN
+    assert decode(format_code(CODE).lower()) == PLAN  # 구분자·소문자 허용
+    assert format_code(CODE).count("-") == 7
+
+
+def test_시차_시행_코드도_되돌아온다():
+    targets = tuple(refs.emd_code(n) for n in ("구좌읍", "성산읍", "표선면"))
+    plan = RevisitPlan(
+        kind="staggered", dataset_id="hub:583", metric_id="pop_visit", targets=targets,
+        start=date(2024, 3, 1), length=30, rules_version=1, seed=7, stagger_days=(31, 61),
+        direction="up", bundle="B", commercial=True,
+    )  # fmt: skip
+    assert decode(encode(plan)) == plan
+
+
+def test_한_글자만_틀려도_알아챈다():
+    for i in range(32):
+        for ch in ALPHABET:
+            if ch != CODE[i]:
+                with pytest.raises(RevisitCodeError):
+                    decode(CODE[:i] + ch + CODE[i + 1 :])
+
+
+@pytest.mark.parametrize(("text", "msg"), [("ABC", "32자"), ("U" * 32, "쓸 수 없는 글자")])
+def test_잘못된_모양의_코드(text, msg):
+    with pytest.raises(RevisitCodeError, match=msg):
+        decode(text)
+
+
+def test_코드에_넣을_수_없는_값은_거부():
+    with pytest.raises(ValueError, match="비트 범위"):
+        encode(RevisitPlan(**{**PLAN.__dict__, "length": 300}))
+
+
+# ---------------------------------------------------------------- 보고서
+
+
+@pytest.fixture(scope="module")
+def monthly_status():
+    m = to_monthly(make_panel(SynthConfig(), 0).panel)
+    return compute_status(m, [AEWOL], date(2024, 1, 1), date(2024, 6, 30))
+
+
+def _inp(status, **kw) -> ReportInput:
+    base = dict(
+        run_id="r_test", question="애월읍 외식업 매출 2026년 상반기 추이", grade="R",
+        dataset_name="외식업 포스 이용 현황(읍면동)", data_start=date(2024, 1, 1), data_end=date(2024, 6, 30),
+        revisit_code=CODE, synthetic=True, status=status,
+    )  # fmt: skip
+    return ReportInput(**{**base, **kw})
+
+
+def test_묶음_A는_지수_그림과_증감률_표_보고서를_쓴다(monthly_status, tmp_path):
+    res = render_report(_inp(monthly_status), R, tmp_path)
+    assert res.gate.passed and res.written
+    names = sorted(p.relative_to(tmp_path / "r_test").as_posix() for p in res.files)
+    assert names == ["export_reason.txt", "figures/fig_index.png", "report.docx", "tables/tbl_yoy.png"]
+    assert (tmp_path / "r_test/figures/fig_index.png").read_bytes().startswith(PNG)
+    text = "\n".join(p.text for p in Document(tmp_path / "r_test/report.docx").paragraphs)
+    assert format_code(CODE) in text and "제주빅데이터센터" in text and "가상 데이터" in text
+    assert "fig_level" not in (tmp_path / "r_test/export_reason.txt").read_text(encoding="utf-8")
+
+
+def test_수준_그림을_더하면_막히고_파일을_하나도_쓰지_않는다(monthly_status, tmp_path):
+    res = render_report(_inp(monthly_status, add_level_figure=True), R, tmp_path)
+    assert not res.gate.passed and not res.written
+    assert "G3_GROWTH_WITH_LEVEL" in res.gate.label
+    assert not (tmp_path / "r_test").exists()
+
+
+def test_묶음_B는_수준_그림만_내고_작은_칸을_범주화한다(monthly_status, tmp_path):
+    small = monthly_status.model_copy(
+        update={"level_series": [LevelPoint(date=p.date, value=p.value, count=5 if i == 0 else 50)
+                                 for i, p in enumerate(monthly_status.level_series)]}
+    )  # fmt: skip
+    res = render_report(_inp(small, bundle="B"), R, tmp_path)
+    assert res.gate.passed
+    names = {p.name for p in res.files}
+    assert "fig_level.png" in names and "fig_index.png" not in names and "tbl_yoy.png" not in names
+    assert any("«10 미만»" in f for f in res.gate.auto_fixes)
+
+
+def test_O등급은_반출_사유_문안이_없다(monthly_status, tmp_path):
+    res = render_report(_inp(monthly_status, grade="O", synthetic=False), R, tmp_path)
+    assert res.gate.passed and res.gate.label == "O등급: 반출 제한 없음"
+    names = {p.name for p in res.files}
+    assert "export_reason.txt" not in names and {"fig_index.png", "fig_level.png"} <= names
+    assert source_label(_inp(monthly_status, grade="O"), R).startswith("제주데이터허브")
+
+
+def test_효과_판정_문장에는_판정_단계와_숫자_종류가_붙는다():
+    cfg = SynthConfig()
+    e = default_event(cfg, size=0.4)
+    sp = make_panel(SynthConfig(effects=(e,)), 0)
+    ev = Event(e.targets, e.start, e.end)
+    res = falsify(sp.panel, estimate_effect(sp.panel, ev, R), R, sp.rain)
+    texts = template_texts(_inp(None, effect=res, grade="O"))
+    text, nums = texts[0]
+    assert text.startswith(("근거 강함", "근거 약함", "근거 없음"))
+    assert {n.kind for n in nums} >= {"pct", "p"}
+    assert not any(n.kind in {"level", "count"} for n in nums)
+
+
+def test_수준_그림은_작은_칸을_그리지_않는다():
+    pts = [LevelPoint(date=date(2024, m, 1), value=v, count=c) for m, v, c in [(1, 100, 50), (2, 9.4, None)]]
+    png, drawn_min = figures.level_figure(pts, "t", "출처", min_cell=10, small_label="10 미만")
+    assert png.startswith(PNG) and drawn_min == 50  # 9.4는 건수가 없어 값 자체로 판단 → 범주화
