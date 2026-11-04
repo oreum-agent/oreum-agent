@@ -71,4 +71,7 @@ llm:
   max_tokens: 4000
   plan_prompt: plan.v1
   explain_prompt: explain.v1
-  send_simple_aggregates: false  # 운영진 답변 대기. true면 R등급 단순집계도 설명용으로 전송
+  # R등급에서 계산한 스칼라(효과율·순위·판정 등)를 설명 단계 LLM에 보낼지.
+  # 운영진 답변(2026-11): 원본·조회 결과는 불가, 반출 기준을 충족한 집계값은 텍스트 전송 가능,
+  # 기준 충족 검수 등 보안 조치 권장 → gate(stage=llm)를 통과한 스칼라만 HTTPS로 보냅니다.
+  send_simple_aggregates: true
