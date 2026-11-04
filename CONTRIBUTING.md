@@ -37,6 +37,8 @@ gitGraph
 
 브랜치명 예시: `feat/#3-gate-rules`, `fix/#12-cp949-header`, `docs/#20-manual`
 
+이슈 없이 작업할 때는 번호를 빼고 `feat/llm-adapter`처럼 씁니다.
+
 **운영 규칙**
 
 - `main`, `develop`에 직접 push하지 않습니다. PR + 리뷰 1명 + CI 통과가 필수입니다. 무료 플랜이라 GitHub가 막아 주지 않으니 둘이 지킵니다.
@@ -102,12 +104,13 @@ oreum-agent/
 ├─ oreum/
 │  ├─ schema/           # pydantic 모델 (스키마 설계 1:1)
 │  ├─ spec/             # spec_dict 로드, search_spec
-│  ├─ plan/             # plan_check, planner(LLM 루프), form(폼 모드)
-│  ├─ data/             # hub_client, bundle, profile_csv, panel, rain
-│  ├─ analysis/         # estimate_effect, falsify
-│  ├─ gate/             # G1~G5
-│  ├─ report/           # 그림, docx, 템플릿, revisit_code, messages
-│  └─ llm/              # 클라이언트, payload(화이트리스트), prompts/
+│  ├─ plan/             # check(plan_check), loop(LLM 루프), form(폼 모드), mask([수치] 가리기)
+│  ├─ data/             # hub(보충·한도), bundle, ingest(profile_csv), refs, synthetic, synthetic_center
+│  ├─ analysis/         # effect(estimate_effect·falsify·staggered), status(현황·이례성)
+│  ├─ gate/             # G1~G6, strip_for_llm·gate_llm(화이트리스트)
+│  ├─ report/           # figures, render, revisit, messages
+│  ├─ llm/              # make_client, providers(Anthropic·OpenAI), explain, models.yaml, prompts/
+│  └─ pipeline.py       # 화면이 부르는 실행 흐름 (load_panel → analyze → finish)
 ├─ data/
 │  ├─ hub/  ref/  synthetic/   # 레포에 올림
 │  └─ cache/                    # 레포 제외
@@ -115,7 +118,7 @@ oreum-agent/
 ├─ scripts/             # 수집·가공·패키징 (앱이 import하지 않음)
 ├─ experiments/         # 실험 코드·노트북 (앱이 import하지 않음)
 ├─ tests/  unit/ golden/ fixtures/
-├─ packaging/           # start.bat, 임베디드 Python 설정
+├─ packaging/           # start.bat (standalone Python은 scripts/build_package.py가 복사)
 └─ docs/
 ```
 
@@ -148,8 +151,8 @@ oreum-agent/
 | 대상 | 규칙 | 이유 |
 | --- | --- | --- |
 | 프롬프트 | 코드에 문자열로 쓰지 않고 `oreum/llm/prompts/`에 파일로 둡니다 (`plan.v1.md`처럼 버전을 파일명에). 바꾸면 버전을 올리고 PR 리뷰 | 프롬프트 변경은 동작 변경이므로 추적 필요 |
-| 모델명 | 코드에 직접 쓰지 않고 `rules.yaml`의 `llm` 항목에서만 | 모델 교체가 설정 한 줄 |
-| LLM 입력 | `oreum/llm/payload.py`의 화이트리스트 직렬화 함수만 거칩니다 | 센터 데이터가 밖으로 나가지 않게 (테스트로 강제) |
+| 모델명 | 코드에 직접 쓰지 않습니다. 기본값은 `rules.yaml`의 `llm.model`, 고를 수 있는 목록(회사·이름·비용)은 `oreum/llm/models.yaml` (테스트로 강제) | 모델 교체가 설정 한 줄 |
+| LLM 입력 | `oreum/gate`의 `strip_for_llm`·`gate_llm`(화이트리스트)을 거친 것만. 질문은 `mask_numbers`로 숫자를 가린 뒤 | 센터 데이터가 밖으로 나가지 않게 (테스트로 강제) |
 | 샘플링 파라미터 | temperature 등을 보내지 않습니다 | 최신 모델은 400 오류. 재현성은 잠긴 계획으로 보장 |
 | 평가 세트 | `tests/golden/`. 모델·프롬프트·`rules.yaml` 변경 PR에 결과 첨부 | 성능이 떨어지는 변경을 머지 전에 확인 |
 | 실험 코드 | `experiments/`에 두고 `oreum/`·`app/`에서 import 금지 | 노트북 코드가 제출 코드에 섞이지 않게 |
@@ -162,7 +165,8 @@ oreum-agent/
 | 단위 테스트 | `uv run pytest tests/unit` | PR마다 CI |
 | 빠른 골든셋 | `uv run pytest -m golden_fast` | PR마다 CI |
 | 전체 골든셋 | `uv run python tests/golden/run_golden.py --reps 200` | `engine` 변경 후, 제출 전 |
-| LLM 골든셋 | `uv run python tests/golden/run_golden.py --plan-llm --runs 3` | `agent` 변경 후 (약 $0.2) |
+| LLM 골든셋 | `uv run python tests/golden/run_plan_llm.py --runs 3` | `agent` 변경 후 (키 필요, 비용 발생 — 돌리기 전에 팀에 알림) |
+| 린트 | `uv run ruff check . && uv run ruff format --check .` | PR마다 CI |
 
 - 판정(`analysis/`)과 반출 점검(`gate/`)은 단위 테스트 없이 머지하지 않습니다.
 - 골든셋 ID(E-, G-, P-, S-)와 요구사항 ID(FR-, NFR-)는 노션 «골든셋 설계», «요구사항 명세»를 따릅니다.
@@ -171,7 +175,7 @@ oreum-agent/
 
 - 센터 데이터(반출 가능·불가 모두)는 레포에 올리지 않습니다. 데이터 파일은 `data/hub/`, `data/ref/`, `data/synthetic/`에만 둡니다. CI가 검사합니다.
 - `data/cache/`는 커밋하지 않습니다.
-- API 키는 `.env`에만. 코드·로그·오류 메시지·스크린샷에 남기지 않습니다. 보여야 하면 앞 4자리만.
+- API 키(`JEJU_HUB_KEY`·`ANTHROPIC_API_KEY`·`OPENAI_API_KEY`)는 `.env`에만. 제출 zip을 만들 때 `build_package.py`가 키 모양을 검사합니다. 코드·로그·오류 메시지·스크린샷에 남기지 않습니다. 보여야 하면 앞 4자리만.
 - `df.head()`, `print(df)` 같은 데이터 샘플 출력 금지. 로그에는 행 수·기간·해시·스칼라만.
 
 ## 8. 문서

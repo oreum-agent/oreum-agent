@@ -62,7 +62,6 @@ uv sync
 
 - 비공개 레포라 첫 클론 때 브라우저로 GitHub 로그인 창이 뜹니다. Organization 초대를 먼저 수락해야 합니다.
 - `uv sync`: `.python-version`의 Python 3.11을 내려받고 `.venv`를 만든 뒤 `uv.lock`대로 패키지를 설치합니다 (1분 정도).
-- `pyproject.toml`은 스켈레톤 작업(11.06)에서 들어옵니다. 그 전에는 `uv sync`를 건너뛰고 5장의 `uv run`만 쓰면 됩니다 (지금 있는 스크립트는 표준 라이브러리만 씁니다).
 
 ## 4. API 키 (.env)
 
@@ -75,6 +74,7 @@ notepad .env
 | --- | --- | --- |
 | `JEJU_HUB_KEY` | 제주데이터허브 → 마이페이지 → 프로젝트 키 | 허브 데이터를 새로 받을 수 없음 (동봉본은 쓸 수 있음) |
 | `ANTHROPIC_API_KEY` | Claude Console → API Keys | 계획은 폼 모드, 설명은 템플릿으로 동작 |
+| `OPENAI_API_KEY` | OpenAI Platform → API keys | 위와 같음. Anthropic·OpenAI 중 하나만 있어도 AI가 켜집니다 |
 
 - `.env`는 절대 커밋하지 않습니다(`.gitignore`). 메신저·스크린샷으로 키를 공유하지 않습니다.
 - 허브에서 쓸 데이터를 «프로젝트 담기»해야 받을 수 있습니다 (안 하면 HTTP 403). 지금 담긴 것: 유동인구(583), 버스 이용자(613), 정류소(612).
@@ -86,15 +86,24 @@ notepad .env
 uv run python scripts/hub_fetch.py pop --start 2024-12-01 --end 2024-12-01 --max-calls 10
 ```
 
-`끝: 1일 저장`이 나오면 됩니다. 받은 파일은 `data/cache/hub/pop/`에 쌓이고 커밋되지 않습니다. (`scripts/hub_fetch.py`와 `.env.example`의 `JEJU_HUB_KEY` 줄은 `feat/hub-fetch`가 develop에 머지되면 들어옵니다.)
+`끝: 1일 저장`이 나오면 됩니다. 받은 파일은 `data/cache/hub/pop/`에 쌓이고 커밋되지 않습니다.
 
-스켈레톤 이후에는 아래도 확인합니다.
+앱과 테스트 (기본 `pytest`는 비용이 드는 `golden_llm`과 오래 걸리는 `golden_full`을 뺍니다):
 
 ```powershell
 uv run ruff check .
-uv run pytest -m "not golden_llm"
+uv run pytest
 uv run streamlit run app/main.py --server.address 127.0.0.1   # http://localhost:8501
 ```
+
+그 밖의 명령:
+
+| 하는 일 | 명령 |
+| --- | --- |
+| 가상 데이터 다시 만들기 | `uv run python scripts/gen_synthetic.py` |
+| 전체 골든 (효과 판정, 약 10분) | `uv run python tests/golden/run_golden.py --reps 200` |
+| LLM 골든 (키·비용 필요) | `uv run python tests/golden/run_plan_llm.py --runs 3` |
+| 제출 zip 만들기 | `uv run python scripts/build_package.py` |
 
 자주 쓰는 명령·규칙은 [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md)를 보세요.
 

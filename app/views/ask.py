@@ -7,7 +7,6 @@ from datetime import date
 import streamlit as st
 
 from oreum.data import refs
-from oreum.llm import make_client
 from oreum.plan.check import plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
@@ -29,12 +28,12 @@ def _after_loop(res) -> None:
         ss.form_mode = True
         if res.draft is not None:
             ss.form_seed = res.draft
-        if make_client() is not None:
+        if ss.get("client") is not None:
             st.warning(msg.ASK_FORM_FALLBACK)
 
 
 def ask_view(rules) -> None:
-    client = make_client()
+    client = ss.get("client")
     if "question" not in ss:
         ss.question = ""
     cols = st.columns(len(msg.ASK_EXAMPLES))

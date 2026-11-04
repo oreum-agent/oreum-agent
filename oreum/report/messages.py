@@ -10,7 +10,7 @@ FOOTER_DATA_STAYS = "원본 데이터는 이 PC 밖으로 나가지 않습니다
 UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 
 # 위 띠
-AI_ON = "AI 연결됨"
+AI_ON = "AI 연결됨 ({name})"
 AI_OFF = "폼 모드 (AI 없음)"
 DATA_PERIOD = "동봉 데이터 기간: {start} ~ {end}"
 DATA_NONE = "동봉 데이터 없음"
@@ -141,7 +141,8 @@ SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
 SETTING_NETWORK_HELP = (
     "동봉 데이터 밖 날짜를 제주데이터허브에서 받습니다 (허브 키·하루 한도 필요). 끄면 동봉 데이터만 씁니다."
 )
-SETTING_AI_KEY = "AI 키 (Anthropic)"
+SETTING_AI_KEY = "AI 키"
+SETTING_AI_KEYS = {"anthropic": "Anthropic(Claude) 키", "openai": "OpenAI 키"}
 CLEAR_RUNS = "기록 지우기"
 CLEAR_RUNS_CONFIRM = "실행 결과 폴더(runs)를 모두 지웁니다. 반출 승인을 받지 않은 파일도 함께 지워집니다."
 CLEAR_RUNS_GO = "지우기"

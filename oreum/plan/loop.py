@@ -19,7 +19,8 @@ from datetime import date
 from typing import Any, Literal
 
 from oreum.data import bundle
-from oreum.llm import load_prompt, tool_descriptions
+from oreum.llm import load_prompt, provider_of, tool_descriptions
+from oreum.llm.providers import AnthropicConversation, AuthError, Provider, Step, conversation
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.plan.mask import mask_numbers
@@ -116,11 +117,15 @@ FormReason = Literal[
 ]  # fmt: skip
 
 
-def tools(version: str = "v1") -> list[dict]:
+def tool_defs(version: str = "v1") -> list[dict]:
+    """회사와 상관없는 도구 정의 (이름·설명·스키마). 회사별 모양은 oreum.llm.providers가 만듭니다."""
     desc = tool_descriptions(version)
-    out = [{"name": n, "description": desc[n], "input_schema": s, "strict": True} for n, s in SCHEMAS.items()]
-    out[-1] = {**out[-1], "cache_control": {"type": "ephemeral"}}  # system + 도구 정의까지 캐시
-    return out
+    return [{"name": n, "description": desc[n], "schema": s} for n, s in SCHEMAS.items()]
+
+
+def tools(version: str = "v1") -> list[dict]:
+    """Anthropic 모양 도구 정의 (시험·확인용)."""
+    return AnthropicConversation(None, "", "", 0, "", tool_defs(version)).tools
 
 
 @dataclass(frozen=True)
@@ -163,16 +168,18 @@ class PlanSession:
         today: date | None = None,
         hub_coverage: tuple[date, date] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        provider: Provider | None = None,
     ) -> None:
         self.client, self.rules, self.clock = client, rules, clock
+        self.provider = provider or provider_of(rules.llm.model)
         self.today = today or date.today()
         self.coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
         self.prompt_version = rules.llm.plan_prompt
-        self.messages: list[dict] = []
+        self.conv = None
         self.result = LoopResult(status="form_mode")
         self.question = ""
-        self._pending: tuple[list[dict], str] | None = (
-            None  # ask_user 답을 기다리는 (다른 도구 결과, tool_use id)
+        self._pending: tuple[list[tuple[str, str, bool]], str] | None = (
+            None  # ask_user 답을 기다리는 (다른 결과, id)
         )
         self._deadline = 0.0
         self._nudged = False
@@ -185,12 +192,17 @@ class PlanSession:
         self._deadline = self.clock() + self.rules.plan.max_seconds
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
-        self.messages = [
-            {
-                "role": "user",
-                "content": f"{_header(self.today, self.coverage, purpose)}\n\n질문: {self.question}",
-            }
-        ]
+        llm = self.rules.llm
+        self.conv = conversation(
+            self.provider,
+            self.client,
+            llm.model,
+            llm.effort,
+            llm.max_tokens,
+            load_prompt(self.prompt_version),
+            tool_defs(),
+        )
+        self.conv.add_user(f"{_header(self.today, self.coverage, purpose)}\n\n질문: {self.question}")
         return self._run()
 
     def answer(self, text: str) -> LoopResult:
@@ -200,7 +212,7 @@ class PlanSession:
         results, ask_id = self._pending
         self._pending = None
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
-        self.messages.append({"role": "user", "content": [*results, _result(ask_id, answer)]})
+        self.conv.add_results([*results, (ask_id, answer, False)])
         return self._run()
 
     # ---------------------------------------------------------------- 루프
@@ -209,62 +221,42 @@ class PlanSession:
         self.result.status, self.result.reason, self.result.ask = "form_mode", reason, None
         return self.result
 
-    def _call(self):
-        import anthropic
-
-        llm = self.rules.llm
+    def _call(self) -> Step | str:
         try:
-            response = self.client.messages.create(
-                model=llm.model,
-                max_tokens=llm.max_tokens,
-                system=[
-                    {
-                        "type": "text",
-                        "text": load_prompt(self.prompt_version),
-                        "cache_control": {"type": "ephemeral"},
-                    }
-                ],
-                tools=tools(),
-                messages=self.messages,
-                output_config={"effort": llm.effort},
-            )
-        except anthropic.AuthenticationError:
+            step = self.conv.send()
+        except AuthError:
             return "LLM_AUTH"
         except Exception:  # 연결·한도·서버 오류 등 → 폼 모드 (판정에는 영향 없음)
             return "LLM_UNAVAILABLE"
-        usage = getattr(response, "usage", None)
         self.result.llm_calls.append(
             LlmCall(
-                stage="plan", model=llm.model, prompt_version=self.prompt_version,
-                input_tokens=getattr(usage, "input_tokens", 0) or 0,
-                output_tokens=getattr(usage, "output_tokens", 0) or 0,
-                tool_calls=sum(getattr(b, "type", "") == "tool_use" for b in response.content),
+                stage="plan", model=self.rules.llm.model, prompt_version=self.prompt_version,
+                input_tokens=step.input_tokens, output_tokens=step.output_tokens, tool_calls=len(step.uses),
             )
         )  # fmt: skip
-        return response
+        return step
 
     def _run(self) -> LoopResult:
         plan_cfg = self.rules.plan
         while True:
             if self.clock() > self._deadline:
                 return self._form("LIMIT_TIME")
-            response = self._call()
-            if isinstance(response, str):
-                return self._form(response)
-            self.messages.append({"role": "assistant", "content": response.content})
-            if response.stop_reason == "refusal":
+            step = self._call()
+            if isinstance(step, str):
+                return self._form(step)
+            if step.stop == "refusal":
                 return self._form("LLM_REFUSAL")
-            if response.stop_reason == "max_tokens":
+            if step.stop == "max_tokens":
                 return self._form("LLM_MAX_TOKENS")
-            uses = [b for b in response.content if getattr(b, "type", "") == "tool_use"]
+            uses = step.uses
             if not uses:
                 if self._nudged:
                     return self._form("NO_SUBMIT")
                 self._nudged = True
-                self.messages.append({"role": "user", "content": NUDGE})
+                self.conv.add_user(NUDGE)
                 continue
 
-            results: list[dict] = []
+            results: list[tuple[str, str, bool]] = []
             ask: tuple[str, AskUser] | None = None
             for block in uses:
                 self.result.tool_calls += 1
@@ -278,14 +270,14 @@ class PlanSession:
                 if done:
                     self.result.status, self.result.reason = "submitted", None
                     return self.result
-                results.append(_result(block.id, content, is_error))
+                results.append((block.id, content, is_error))
                 if len(self.result.revisions) > plan_cfg.max_revisions:
                     return self._form("LIMIT_REVISIONS")
             if ask is not None:
                 self._pending = (results, ask[0])
                 self.result.status, self.result.ask = "ask_user", ask[1]
                 return self.result
-            self.messages.append({"role": "user", "content": results})
+            self.conv.add_results(results)
 
     def _tool(self, name: str, args: dict) -> tuple[str, bool, bool]:
         """도구 실행 → (돌려줄 내용, 오류 여부, 계획 제출 완료 여부)."""
@@ -316,10 +308,3 @@ class PlanSession:
                 return body, False, True
             return f"plan_check가 ok가 아니라 제출할 수 없습니다: {body}", True, False
         return body, False, False
-
-
-def _result(tool_use_id: str, content: str, is_error: bool = False) -> dict:
-    out = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
-    if is_error:
-        out["is_error"] = True
-    return out
