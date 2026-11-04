@@ -17,17 +17,19 @@ __pycache__/
 
 .claude/settings.local.json
 
-# 데이터: 허브 공개 데이터와 가상 데이터만 올립니다. 센터 데이터는 레포에 올리면 반출 위반입니다.
+# 데이터: 허브 공개 데이터, 공개 정보로 만든 참조표, 가상 데이터만 올립니다. 센터 데이터는 레포에 올리면 반출 위반입니다.
 *.csv
 *.xlsx
 *.xls
 *.parquet
 !data/hub/**
+!data/ref/**
 !data/synthetic/**
 data/center/
 
 # 실행 결과물 (보고서·그림·로그). 센터 데이터로 만든 결과가 섞일 수 있어 올리지 않습니다.
 outputs/
+runs/
 *.log
 
 # 허브 API 원본 캐시 (날짜별 CSV). 용량이 커서 올리지 않고, 가공본만 data/hub/에 올립니다.
