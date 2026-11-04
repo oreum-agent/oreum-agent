@@ -5,7 +5,7 @@ from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import AnalysisPlan, DownloadTable, PlanDraft
 from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
 from oreum.schema.run import RunRecord
-from oreum.schema.spec import SpecDataset
+from oreum.schema.spec import SpecDataset, SpecHit
 
 __all__ = [
     "AnalysisPlan",
@@ -18,5 +18,6 @@ __all__ = [
     "PlanDraft",
     "RunRecord",
     "SpecDataset",
+    "SpecHit",
     "StatusResult",
 ]

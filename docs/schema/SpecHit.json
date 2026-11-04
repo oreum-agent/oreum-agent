@@ -1,0 +1,93 @@
+{
+  "additionalProperties": false,
+  "description": "search_spec 결과 한 줄. LLM에 그대로 보여 주는 요약이라 칼럼 전체는 넣지 않습니다.",
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "name_ko": {
+      "title": "Name Ko",
+      "type": "string"
+    },
+    "score": {
+      "title": "Score",
+      "type": "number"
+    },
+    "matched": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Matched",
+      "type": "array"
+    },
+    "source": {
+      "enum": [
+        "hub",
+        "center"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "grade": {
+      "enum": [
+        "O",
+        "R"
+      ],
+      "title": "Grade",
+      "type": "string"
+    },
+    "period": {
+      "enum": [
+        "D",
+        "M"
+      ],
+      "title": "Period",
+      "type": "string"
+    },
+    "region_level": {
+      "enum": [
+        "emd",
+        "bjd",
+        "station",
+        "grid",
+        "observatory",
+        "none"
+      ],
+      "title": "Region Level",
+      "type": "string"
+    },
+    "available_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Available From"
+    },
+    "metrics": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Metrics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name_ko",
+    "score",
+    "matched",
+    "source",
+    "grade",
+    "period",
+    "region_level"
+  ],
+  "title": "SpecHit",
+  "type": "object"
+}

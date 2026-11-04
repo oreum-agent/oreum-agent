@@ -154,6 +154,11 @@
       "title": "Keywords",
       "type": "array"
     },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
     "columns": {
       "items": {
         "$ref": "#/$defs/SpecColumn"
