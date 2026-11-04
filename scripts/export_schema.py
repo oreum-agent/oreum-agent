@@ -20,7 +20,9 @@ def main() -> None:
         model = getattr(schema, name)
         path = OUT / f"{name}.json"
         path.write_text(
-            json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
         print(f"{path.relative_to(OUT.parent.parent)}")
 
