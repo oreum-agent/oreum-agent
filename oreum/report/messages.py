@@ -120,7 +120,12 @@ TILE_EFFECT = "비교 지역보다 더 달라진 폭"
 TILE_CHANCE = "우연일 가능성"
 TILE_CHANCE_VALUE = "{n}번 중 {k}번꼴"
 TILE_REGIONS = "비교한 지역"
-CHECK_PRETREND = "사건 전 흐름이 비슷했는지"
+CHECK_PRETREND = "행사 전 흐름"
+PRETREND_TEXT = {  # 사전 추세 검사를 쉬운 말로 (p는 «자세히» 안에만)
+    "ok": "비교 지역과 비슷함 ✓",
+    "border": "약간 다름 — 판정을 한 단계 낮춤",
+    "fail": "다름 ✗ — 행사 효과인지 판단할 수 없음",
+}
 CHECK_RAIN = "비 온 날을 빼고 다시 계산"
 CHECK_ROUTE = "비교 방법"
 ROUTE_TEXT = {

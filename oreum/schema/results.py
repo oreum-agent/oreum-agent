@@ -12,7 +12,9 @@ from pydantic import ConfigDict, Field, model_validator
 
 from oreum.schema.common import Model, Route, Verdict
 
-Downgrade = Literal["TEMPORAL_CAP", "RAIN_MISSING", "RAIN_SIGN_FLIP", "RAIN_SHRINK", "RAIN_ALL_DAYS"]
+Downgrade = Literal[
+    "TEMPORAL_CAP", "RAIN_MISSING", "RAIN_SIGN_FLIP", "RAIN_SHRINK", "RAIN_ALL_DAYS", "PRETREND_BORDER"
+]
 UndecidableReason = Literal[
     "PRETREND_FAIL", "TARGET_SMALL", "FEW_COMPARISON", "FEW_PLACEBO", "ALL_COHORTS_DROPPED"
 ]

@@ -193,6 +193,32 @@ def test_판정과_하향_규칙(p, rain, route, expect):
     assert _verdict(p, R, rain, route) == expect
 
 
+@pytest.mark.parametrize(
+    ("p", "rain", "expect"),
+    [
+        (0.03, [], ("weak", ["PRETREND_BORDER"])),
+        (0.08, [], ("none", ["PRETREND_BORDER"])),
+        (0.30, [], ("none", [])),  # 이미 근거 없음이면 내릴 단계가 없음
+        (0.03, ["RAIN_SHRINK"], ("none", ["PRETREND_BORDER", "RAIN_SHRINK"])),
+    ],
+)
+def test_사전_추세_경계는_한_단계_내린다(p, rain, expect):
+    assert _verdict(p, R, rain, "spatial", pretrend_border=True) == expect
+
+
+def test_사전_추세_세_단계_표시():
+    from oreum.report.render import pretrend_level
+    from oreum.schema.results import Pretrend
+
+    sp, ev = _case(0.25, seed=0)
+    r = _run(sp, ev)
+    warn, fail = R.verdict.pretrend_warn_p, R.verdict.pretrend_fail_p
+    assert warn > fail  # 경계 구간이 켜져 있음
+    assert pretrend_level(r.model_copy(update={"pretrend": Pretrend(p=0.5, passed=True)}), R) == "ok"
+    assert pretrend_level(r.model_copy(update={"pretrend": Pretrend(p=warn, passed=True)}), R) == "border"
+    assert pretrend_level(r.model_copy(update={"pretrend": Pretrend(p=0.05, passed=False)}), R) == "fail"
+
+
 # 시차 시행·월 단위
 
 COHORTS = [("구좌읍", 3), ("성산읍", 4), ("표선면", 5)]

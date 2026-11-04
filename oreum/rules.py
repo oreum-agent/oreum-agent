@@ -68,6 +68,8 @@ class Verdict(_Section):
     strong_p: float = Field(gt=0, lt=1)
     weak_p: float = Field(gt=0, lt=1)
     pretrend_fail_p: float = Field(gt=0, lt=1)
+    # 사전 추세 경계: fail_p < p ≤ warn_p면 판단 불가까지는 아니지만 판정을 한 단계 내림 (완만한 추세 대비)
+    pretrend_warn_p: float = Field(default=0.0, ge=0, lt=1)
     # 공간 경로 사전 추세를 무엇과 견줄지: comparison(효과용 비교 지역)
     # / detrended(추세를 뺀 경로로 따로 고른 곳) / pool(비교 후보 전체 평균)
     # / combined(comparison과 detrended를 표준화해 더함)
@@ -78,6 +80,8 @@ class Verdict(_Section):
     def _strong_below_weak(self) -> Verdict:
         if self.strong_p >= self.weak_p:
             raise ValueError("verdict.strong_p는 weak_p보다 작아야 합니다")
+        if self.pretrend_warn_p and self.pretrend_warn_p <= self.pretrend_fail_p:
+            raise ValueError("verdict.pretrend_warn_p는 pretrend_fail_p보다 커야 합니다")
         return self
 
 

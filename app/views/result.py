@@ -18,6 +18,7 @@ from oreum.data.ingest import (
 )
 from oreum.pipeline import NotReady, analyze, finish
 from oreum.report import messages as msg
+from oreum.report.render import DOWNGRADE_KO, pretrend_level
 from oreum.report.revisit import format_code
 from oreum.spec import get_spec, load_spec
 
@@ -126,7 +127,7 @@ def get_view(rules) -> None:
         st.rerun()
 
 
-def _verdict_card(effect) -> None:
+def _verdict_card(effect, rules) -> None:
     icon, text = msg.VERDICT_BADGE[effect.verdict]
     st.markdown(f"## {icon} {text}")
     if effect.verdict == "undecidable":
@@ -143,17 +144,22 @@ def _verdict_card(effect) -> None:
     c3.metric(msg.TILE_REGIONS, f"{len(effect.comparison)}곳")
     checks = []
     if effect.pretrend is not None:
-        checks.append(f"{msg.CHECK_PRETREND}: {'✓' if effect.pretrend.passed else '✗'}")
+        checks.append(f"{msg.CHECK_PRETREND}: {msg.PRETREND_TEXT[pretrend_level(effect, rules)]}")
     checks.append(f"{msg.CHECK_RAIN}: {msg.RAIN_TEXT[effect.rain.status]}")
     checks.append(f"{msg.CHECK_ROUTE}: {msg.ROUTE_TEXT[effect.route]}")
     st.write(" · ".join(checks))
+    for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
+        if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
+            st.caption(f"⚠ {DOWNGRADE_KO[code]}")
     for line in effect.limitations:
         st.caption(f"⚠ {line}")
     with st.expander(msg.DETAIL):
         st.write(f"p = {effect.p} · z = {effect.z} · 가짜 사건 N = {effect.n_placebo}")
         st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
-        if effect.downgrades:
-            st.write("판정을 내린 이유: " + ", ".join(effect.downgrades))
+        if effect.pretrend is not None:
+            st.write(f"사전 추세 p = {effect.pretrend.p}")
+        for code in effect.downgrades:
+            st.write(f"판정 조정: {DOWNGRADE_KO[code]}")
 
 
 def result_view(rules) -> None:
@@ -163,7 +169,7 @@ def result_view(rules) -> None:
     for err in a.errors:
         st.error(f"{msg.ERROR_TITLE}: {err}")
     if a.effect is not None:
-        _verdict_card(a.effect)
+        _verdict_card(a.effect, rules)
     s = a.status
     if s is not None:
         st.subheader(msg.STATUS_TITLE)
