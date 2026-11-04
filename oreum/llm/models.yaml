@@ -1,0 +1,11 @@
+# 설정 화면에서 고를 수 있는 모델. 기본값은 rules.yaml의 llm.model.
+# cost: 실행 1회(입력 약 1만·출력 약 2천 토큰) 예상 비용, 2026-10 공시 단가 (프롬프트 설계 7장). 기획서에는 제출 시점 단가로.
+- id: claude-haiku-5-5
+  name: Haiku 5.5
+  cost: "$0.002"
+- id: claude-sonnet-5-5
+  name: Sonnet 5.5
+  cost: "$0.04"
+- id: claude-opus-5-5
+  name: Opus 5.5
+  cost: "$0.08"

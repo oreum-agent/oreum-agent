@@ -27,6 +27,13 @@ def tool_descriptions(version: str = "v1") -> dict[str, str]:
         return yaml.safe_load(f)
 
 
+@lru_cache(maxsize=1)
+def model_options() -> dict[str, dict]:
+    """설정 화면의 모델 목록 (models.yaml): id → {name, cost}."""
+    with (PROMPTS_DIR.parent / "models.yaml").open(encoding="utf-8") as f:
+        return {m["id"]: m for m in yaml.safe_load(f)}
+
+
 def make_client():
     """Anthropic 클라이언트. 키가 없으면 None (판정은 LLM과 무관하므로 폼 모드로 같은 결과)."""
     key = read_env("ANTHROPIC_API_KEY")

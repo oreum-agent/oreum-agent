@@ -32,7 +32,8 @@
           "enum": [
             "level",
             "index",
-            "growth"
+            "growth",
+            "stat"
           ],
           "title": "Y Axis",
           "type": "string"
@@ -135,7 +136,8 @@
               "enum": [
                 "level",
                 "index",
-                "growth"
+                "growth",
+                "stat"
               ],
               "type": "string"
             },

@@ -128,8 +128,13 @@ def result_view(rules) -> None:
 
     choice = "A"
     if a.grade == "R":
+        options = list(msg.BUNDLE_OPTIONS)
         choice = st.radio(
-            msg.BUNDLE_TOGGLE, list(msg.BUNDLE_OPTIONS), format_func=msg.BUNDLE_OPTIONS.get, horizontal=True
+            msg.BUNDLE_TOGGLE,
+            options,
+            index=options.index(ss.get("bundle_pref", "A")),
+            format_func=msg.BUNDLE_OPTIONS.get,
+            horizontal=True,
         )
         st.caption(msg.BUNDLE_NOTE)
     add_level = a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE)

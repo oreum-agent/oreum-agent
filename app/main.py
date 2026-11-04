@@ -8,16 +8,21 @@ from views.ask import ask_view, review_view
 from views.result import get_view, result_view
 
 from oreum import __version__
+from oreum.config import mask_key, read_env, write_env
 from oreum.data import bundle
-from oreum.llm import make_client
+from oreum.llm import make_client, model_options
+from oreum.pipeline import draft_from_revisit
+from oreum.plan.check import plan_check
 from oreum.report import messages as msg
 from oreum.report.revisit import RevisitCodeError, decode
 from oreum.rules import default_rules
 
 st.set_page_config(page_title=msg.APP_TITLE, page_icon="⛰️", layout="wide")
-rules = default_rules()
 ss = st.session_state
 ss.setdefault("step", "ask")
+rules = default_rules()
+if ss.get("model") and ss.model != rules.llm.model:  # 설정에서 고른 모델 (규칙 해시에는 들어가지 않음)
+    rules = rules.model_copy(update={"llm": rules.llm.model_copy(update={"model": ss.model})})
 
 STEP_INDEX = {"ask": 0, "review": 0, "get": 1, "result": 2}
 
@@ -44,11 +49,34 @@ def sidebar() -> None:
         if code:
             try:
                 plan = decode(code)
-                st.caption(f"{plan.kind} · {plan.dataset_id} · {plan.start} · 길이 {plan.length}")
             except RevisitCodeError as e:
                 st.error(str(e))
+            else:
+                st.caption(f"{plan.kind} · {plan.dataset_id} · {plan.start} · 길이 {plan.length}")
+                if st.button(msg.SIDEBAR_REVISIT_GO):
+                    draft = draft_from_revisit(plan)
+                    ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
+                    ss.bundle_pref = plan.bundle
+                    st.toast(msg.REVISIT_LOADED)
+                    st.rerun()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
+        st.caption(msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env("ANTHROPIC_API_KEY"))))
+        key = st.text_input(msg.SETTING_AI_KEY, type="password", key="ai_key_input")
+        if key and st.button(msg.SETTING_AI_KEY_SAVE):
+            write_env("ANTHROPIC_API_KEY", key)
+            ss.pop("ai_key_input", None)
+            st.success(msg.SETTING_AI_KEY_DONE)
+        options = model_options()
+        models = list(options)
+        default = default_rules().llm.model
+        st.selectbox(
+            msg.SETTING_MODEL,
+            models,
+            index=models.index(default) if default in models else 0,
+            format_func=lambda m: msg.SETTING_MODEL_OPTION.format(**options[m]),
+            key="model",
+        )
 
 
 header()

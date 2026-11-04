@@ -143,6 +143,14 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
             notes.append(
                 f"fig_level: {g.min_cell_count} 미만 칸 {hidden}개를 «{g.small_cell_label}»으로 표시"
             )
+    e = inp.effect
+    if e is not None and e.placebo_z and e.z is not None:
+        pngs["fig_placebo"] = figures.placebo_figure(
+            e.placebo_z, e.z, "가짜 사건과 견주기", src, synthetic=inp.synthetic
+        )
+        arts.append(
+            FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)
+        )
     for i, (_, nums) in enumerate(template_texts(inp)):
         arts.append(TextArtifact(id=f"txt_{i}", numbers=nums))
     return pngs, arts, notes
@@ -157,7 +165,7 @@ def _docx(
     doc.add_paragraph(f"질문: {inp.question}")
     for t in texts:
         doc.add_paragraph(t)
-    for key in ("fig_index", "fig_level", "tbl_yoy"):
+    for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy"):
         if key in pngs:
             doc.add_picture(io.BytesIO(pngs[key]), width=Inches(6))
     if limitations:
@@ -173,8 +181,13 @@ def _docx(
 
 def _export_reason(inp: ReportInput, files: list[str], src: str) -> str:
     """반출 신청 사유 문안 (파일마다 «파일명 / 출처 / 분석 방식 / 활용 사유»)."""
-    how = {"fig_index": "응용집계(지수) 시각화", "fig_level": "단순집계 시각화(10 미만 범주처리)",
-           "tbl_yoy": "응용집계(증감률) 표 그림", "report.docx": "응용집계 결과 보고서"}  # fmt: skip
+    how = {
+        "fig_index": "응용집계(지수) 시각화",
+        "fig_level": "단순집계 시각화(10 미만 범주처리)",
+        "tbl_yoy": "응용집계(증감률) 표 그림",
+        "fig_placebo": "응용집계(검정 통계) 시각화",
+        "report.docx": "응용집계 결과 보고서",
+    }
     lines = [f"반출 신청 사유 — 오름 실행 {inp.run_id}", ""]
     for name in files:
         key = Path(name).stem if not name.endswith(".docx") else "report.docx"

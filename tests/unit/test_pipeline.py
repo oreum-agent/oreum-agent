@@ -93,3 +93,49 @@ def test_재방문_코드는_계획을_담는다(kind):
     rp = revisit_plan(d, R)
     back = decode(encode(rp))
     assert back.kind == kind and back.start == rp.start and back.length == rp.length
+
+
+@pytest.mark.parametrize(
+    ("kind", "targets", "period_range"),
+    [
+        ("single", [("대정읍", "2024-11-28", "2024-12-01")], None),
+        ("staggered", [("구좌읍", "2024-03-01", "2024-03-31"), ("성산읍", "2024-04-01", "2024-05-01")], None),
+        ("status", [("노형동", "2025-01-01", "2025-12-31")], None),
+        ("islandwide", [], {"start": "2024-07-01", "end": "2024-08-31"}),
+    ],
+)
+def test_재방문_코드로_같은_계획이_돌아온다(kind, targets, period_range):
+    from oreum.pipeline import draft_from_revisit
+
+    form = dict(SINGLE, kind=kind, period_range=period_range,
+                targets=[{"emd_nm": n, "start": s, "end": e} for n, s, e in targets])  # fmt: skip
+    d, check = planned(form)
+    back = draft_from_revisit(decode(encode(revisit_plan(d, R))))
+    assert back.kind == d.kind and back.dataset_ids == d.dataset_ids and back.metric_id == d.metric_id
+    assert [(t.emd_cd, t.start) for t in back.targets] == [(t.emd_cd, t.start) for t in d.targets]
+    if kind == "single":
+        assert back.targets[0].end == d.targets[0].end and back.rain.use == d.rain.use
+    assert plan_check(back, R, today=TODAY, hub_coverage=FULL_HUB).fetch_range == check.fetch_range
+
+
+def test_가짜_사건_분포는_그림에만_쓴다(tmp_path):
+    a = analyze(*planned(SINGLE), R, synthetic=True)
+    assert len(a.effect.placebo_z) == a.effect.n_placebo
+    assert '"placebo_z":' not in a.effect.model_dump_json()
+    result, _ = finish(a, R, runs_dir=tmp_path, run_id="p")
+    assert "fig_placebo.png" in {p.name for p in result.files}
+    assert '"placebo_z":' not in (tmp_path / "p" / "run.json").read_text(encoding="utf-8")
+
+
+def test_설정에서_키를_저장한다(tmp_path):
+    from oreum.config import read_env, write_env
+
+    env = tmp_path / ".env"
+    env.write_text("JEJU_HUB_KEY=hub-test\n", encoding="utf-8")
+    write_env("ANTHROPIC_API_KEY", "sk-test-synthetic-value", env)
+    assert read_env("ANTHROPIC_API_KEY", env) == "sk-test-synthetic-value"
+    assert read_env("JEJU_HUB_KEY", env) == "hub-test"
+    write_env("ANTHROPIC_API_KEY", "sk-test-synthetic-new", env)
+    assert env.read_text(encoding="utf-8").count("ANTHROPIC_API_KEY") == 1
+    with pytest.raises(ValueError):
+        write_env("PATH", "x", env)

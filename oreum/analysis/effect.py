@@ -434,7 +434,7 @@ def _judge(
     common = {
         **base, "effect_pct": _round(obs.effect), "sign": _sign(obs.effect), "z": _round(obs.z),
         "p": round(p, 4), "n_placebo": len(sims), "placebo_z_summary": summary, "pretrend": pretrend,
-        "rain": rain[0], "limitations": limitations,
+        "rain": rain[0], "limitations": limitations, "placebo_z": [round(float(x), 4) for x in z_sim],
     }  # fmt: skip
     if not pretrend.passed:
         return EffectResult(**common, verdict="undecidable", undecidable_reasons=["PRETREND_FAIL"])

@@ -130,6 +130,13 @@ ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 �
 SIDEBAR_REVISIT = "재방문 코드 입력"
 SIDEBAR_REVISIT_GO = "코드로 계획 불러오기"
 SETTINGS = "설정"
+SETTING_AI_KEY = "AI 키 (Anthropic)"
+SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
+SETTING_AI_KEY_SAVE = "키 저장"
+SETTING_AI_KEY_DONE = "키를 이 PC의 .env에 저장했습니다."
+SETTING_MODEL = "AI 모델"
+SETTING_MODEL_OPTION = "{name} (실행 1회 약 {cost})"
+REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
     "동봉 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."

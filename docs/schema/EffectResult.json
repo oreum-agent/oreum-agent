@@ -302,6 +302,14 @@
       "minimum": 0,
       "title": "Seed",
       "type": "integer"
+    },
+    "placebo_z": {
+      "default": [],
+      "items": {
+        "type": "number"
+      },
+      "title": "Placebo Z",
+      "type": "array"
     }
   },
   "required": [
