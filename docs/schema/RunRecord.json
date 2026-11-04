@@ -1,0 +1,1661 @@
+{
+  "$defs": {
+    "AnalysisPlan": {
+      "additionalProperties": false,
+      "description": "사용자가 확인하면 잠기는 계획. 잠긴 뒤에는 바꾸지 않습니다.",
+      "properties": {
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "status",
+            "single",
+            "multi",
+            "staggered",
+            "islandwide"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric_id": {
+          "title": "Metric Id",
+          "type": "string"
+        },
+        "dataset_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Dataset Ids",
+          "type": "array"
+        },
+        "targets": {
+          "items": {
+            "$ref": "#/$defs/Target"
+          },
+          "maxItems": 4,
+          "title": "Targets",
+          "type": "array"
+        },
+        "period": {
+          "enum": [
+            "D",
+            "M"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "fetch_range": {
+          "$ref": "#/$defs/DateRange"
+        },
+        "direction": {
+          "default": "two",
+          "enum": [
+            "two",
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "purpose": {
+          "default": "report",
+          "enum": [
+            "report",
+            "status"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "commercial": {
+          "default": false,
+          "title": "Commercial",
+          "type": "boolean"
+        },
+        "rain": {
+          "$ref": "#/$defs/RainOption",
+          "default": {
+            "use": false,
+            "source": "none"
+          }
+        },
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "expected": {
+          "$ref": "#/$defs/Expected"
+        },
+        "revisions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Revision"
+          },
+          "title": "Revisions",
+          "type": "array"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "rules_version": {
+          "title": "Rules Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "question",
+        "kind",
+        "metric_id",
+        "dataset_ids",
+        "targets",
+        "period",
+        "fetch_range",
+        "plan_id",
+        "expected",
+        "rules_version"
+      ],
+      "title": "AnalysisPlan",
+      "type": "object"
+    },
+    "AnomalyResult": {
+      "additionalProperties": false,
+      "description": "직전 자료가 years년 미만이면 만들지 않고 현황만 냅니다. p값 없음.",
+      "properties": {
+        "years": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Years",
+          "type": "array"
+        },
+        "island_z": {
+          "title": "Island Z",
+          "type": "number"
+        },
+        "by_emd": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EmdAnomaly"
+          },
+          "title": "By Emd",
+          "type": "array"
+        },
+        "wording": {
+          "title": "Wording",
+          "type": "string"
+        },
+        "causal_blocked": {
+          "default": true,
+          "title": "Causal Blocked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "years",
+        "island_z",
+        "wording"
+      ],
+      "title": "AnomalyResult",
+      "type": "object"
+    },
+    "ArtifactBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "grade": {
+          "enum": [
+            "O",
+            "R"
+          ],
+          "title": "Grade",
+          "type": "string"
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "enum": [
+                "A",
+                "B"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bundle"
+        },
+        "artifacts": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "figure": "#/$defs/FigureArtifact",
+                "table": "#/$defs/TableArtifact",
+                "text": "#/$defs/TextArtifact"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/FigureArtifact"
+              },
+              {
+                "$ref": "#/$defs/TableArtifact"
+              },
+              {
+                "$ref": "#/$defs/TextArtifact"
+              }
+            ]
+          },
+          "title": "Artifacts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "grade"
+      ],
+      "title": "ArtifactBundle",
+      "type": "object"
+    },
+    "AutoItem": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/DateRange"
+        },
+        "status": {
+          "enum": [
+            "bundled",
+            "fetched",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "range",
+        "status"
+      ],
+      "title": "AutoItem",
+      "type": "object"
+    },
+    "ComparisonRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "emd_cd": {
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        },
+        "corr": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Corr",
+          "type": "number"
+        }
+      },
+      "required": [
+        "emd_cd",
+        "emd_nm",
+        "corr"
+      ],
+      "title": "ComparisonRegion",
+      "type": "object"
+    },
+    "DateRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "DownloadTable": {
+      "additionalProperties": false,
+      "description": "total_files는 실제 파일 수. 범위 다운로드가 되는 데이터는 manual 한 줄이 여러 파일일 수 있습니다.",
+      "properties": {
+        "total_files": {
+          "minimum": 0,
+          "title": "Total Files",
+          "type": "integer"
+        },
+        "auto": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AutoItem"
+          },
+          "title": "Auto",
+          "type": "array"
+        },
+        "manual": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ManualItem"
+          },
+          "title": "Manual",
+          "type": "array"
+        },
+        "checklist_mode": {
+          "default": false,
+          "title": "Checklist Mode",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "total_files"
+      ],
+      "title": "DownloadTable",
+      "type": "object"
+    },
+    "EffectResult": {
+      "additionalProperties": false,
+      "properties": {
+        "route": {
+          "enum": [
+            "spatial",
+            "temporal",
+            "multi",
+            "staggered"
+          ],
+          "title": "Route",
+          "type": "string"
+        },
+        "effect_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect Pct"
+        },
+        "sign": {
+          "anyOf": [
+            {
+              "enum": [
+                "+",
+                "-",
+                "0"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sign"
+        },
+        "z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Z"
+        },
+        "p": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P"
+        },
+        "n_placebo": {
+          "minimum": 0,
+          "title": "N Placebo",
+          "type": "integer"
+        },
+        "placebo_z_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlaceboSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "comparison": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ComparisonRegion"
+          },
+          "title": "Comparison",
+          "type": "array"
+        },
+        "excluded": {
+          "$ref": "#/$defs/Excluded",
+          "default": {
+            "neighbors": [],
+            "small_sample": []
+          }
+        },
+        "pretrend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pretrend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rain": {
+          "$ref": "#/$defs/RainCheck"
+        },
+        "verdict": {
+          "enum": [
+            "strong",
+            "weak",
+            "none",
+            "undecidable"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "downgrades": {
+          "default": [],
+          "items": {
+            "enum": [
+              "TEMPORAL_CAP",
+              "RAIN_MISSING",
+              "RAIN_SIGN_FLIP",
+              "RAIN_SHRINK",
+              "RAIN_ALL_DAYS"
+            ],
+            "type": "string"
+          },
+          "title": "Downgrades",
+          "type": "array"
+        },
+        "undecidable_reasons": {
+          "default": [],
+          "items": {
+            "enum": [
+              "PRETREND_FAIL",
+              "TARGET_SMALL",
+              "FEW_COMPARISON",
+              "FEW_PLACEBO",
+              "ALL_COHORTS_DROPPED"
+            ],
+            "type": "string"
+          },
+          "title": "Undecidable Reasons",
+          "type": "array"
+        },
+        "route_changed_from_plan": {
+          "default": false,
+          "title": "Route Changed From Plan",
+          "type": "boolean"
+        },
+        "limitations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "seed": {
+          "exclusiveMaximum": 4294967296,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "route",
+        "n_placebo",
+        "rain",
+        "verdict",
+        "seed"
+      ],
+      "title": "EffectResult",
+      "type": "object"
+    },
+    "EmdAnomaly": {
+      "additionalProperties": false,
+      "properties": {
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        },
+        "z": {
+          "title": "Z",
+          "type": "number"
+        },
+        "rank": {
+          "minimum": 1,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "emd_nm",
+        "z",
+        "rank"
+      ],
+      "title": "EmdAnomaly",
+      "type": "object"
+    },
+    "Excluded": {
+      "additionalProperties": false,
+      "properties": {
+        "neighbors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Neighbors",
+          "type": "array"
+        },
+        "small_sample": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Small Sample",
+          "type": "array"
+        }
+      },
+      "title": "Excluded",
+      "type": "object"
+    },
+    "Expected": {
+      "additionalProperties": false,
+      "description": "plan_check가 미리 알려 주는 예상. 데이터를 받은 뒤 estimate_effect가 확정합니다.",
+      "properties": {
+        "route": {
+          "anyOf": [
+            {
+              "enum": [
+                "spatial",
+                "temporal",
+                "multi",
+                "staggered"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "cap": {
+          "enum": [
+            "strong",
+            "weak",
+            "undecidable",
+            "status_only"
+          ],
+          "title": "Cap",
+          "type": "string"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cap"
+      ],
+      "title": "Expected",
+      "type": "object"
+    },
+    "FigureArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "figure",
+          "default": "figure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "y_axis": {
+          "enum": [
+            "level",
+            "index",
+            "growth"
+          ],
+          "title": "Y Axis",
+          "type": "string"
+        },
+        "has_value_labels": {
+          "default": false,
+          "title": "Has Value Labels",
+          "type": "boolean"
+        },
+        "min_cell_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Cell Count"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "y_axis"
+      ],
+      "title": "FigureArtifact",
+      "type": "object"
+    },
+    "GateCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "enum": [
+            "G1_RAW_ROWS",
+            "G2_MULTI_PERIOD_LEVEL_TABLE",
+            "G3_GROWTH_WITH_LEVEL",
+            "G4_SMALL_CELLS",
+            "G5_BELOW_EMD",
+            "LLM_WHITELIST"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "where": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Where",
+          "type": "array"
+        },
+        "fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix"
+        },
+        "masked": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Masked"
+        }
+      },
+      "required": [
+        "rule",
+        "passed"
+      ],
+      "title": "GateCheck",
+      "type": "object"
+    },
+    "GateReport": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "llm",
+            "save"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/GateCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "auto_fixes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Auto Fixes",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "passed",
+        "checks",
+        "label"
+      ],
+      "title": "GateReport",
+      "type": "object"
+    },
+    "IndexPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "index"
+      ],
+      "title": "IndexPoint",
+      "type": "object"
+    },
+    "IngestFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "encoding": {
+          "enum": [
+            "utf-8",
+            "utf-8-sig",
+            "cp949"
+          ],
+          "title": "Encoding",
+          "type": "string"
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Id"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "enum": [
+                "fingerprint",
+                "user_mapped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match"
+        },
+        "period_covered": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "format": "date",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period Covered"
+        },
+        "rows": {
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "enum": [
+                "O",
+                "R"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade"
+        },
+        "issues": {
+          "default": [],
+          "items": {
+            "enum": [
+              "ENCODING_GUESSED",
+              "COLUMN_MISSING",
+              "DUP_ROWS",
+              "EMPTY"
+            ],
+            "type": "string"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "encoding",
+        "rows"
+      ],
+      "title": "IngestFile",
+      "type": "object"
+    },
+    "IngestManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IngestFile"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "missing": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MissingItem"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "unknown_files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknown Files",
+          "type": "array"
+        }
+      },
+      "title": "IngestManifest",
+      "type": "object"
+    },
+    "LevelPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        }
+      },
+      "required": [
+        "date",
+        "value"
+      ],
+      "title": "LevelPoint",
+      "type": "object"
+    },
+    "LlmCall": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "plan",
+            "explain"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "gate_passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gate Passed"
+        }
+      },
+      "required": [
+        "stage",
+        "model",
+        "prompt_version",
+        "input_tokens",
+        "output_tokens"
+      ],
+      "title": "LlmCall",
+      "type": "object"
+    },
+    "ManualItem": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "name_ko": {
+          "title": "Name Ko",
+          "type": "string"
+        },
+        "month": {
+          "pattern": "^\\d{4}-\\d{2}$",
+          "title": "Month",
+          "type": "string"
+        },
+        "conditions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Conditions",
+          "type": "object"
+        },
+        "received": {
+          "default": false,
+          "title": "Received",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "dataset_id",
+        "name_ko",
+        "month"
+      ],
+      "title": "ManualItem",
+      "type": "object"
+    },
+    "MissingItem": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "month": {
+          "pattern": "^\\d{4}-\\d{2}$",
+          "title": "Month",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "month"
+      ],
+      "title": "MissingItem",
+      "type": "object"
+    },
+    "Number": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "level",
+            "index",
+            "growth",
+            "rank",
+            "pct",
+            "p",
+            "z",
+            "count",
+            "scalar"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "kind"
+      ],
+      "title": "Number",
+      "type": "object"
+    },
+    "PctPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "pct": {
+          "title": "Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "pct"
+      ],
+      "title": "PctPoint",
+      "type": "object"
+    },
+    "PlaceboSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "max_abs": {
+          "minimum": 0,
+          "title": "Max Abs",
+          "type": "number"
+        },
+        "rank": {
+          "minimum": 1,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_abs",
+        "rank"
+      ],
+      "title": "PlaceboSummary",
+      "type": "object"
+    },
+    "Pretrend": {
+      "additionalProperties": false,
+      "description": "JSON에서는 설계 문서대로 \"pass\" 키를 씁니다 (파이썬 예약어라 필드명은 passed).",
+      "properties": {
+        "p": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "P",
+          "type": "number"
+        },
+        "pass": {
+          "title": "Pass",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "p",
+        "pass"
+      ],
+      "title": "Pretrend",
+      "type": "object"
+    },
+    "RainCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "done",
+            "missing",
+            "not_applicable",
+            "no_rain_days",
+            "all_rain_days"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "effect_pct_no_rain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect Pct No Rain"
+        },
+        "rain_days_removed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Rain Days Removed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "RainCheck",
+      "type": "object"
+    },
+    "RainOption": {
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "title": "Use",
+          "type": "boolean"
+        },
+        "source": {
+          "default": "none",
+          "enum": [
+            "kma_asos",
+            "center_5_02",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "RainOption",
+      "type": "object"
+    },
+    "Rank": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "minimum": 1,
+          "title": "Value",
+          "type": "integer"
+        },
+        "of": {
+          "minimum": 1,
+          "title": "Of",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "of"
+      ],
+      "title": "Rank",
+      "type": "object"
+    },
+    "Revision": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "problem": {
+          "title": "Problem",
+          "type": "string"
+        },
+        "change": {
+          "title": "Change",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "problem",
+        "change"
+      ],
+      "title": "Revision",
+      "type": "object"
+    },
+    "StatusResult": {
+      "additionalProperties": false,
+      "description": "level_series와 yoy는 같은 묶음에 나갈 수 없습니다 (gate G3). 둘 다 계산하고 묶음이 고릅니다.",
+      "properties": {
+        "index_series": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IndexPoint"
+          },
+          "title": "Index Series",
+          "type": "array"
+        },
+        "level_series": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LevelPoint"
+          },
+          "title": "Level Series",
+          "type": "array"
+        },
+        "yoy": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PctPoint"
+          },
+          "title": "Yoy",
+          "type": "array"
+        },
+        "total_growth_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Growth Pct"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rank"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "base": {
+          "title": "Base",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base"
+      ],
+      "title": "StatusResult",
+      "type": "object"
+    },
+    "TableArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "table",
+          "default": "table",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "series_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "level",
+                "index",
+                "growth"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series Kind"
+        },
+        "period_columns": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Period Columns",
+          "type": "integer"
+        },
+        "raw_rows": {
+          "default": false,
+          "title": "Raw Rows",
+          "type": "boolean"
+        },
+        "region_level": {
+          "default": "emd",
+          "enum": [
+            "emd",
+            "below_emd",
+            "island"
+          ],
+          "title": "Region Level",
+          "type": "string"
+        },
+        "min_cell_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Cell Count"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "columns"
+      ],
+      "title": "TableArtifact",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "description": "사건 대상 읍면동 하나. status에서는 start/end가 조회 기간.",
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "emd_cd": {
+          "pattern": "^\\d{8}$",
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "emd_cd",
+        "emd_nm"
+      ],
+      "title": "Target",
+      "type": "object"
+    },
+    "TextArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "text",
+          "default": "text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "numbers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Number"
+          },
+          "title": "Numbers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "TextArtifact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "app_version": {
+      "title": "App Version",
+      "type": "string"
+    },
+    "rules_version": {
+      "title": "Rules Version",
+      "type": "integer"
+    },
+    "rules_hash": {
+      "title": "Rules Hash",
+      "type": "string"
+    },
+    "spec_dict_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Spec Dict Hash"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnalysisPlan"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "downloads": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DownloadTable"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ingest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IngestManifest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "effect": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EffectResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StatusResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "anomaly": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnomalyResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "bundle": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArtifactBundle"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GateReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "llm_calls": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LlmCall"
+      },
+      "title": "Llm Calls",
+      "type": "array"
+    },
+    "timings": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "default": {},
+      "title": "Timings",
+      "type": "object"
+    },
+    "errors": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "created_at",
+    "app_version",
+    "rules_version",
+    "rules_hash"
+  ],
+  "title": "RunRecord",
+  "type": "object"
+}

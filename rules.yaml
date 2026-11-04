@@ -1,0 +1,74 @@
+# 오름 판정·반출 규칙. 판정과 반출 점검에 쓰는 숫자는 모두 여기에만 둡니다.
+# 값을 바꾸면 version을 올리고, 전체 골든셋 결과를 PR에 첨부합니다 (CONTRIBUTING.md 6장).
+# 근거: 노션 «스키마 설계» 2장, docs/idea.md 4·6장.
+version: 1
+seed: 20261120
+
+small_sample:                  # 건수 칼럼 기준. count가 없는 지표(유동인구)는 value 기준
+  daily_count_mean_min: 30     # idea 4장: 건수 일평균 30 미만이면 소표본
+  monthly_count_mean_min: 900  # idea 4장: 월 단위는 월평균 900 미만
+  zero_share_max: 0.10         # idea 4장: 건수 0인 날(월) 비율 10% 초과
+  value_daily_mean_min: null   # 유동인구용. 실데이터를 다 받은 뒤 확정 (데이터 설계 8장)
+
+windows:
+  baseline_days: 56            # 사건 직전 8주 평균 = 100
+  baseline_months: 6
+  corr_days: 182               # 비교 지역 상관 기간 (사건 전 6개월)
+  corr_months: 12
+  pretrend_days: 182           # 공간 경로 사전 추세 (주 평균 격차)
+  pretrend_months: 12
+  pre_event_months_to_fetch: 12
+  max_event_days: 169          # 시간 경로 창 9개 확보 상한: floor((225 - L) / 7) + 1 >= 9
+  max_event_months: 12
+
+comparison:
+  top_k: 5                     # 상관 상위 5곳 평균
+  min_regions: 3               # 3곳 미만이면 판단 불가
+  exclude_neighbors: true
+
+placebo:
+  spatial_min_n: 19            # p 최소값 1/20 = 0.05를 낼 수 있는 최소 N
+  temporal_min_n: 9
+  temporal_step_days: 7
+  temporal_lookback_days: 365
+  temporal_pretrend_weeks: 12
+  multi_region_draws: 200
+  staggered_draws: 200
+
+verdict:
+  tails: two                   # 기대 방향을 미리 밝힌 경우만 one
+  strong_p: 0.05
+  weak_p: 0.10
+  pretrend_fail_p: 0.10
+  temporal_cap: weak           # 시간 경로는 창끼리 겹쳐 '약함'까지
+
+rain:
+  rain_mm: 1.0                 # 강수 1mm 이상이면 비 온 날
+  shrink_ratio: 0.5            # 비 온 날 빼고 효과가 절반 미만이면 한 단계 하향
+  missing_cap: weak            # 강수 자료가 없으면 '약함'까지
+
+anomaly:
+  years: 3                     # 직전 3년 같은 기간
+
+gate:
+  min_cell_count: 10           # 센터 반출 기준: 10 미만 수치 불가
+  small_cell_label: "10 미만"
+  r_bundles: [A, B]
+  default_bundle: A
+  min_region_level: emd
+
+plan:
+  max_revisions: 3
+  max_tool_calls: 12
+  max_seconds: 60
+  checklist_files: 12
+  status_default_months: 12
+  status_max_months: 30
+
+llm:
+  model: claude-haiku-5-5
+  effort: medium
+  max_tokens: 4000
+  plan_prompt: plan.v1
+  explain_prompt: explain.v1
+  send_simple_aggregates: false  # 운영진 답변 대기. true면 R등급 단순집계도 설명용으로 전송

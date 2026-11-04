@@ -1,0 +1,126 @@
+"""결과 객체: EffectResult · StatusResult · AnomalyResult (스키마 설계 8장).
+
+판정에 쓴 숫자는 모두 사건·지역 단위 스칼라입니다. 가짜 사건 분포는 그림에만 쓰고 표로 내지 않습니다.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from pydantic import ConfigDict, Field, model_validator
+
+from oreum.schema.common import Model, Route, Verdict
+
+Downgrade = Literal["TEMPORAL_CAP", "RAIN_MISSING", "RAIN_SIGN_FLIP", "RAIN_SHRINK", "RAIN_ALL_DAYS"]
+UndecidableReason = Literal[
+    "PRETREND_FAIL", "TARGET_SMALL", "FEW_COMPARISON", "FEW_PLACEBO", "ALL_COHORTS_DROPPED"
+]
+
+
+class ComparisonRegion(Model):
+    emd_cd: str
+    emd_nm: str
+    corr: float = Field(ge=-1, le=1)
+
+
+class Excluded(Model):
+    neighbors: list[str] = []
+    small_sample: list[str] = []
+
+
+class PlaceboSummary(Model):
+    max_abs: float = Field(ge=0)
+    rank: int = Field(ge=1)
+
+
+class Pretrend(Model):
+    """JSON에서는 설계 문서대로 "pass" 키를 씁니다 (파이썬 예약어라 필드명은 passed)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+    p: float = Field(ge=0, le=1)
+    passed: bool = Field(alias="pass")
+
+
+class RainCheck(Model):
+    status: Literal["done", "missing", "not_applicable", "no_rain_days", "all_rain_days"]
+    effect_pct_no_rain: float | None = None
+    rain_days_removed: int = Field(default=0, ge=0)
+
+
+class EffectResult(Model):
+    route: Route
+    effect_pct: float | None = None
+    sign: Literal["+", "-", "0"] | None = None
+    z: float | None = None
+    p: float | None = Field(default=None, ge=0, le=1)
+    n_placebo: int = Field(ge=0)
+    placebo_z_summary: PlaceboSummary | None = None
+    comparison: list[ComparisonRegion] = []
+    excluded: Excluded = Excluded()
+    pretrend: Pretrend | None = None
+    rain: RainCheck
+    verdict: Verdict
+    downgrades: list[Downgrade] = []
+    undecidable_reasons: list[UndecidableReason] = []
+    route_changed_from_plan: bool = False
+    limitations: list[str] = []
+    seed: int = Field(ge=0, lt=2**32)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> EffectResult:
+        if self.verdict == "undecidable":
+            if not self.undecidable_reasons:
+                raise ValueError("판단 불가에는 사유 코드가 있어야 합니다")
+        elif self.p is None or self.effect_pct is None:
+            raise ValueError("판정이 있으면 p와 effect_pct가 있어야 합니다")
+        return self
+
+
+class IndexPoint(Model):
+    date: date
+    index: float
+
+
+class LevelPoint(Model):
+    date: date
+    value: float
+    count: int | None = None
+
+
+class PctPoint(Model):
+    date: date
+    pct: float
+
+
+class Rank(Model):
+    value: int = Field(ge=1)
+    of: int = Field(ge=1)
+
+
+class StatusResult(Model):
+    """level_series와 yoy는 같은 묶음에 나갈 수 없습니다 (gate G3). 둘 다 계산하고 묶음이 고릅니다."""
+
+    index_series: list[IndexPoint] = []
+    level_series: list[LevelPoint] = []
+    yoy: list[PctPoint] = []
+    total_growth_pct: float | None = None
+    rank: Rank | None = None
+    base: str
+
+
+class EmdAnomaly(Model):
+    emd_nm: str
+    z: float
+    rank: int = Field(ge=1)
+
+
+class AnomalyResult(Model):
+    """직전 자료가 years년 미만이면 만들지 않고 현황만 냅니다. p값 없음."""
+
+    years: list[int] = Field(min_length=1)
+    island_z: float
+    by_emd: list[EmdAnomaly] = []
+    wording: str
+    causal_blocked: bool = True

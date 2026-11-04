@@ -1,0 +1,273 @@
+{
+  "$defs": {
+    "DateRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "Expected": {
+      "additionalProperties": false,
+      "description": "plan_check가 미리 알려 주는 예상. 데이터를 받은 뒤 estimate_effect가 확정합니다.",
+      "properties": {
+        "route": {
+          "anyOf": [
+            {
+              "enum": [
+                "spatial",
+                "temporal",
+                "multi",
+                "staggered"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "cap": {
+          "enum": [
+            "strong",
+            "weak",
+            "undecidable",
+            "status_only"
+          ],
+          "title": "Cap",
+          "type": "string"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cap"
+      ],
+      "title": "Expected",
+      "type": "object"
+    },
+    "RainOption": {
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "title": "Use",
+          "type": "boolean"
+        },
+        "source": {
+          "default": "none",
+          "enum": [
+            "kma_asos",
+            "center_5_02",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "RainOption",
+      "type": "object"
+    },
+    "Revision": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "minimum": 1,
+          "title": "N",
+          "type": "integer"
+        },
+        "problem": {
+          "title": "Problem",
+          "type": "string"
+        },
+        "change": {
+          "title": "Change",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "problem",
+        "change"
+      ],
+      "title": "Revision",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "description": "사건 대상 읍면동 하나. status에서는 start/end가 조회 기간.",
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "emd_cd": {
+          "pattern": "^\\d{8}$",
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "emd_cd",
+        "emd_nm"
+      ],
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "사용자가 확인하면 잠기는 계획. 잠긴 뒤에는 바꾸지 않습니다.",
+  "properties": {
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "status",
+        "single",
+        "multi",
+        "staggered",
+        "islandwide"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "metric_id": {
+      "title": "Metric Id",
+      "type": "string"
+    },
+    "dataset_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Dataset Ids",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/Target"
+      },
+      "maxItems": 4,
+      "title": "Targets",
+      "type": "array"
+    },
+    "period": {
+      "enum": [
+        "D",
+        "M"
+      ],
+      "title": "Period",
+      "type": "string"
+    },
+    "fetch_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "direction": {
+      "default": "two",
+      "enum": [
+        "two",
+        "up",
+        "down"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "purpose": {
+      "default": "report",
+      "enum": [
+        "report",
+        "status"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
+    "commercial": {
+      "default": false,
+      "title": "Commercial",
+      "type": "boolean"
+    },
+    "rain": {
+      "$ref": "#/$defs/RainOption",
+      "default": {
+        "use": false,
+        "source": "none"
+      }
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "expected": {
+      "$ref": "#/$defs/Expected"
+    },
+    "revisions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Revision"
+      },
+      "title": "Revisions",
+      "type": "array"
+    },
+    "locked": {
+      "default": false,
+      "title": "Locked",
+      "type": "boolean"
+    },
+    "rules_version": {
+      "title": "Rules Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "question",
+    "kind",
+    "metric_id",
+    "dataset_ids",
+    "targets",
+    "period",
+    "fetch_range",
+    "plan_id",
+    "expected",
+    "rules_version"
+  ],
+  "title": "AnalysisPlan",
+  "type": "object"
+}

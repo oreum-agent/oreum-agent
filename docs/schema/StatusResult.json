@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "IndexPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "index"
+      ],
+      "title": "IndexPoint",
+      "type": "object"
+    },
+    "LevelPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        }
+      },
+      "required": [
+        "date",
+        "value"
+      ],
+      "title": "LevelPoint",
+      "type": "object"
+    },
+    "PctPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "pct": {
+          "title": "Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "pct"
+      ],
+      "title": "PctPoint",
+      "type": "object"
+    },
+    "Rank": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "minimum": 1,
+          "title": "Value",
+          "type": "integer"
+        },
+        "of": {
+          "minimum": 1,
+          "title": "Of",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "of"
+      ],
+      "title": "Rank",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "level_series와 yoy는 같은 묶음에 나갈 수 없습니다 (gate G3). 둘 다 계산하고 묶음이 고릅니다.",
+  "properties": {
+    "index_series": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/IndexPoint"
+      },
+      "title": "Index Series",
+      "type": "array"
+    },
+    "level_series": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LevelPoint"
+      },
+      "title": "Level Series",
+      "type": "array"
+    },
+    "yoy": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PctPoint"
+      },
+      "title": "Yoy",
+      "type": "array"
+    },
+    "total_growth_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Total Growth Pct"
+    },
+    "rank": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rank"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "base": {
+      "title": "Base",
+      "type": "string"
+    }
+  },
+  "required": [
+    "base"
+  ],
+  "title": "StatusResult",
+  "type": "object"
+}

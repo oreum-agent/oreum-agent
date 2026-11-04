@@ -1,0 +1,52 @@
+[project]
+name = "oreum"
+version = "0.1.0"
+description = "오름 — 제주 사업·행사 효과 판독 AI Agent"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "anthropic>=0.40",
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pydantic>=2.11",
+    "python-docx>=1.1",
+    "pyyaml>=6.0",
+    "streamlit>=1.40",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["oreum"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["experiments", "docs/prototype"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    "RUF001",  # 한국어 문구의 전각 기호·가운뎃점 허용
+    "RUF002",
+    "RUF003",
+    "RUF012",  # pydantic 모델의 리스트 기본값은 인스턴스마다 복사되므로 안전
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "golden_fast: CI에서 도는 빠른 골든셋",
+    "golden_full: 반복 200회 전체 골든셋 (수동)",
+    "golden_llm: LLM을 부르는 골든셋 (비용 발생, 수동)",
+]
+addopts = "-m 'not golden_full and not golden_llm'"

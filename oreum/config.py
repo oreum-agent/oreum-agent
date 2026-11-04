@@ -1,0 +1,44 @@
+"""경로와 .env 읽기.
+
+키 값은 이 모듈 밖으로 그대로 내보내지 않고, 화면·로그에는 mask_key()로 앞 4자리만 씁니다.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RULES_PATH = ROOT / "rules.yaml"
+SPEC_DICT_PATH = ROOT / "spec_dict.json"
+DATA_DIR = ROOT / "data"
+HUB_BUNDLE_DIR = DATA_DIR / "hub"
+REF_DIR = DATA_DIR / "ref"
+SYNTHETIC_DIR = DATA_DIR / "synthetic"
+CACHE_DIR = DATA_DIR / "cache"
+RUNS_DIR = ROOT / "runs"
+PROMPTS_DIR = ROOT / "oreum" / "llm" / "prompts"
+ENV_PATH = ROOT / ".env"
+
+KEY_NAMES = ("ANTHROPIC_API_KEY", "JEJU_HUB_KEY")
+
+
+def read_env(name: str, env_path: Path = ENV_PATH) -> str | None:
+    """.env에서 값을 읽습니다. 없으면 환경 변수, 그것도 없으면 None."""
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip() == name:
+                value = value.strip().strip('"').strip("'")
+                return value or None
+    return os.environ.get(name) or None
+
+
+def mask_key(value: str | None) -> str:
+    """키를 화면에 보여야 할 때 앞 4자리만 남깁니다."""
+    if not value:
+        return "(없음)"
+    return value[:4] + "…"
