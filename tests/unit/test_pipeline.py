@@ -92,6 +92,9 @@ def test_보고서와_실행_기록을_쓴다(tmp_path):
     assert decode(code).targets == ("50130250",)
     plan = record["plan"]  # 어떤 계획으로 돌렸는지 (2026-11-04 전엔 비어 있었음)
     assert plan["locked"] and plan["kind"] == "single" and plan["targets"][0]["emd_nm"] == "대정읍"
+    assert (
+        record["downloads"]["total_files"] == 0 and record["downloads"]["auto"][0]["dataset_id"] == "hub:583"
+    )
 
 
 def test_R등급_실행_기록에는_수준_계열이_없다(tmp_path):

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from pathlib import Path
 
 import streamlit as st
+from views import jobs
 
 from oreum.data import bundle
 from oreum.data.ingest import (
@@ -17,6 +20,7 @@ from oreum.data.ingest import (
     required_columns,
 )
 from oreum.pipeline import NotReady, analyze, finish
+from oreum.plan.downloads import download_table, table_rows
 from oreum.report import messages as msg
 from oreum.report.render import DOWNGRADE_KO, pretrend_level
 from oreum.report.revisit import format_code
@@ -27,7 +31,20 @@ ss = st.session_state
 
 def _center_box(draft, check) -> None:
     """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
-    st.write(msg.GET_CENTER_FILES.format(n=check.files.manual))
+    st.info(msg.GET_CENTER_HOW)
+    table = download_table(draft, check, ss.get("manifest"))
+    rows = table_rows(table)
+    done = sum(m.received for m in table.manual)
+    st.write(f"**{msg.GET_TABLE_TITLE.format(n=table.total_files, done=done)}**")
+    st.dataframe(rows, hide_index=True, use_container_width=True, height=min(38 * (len(rows) + 1), 400))
+    if rows:  # 조회 조건만 담은 표 (데이터 값 없음) — 인쇄해 들고 조회 시스템 앞에서 보기
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+        st.download_button(
+            msg.GET_TABLE_SAVE, buf.getvalue().encode("utf-8-sig"), "오름_조회표.csv", "text/csv"
+        )
     folder = st.text_input(msg.GET_FOLDER, key="center_dir", placeholder=msg.GET_FOLDER_HINT)
     if st.button(msg.GET_FOLDER_CHECK, disabled=not folder):
         path = Path(folder.strip().strip('"'))
@@ -35,6 +52,7 @@ def _center_box(draft, check) -> None:
             st.error(msg.GET_FOLDER_MISSING)
             return
         ss.manifest = profile_csv(path, draft, check)
+        st.rerun()  # 위쪽 조회표를 받은 상태로 다시 그림
     m = ss.get("manifest")
     if m is None:
         return
@@ -109,22 +127,33 @@ def get_view(rules) -> None:
     m = ss.get("manifest")
     partial = m is not None and bool(m.missing)
     label = msg.GET_RUN_PARTIAL if partial else msg.GET_RUN
-    if st.button(label, type="primary"):
+    need_files = bool(check.files.manual) and not synthetic and (m is None or not m.files)
+    if need_files:
+        st.caption(msg.GET_NEED_FILES)
+    if st.button(label, type="primary", disabled=need_files or jobs.busy()):
+        jobs.start("analyze")
+
+    def work(job, box) -> None:
+        box.write(msg.JOB_ANALYZE_NOTE)
         try:
-            with st.spinner("분석하는 중입니다"):
-                ss.analysis = analyze(
-                    draft,
-                    check,
-                    rules,
-                    synthetic=synthetic,
-                    manifest=m,
-                    allow_network=bool(ss.get("allow_network")),
-                )
+            ss.analysis = analyze(
+                draft,
+                check,
+                rules,
+                synthetic=synthetic,
+                manifest=m,
+                allow_network=bool(ss.get("allow_network")),
+            )
         except NotReady as e:
-            st.error(msg.md(f"{msg.ERROR_TITLE}: {e}"))
+            ss.analyze_error = str(e)
             return
+        for k in ("render", "render_key", "code"):  # 앞 분석의 보고서는 버림
+            ss.pop(k, None)
         ss.step = "result"
-        st.rerun()
+
+    jobs.run("analyze", msg.JOB_ANALYZE, msg.JOB_ANALYZE_DONE, work)
+    if err := ss.pop("analyze_error", None):
+        st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
 
 
 def _verdict_card(effect, rules) -> None:
@@ -201,19 +230,30 @@ def result_view(rules) -> None:
             index=options.index(ss.get("bundle_pref", "A")),
             format_func=msg.BUNDLE_OPTIONS.get,
             horizontal=True,
+            disabled=jobs.busy(),
         )
         st.caption(msg.BUNDLE_NOTE)
-    add_level = a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE)
-    if st.button(msg.MAKE_REPORT, type="primary"):
+    add_level = a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE, disabled=jobs.busy())
+    made = ss.get("render") is not None and ss.get("render_key") == (choice, add_level)
+    if st.button(msg.MAKE_REPORT, type="primary", disabled=jobs.busy() or made):
+        jobs.start("report", choice=choice, add_level=add_level)
+    if made and not jobs.busy():
+        st.caption(msg.REPORT_ALREADY)
+
+    def work(job, box) -> None:
+        box.write(msg.JOB_REPORT_NOTE)
         loop = ss.get("loop")
         ss.render, ss.code = finish(
             a,
             rules,
-            bundle_choice=choice,
+            bundle_choice=job["choice"],
             llm_calls=loop.llm_calls if loop else None,
-            add_level_figure=add_level,
+            add_level_figure=job["add_level"],
             client=ss.get("client"),
         )
+        ss.render_key = (job["choice"], job["add_level"])
+
+    jobs.run("report", msg.JOB_REPORT, msg.JOB_REPORT_DONE, work)
     render = ss.get("render")
     if render is not None:
         ex = render.explanation

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import streamlit as st
+from views import jobs
 
 from oreum.data import bundle, refs
 from oreum.plan.check import plan_check
@@ -31,6 +32,15 @@ def _after_loop(res) -> None:
             ss.form_seed = res.draft
         if ss.get("client") is not None:
             st.warning(msg.ASK_FORM_FALLBACK)
+
+
+def _plan_job(job, box) -> None:
+    """AI 계획 루프 한 번 (처음 질문 또는 되묻기 답). 여러 번 눌러도 AI 호출은 한 번입니다."""
+    box.write(msg.JOB_PLAN_NOTE)
+    if job["answer"] is None:
+        _after_loop(ss.session.start(job["question"], job["purpose"]))
+    else:
+        _after_loop(ss.session.answer(job["answer"]))
 
 
 def _intro() -> None:
@@ -66,24 +76,21 @@ def ask_view(rules) -> None:
         )
 
     if client is not None and not ss.get("form_mode"):
-        if st.button(msg.ASK_BUTTON, type="primary", disabled=not question.strip()):
+        busy = jobs.busy()
+        if st.button(msg.ASK_BUTTON, type="primary", disabled=not question.strip() or busy):
             ss.session = PlanSession(client, rules)
-            with st.spinner("계획을 세우는 중입니다"):
-                _after_loop(ss.session.start(question, ss.get("purpose")))
-            st.rerun()
+            jobs.start("plan", answer=None, question=question, purpose=ss.get("purpose"))
         loop = ss.get("loop")
         agent_log()
-        if loop is not None and loop.status == "ask_user":
+        if loop is not None and loop.status == "ask_user" and not busy:
             st.info(msg.md(loop.ask.question))
             for i, opt in enumerate(loop.ask.options):
                 if st.button(opt, key=f"opt_{i}"):
-                    with st.spinner("계획을 세우는 중입니다"):
-                        _after_loop(ss.session.answer(opt))
-                    st.rerun()
+                    jobs.start("plan", answer=opt)
             other = st.text_input(msg.ASK_OTHER, key="ask_other")
             if other and st.button("보내기"):
-                _after_loop(ss.session.answer(other))
-                st.rerun()
+                jobs.start("plan", answer=other)
+        jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
     form_view(rules, question)
 

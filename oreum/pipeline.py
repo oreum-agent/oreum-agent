@@ -23,6 +23,7 @@ from oreum.data.hub import cached_pop, fetch_hub
 from oreum.data.ingest import IngestError, center_panel
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
+from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
 from oreum.report.render import RenderResult, ReportInput, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
@@ -61,6 +62,7 @@ class Analysis:
     errors: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # 한계로 보여 줄 것 (행정동을 못 찾은 행 등)
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (지수 그림에 함께 그림)
+    manifest: IngestManifest | None = None  # 반입한 센터 CSV 기록 (실행 기록용, 행 값 없음)
 
 
 def _codes(plan: PlanDraft) -> list[str]:
@@ -175,6 +177,7 @@ def analyze(
         dataset_name=ds.name_ko,
         data_start=dates.min().date(),
         data_end=dates.max().date(),
+        manifest=manifest,
     )
     codes = _codes(plan)
     if panel.attrs.get("hub_note"):
@@ -303,6 +306,8 @@ def finish(
                 locked=True,
                 rules_version=rules.version,
             ),
+            downloads=download_table(analysis.plan, analysis.check, analysis.manifest),
+            ingest=analysis.manifest,
             effect=analysis.effect,
             status=status,
             anomaly=analysis.anomaly,
