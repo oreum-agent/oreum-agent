@@ -82,6 +82,9 @@ def index_figure(
     return _finish(fig, source, synthetic)
 
 
+MAX_TICKS = 24  # 수준 그림에서 칸마다 눈금을 다는 최대 칸 수 (월 단위 2년)
+
+
 def level_figure(
     points: list[LevelPoint], title: str, source: str, *, min_cell: int, small_label: str,
     synthetic: bool = False,
@@ -96,7 +99,11 @@ def level_figure(
             continue
         ax.bar(i, p.value, color=ACCENT, width=0.7)
         drawn.append(int(basis))
-    ax.set_xticks(range(len(points)), [p.date.strftime("%Y-%m") for p in points], rotation=45, fontsize=8)
+    if len(points) <= MAX_TICKS:
+        ax.set_xticks(range(len(points)), [p.date.strftime("%Y-%m") for p in points], rotation=45, fontsize=8)
+    else:  # 일 단위처럼 칸이 많으면 달이 바뀌는 칸에만 눈금 (날짜 수백 개가 겹쳐 뭉개지지 않게)
+        ticks = [i for i, p in enumerate(points) if i == 0 or p.date.month != points[i - 1].date.month]
+        ax.set_xticks(ticks, [points[i].date.strftime("%Y-%m") for i in ticks], rotation=45, fontsize=8)
     return _finish(fig, source, synthetic), min(drawn) if drawn else None
 
 
