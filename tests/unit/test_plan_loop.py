@@ -198,3 +198,16 @@ def test_폼_입력_변환():
 )
 def test_숫자_가리기(text, expect):
     assert mask_numbers(text) == expect
+
+
+def test_Agent_기록과_활용_목적():
+    client = FakeClient(
+        reply(use("search_spec", {"query": "방문객", "source": "any"})),
+        reply(use("plan_check", BAD)),
+        reply(use("submit_plan", PLAN)),
+    )
+    res = session(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객", purpose="논문·사업계획서")
+    assert res.log[0].startswith("명세 검색: «방문객» → 후보")
+    assert "고칠 것 있음" in res.log[1] and "DATE_OUT_OF_RANGE" in res.log[1]
+    assert res.log[2].startswith("계획 제출: 통과")
+    assert "활용 목적: 논문·사업계획서" in client.requests[0]["messages"][0]["content"]

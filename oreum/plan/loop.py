@@ -139,14 +139,16 @@ class LoopResult:
     revisions: list[Revision] = field(default_factory=list)
     tool_calls: int = 0
     llm_calls: list[LlmCall] = field(default_factory=list)
+    log: list[str] = field(default_factory=list)  # 화면의 «Agent 기록»: 어떤 도구를 불러 무엇을 확인했는지
 
 
-def _header(today: date, coverage: tuple[date, date] | None) -> str:
+def _header(today: date, coverage: tuple[date, date] | None, purpose: str | None = None) -> str:
     hub = f"{coverage[0]} ~ {coverage[1]} (동봉본)" if coverage else "동봉본 없음"
     card, pos = get_spec("center:1-08").available_from, get_spec("center:1-19").available_from
     return (
         f"오늘: {today} / 허브 유동인구 데이터 기간: {hub} / "
         f"센터 카드(읍면동): {card} ~ / 센터 외식업 포스: {pos} ~"
+        + (f"\n활용 목적: {purpose}" if purpose else "")
     )
 
 
@@ -177,13 +179,17 @@ class PlanSession:
 
     # ---------------------------------------------------------------- 진입점
 
-    def start(self, question: str) -> LoopResult:
+    def start(self, question: str, purpose: str | None = None) -> LoopResult:
+        """purpose: 활용 목적 (논문·사업계획서 / 현황자료 / 영리). 첫 메시지 머리말에 적습니다."""
         self.question = mask_numbers(question)
         self._deadline = self.clock() + self.rules.plan.max_seconds
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
         self.messages = [
-            {"role": "user", "content": f"{_header(self.today, self.coverage)}\n\n질문: {self.question}"}
+            {
+                "role": "user",
+                "content": f"{_header(self.today, self.coverage, purpose)}\n\n질문: {self.question}",
+            }
         ]
         return self._run()
 
@@ -266,6 +272,7 @@ class PlanSession:
                     return self._form("LIMIT_TOOLS")
                 if block.name == "ask_user":
                     ask = (block.id, AskUser(block.input["question"], list(block.input["options"])))
+                    self.result.log.append(f"되묻기: {ask[1].question}")
                     continue
                 content, is_error, done = self._tool(block.name, block.input)
                 if done:
@@ -285,15 +292,20 @@ class PlanSession:
         if name == "search_spec":
             source = None if args.get("source") == "any" else args.get("source")
             hits = search_spec(args["query"], k=8, source=source)
+            self.result.log.append(f"명세 검색: «{args['query']}» → 후보 {len(hits)}개")
             return json.dumps([h.model_dump(mode="json") for h in hits], ensure_ascii=False), False, False
         if name not in ("plan_check", "submit_plan"):
             return f"모르는 도구입니다: {name}", True, False
         try:
             draft = draft_from_form(args, self.question)
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
+            self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False
         check = plan_check(draft, self.rules, today=self.today, hub_coverage=self.coverage)
         self.result.draft, self.result.check = draft, check
+        found = ", ".join(p.code for p in check.problems) or "문제 없음"
+        verb = "계획 제출" if name == "submit_plan" else "계획 점검"
+        self.result.log.append(f"{verb}: {'통과' if check.ok else '고칠 것 있음'} ({found})")
         if not check.ok:  # 점검에 걸린 초안 하나 = 고칠 차례 하나. max_revisions번을 넘게 걸리면 폼 모드
             codes = ", ".join(p.code for p in check.problems if p.severity == "error")
             n = len(self.result.revisions) + 1

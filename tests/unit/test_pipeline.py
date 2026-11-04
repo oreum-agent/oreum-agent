@@ -139,3 +139,13 @@ def test_설정에서_키를_저장한다(tmp_path):
     assert env.read_text(encoding="utf-8").count("ANTHROPIC_API_KEY") == 1
     with pytest.raises(ValueError):
         write_env("PATH", "x", env)
+
+
+def test_기록_지우기(tmp_path):
+    from oreum.pipeline import clear_runs
+
+    a = analyze(*planned(SINGLE), R, synthetic=True)
+    finish(a, R, runs_dir=tmp_path / "runs", run_id="x")
+    n = clear_runs(tmp_path / "runs")
+    assert n >= 4 and not any((tmp_path / "runs").iterdir())
+    assert clear_runs(tmp_path / "없음") == 0

@@ -38,7 +38,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
     at.selectbox[0].set_value(pos)
-    at.radio[0].set_value("status")
+    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
     at.multiselect[0].set_value(["애월읍"])
     at.date_input[0].set_value(date(2026, 1, 1))
     at.date_input[1].set_value(date(2026, 6, 30))

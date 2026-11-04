@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import combinations
@@ -220,9 +221,11 @@ def _unit_effect(
         return None
     blocks = (pretrend or grid.pretrend) // grid.block
     pre = _seg(g, s - blocks * grid.block, blocks * grid.block).to_numpy()
-    per_block = (
-        np.nanmean(pre.reshape(blocks, grid.block), axis=1) if len(pre) == blocks * grid.block else None
-    )
+    per_block = None
+    if len(pre) == blocks * grid.block:
+        with warnings.catch_warnings():  # 통째로 빈 주(강수일 제외 등)는 NaN으로 두고 아래에서 뺌
+            warnings.simplefilter("ignore", RuntimeWarning)
+            per_block = np.nanmean(pre.reshape(blocks, grid.block), axis=1)
     slope = np.nan
     if per_block is not None and np.isfinite(per_block).sum() >= 3:
         ok = np.isfinite(per_block)

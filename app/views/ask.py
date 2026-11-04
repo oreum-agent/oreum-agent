@@ -45,14 +45,19 @@ def ask_view(rules) -> None:
         "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
     )
     st.caption(msg.ASK_MASK_NOTE)
+    with st.expander(msg.ASK_PURPOSE):
+        st.radio(
+            msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True, label_visibility="collapsed"
+        )
 
     if client is not None and not ss.get("form_mode"):
         if st.button(msg.ASK_BUTTON, type="primary", disabled=not question.strip()):
             ss.session = PlanSession(client, rules)
             with st.spinner("계획을 세우는 중입니다"):
-                _after_loop(ss.session.start(question))
+                _after_loop(ss.session.start(question, ss.get("purpose")))
             st.rerun()
         loop = ss.get("loop")
+        agent_log()
         if loop is not None and loop.status == "ask_user":
             st.info(loop.ask.question)
             for i, opt in enumerate(loop.ask.options):
@@ -93,7 +98,7 @@ def form_view(rules, question: str) -> None:
         for r in regions:
             starts[r] = st.date_input(f"{r} 시작일", value=start, key=f"st_{r}")
     rain = st.checkbox("비 온 날 민감도 보기 (강수 자료가 있을 때)", value=False)
-    commercial = st.checkbox("영리 목적 (가게 홍보 등)", value=False)
+    commercial = st.checkbox("영리 목적 (가게 홍보 등)", value=ss.get("purpose") == msg.ASK_PURPOSES[2])
     if st.button(msg.FORM_SUBMIT, type="primary"):
         targets = [
             {"emd_nm": r, "start": (starts.get(r) or start).isoformat(), "end": end.isoformat()}
@@ -119,6 +124,15 @@ def form_view(rules, question: str) -> None:
         st.rerun()
 
 
+def agent_log() -> None:
+    """AI 계획 루프가 어떤 도구를 불러 무엇을 확인했는지 (화면 설계 2장 오른쪽 패널)."""
+    loop = ss.get("loop")
+    if loop is not None and loop.log:
+        with st.expander(msg.AGENT_LOG):
+            for line in loop.log:
+                st.caption(line)
+
+
 def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
@@ -133,6 +147,7 @@ def review_view(rules) -> None:
     st.write(f"**예상**: {msg.CAP_TEXT[check.expected.cap]}")
     for p in check.problems:
         (st.error if p.severity == "error" else st.warning)(p.detail)
+    agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
         st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤습니다 · 도구 {ss.loop.tool_calls}번 사용")
     c1, c2 = st.columns([1, 1])

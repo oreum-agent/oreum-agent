@@ -67,9 +67,11 @@ def test_한_번_실행은_2초_안():
 
 
 @pytest.mark.golden_fast
-def test_골든_E01_심은_효과_크기를_맞힌다():
-    effects = [_run(*_case(0.15, seed=s)).effect_pct for s in range(20)]
-    assert 10 <= median(effects) <= 20
+def test_골든_E01_심은_효과_크기를_맞히고_대부분_잡아낸다():
+    # 기본 시험 효과 +25% (2026-11-04 결정, 노션 «골든셋 설계» 1장 원칙에 따라 기록)
+    results = [_run(*_case(0.25, seed=s)) for s in range(20)]
+    assert 20 <= median(r.effect_pct for r in results) <= 30
+    assert sum(r.verdict in ("strong", "weak") for r in results) >= 14  # 빠른 골든: 20회 중 70% (전체는 80%)
 
 
 @pytest.mark.golden_fast
@@ -81,8 +83,8 @@ def test_골든_E02_효과가_없으면_강함이_드물다():
 
 @pytest.mark.golden_fast
 def test_골든_E03_줄어든_효과는_부호가_음수():
-    results = [_run(*_case(-0.15, seed=s)) for s in range(20)]
-    assert sum(r.sign == "-" for r in results) >= 18
+    results = [_run(*_case(-0.25, seed=s)) for s in range(20)]
+    assert sum(r.sign == "-" for r in results) >= 19
 
 
 def test_사전_추세가_어긋나면_판단_불가():
