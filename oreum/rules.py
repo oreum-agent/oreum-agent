@@ -68,6 +68,10 @@ class Verdict(_Section):
     strong_p: float = Field(gt=0, lt=1)
     weak_p: float = Field(gt=0, lt=1)
     pretrend_fail_p: float = Field(gt=0, lt=1)
+    # 공간 경로 사전 추세를 무엇과 견줄지: comparison(효과용 비교 지역)
+    # / detrended(추세를 뺀 경로로 따로 고른 곳) / pool(비교 후보 전체 평균)
+    # / combined(comparison과 detrended를 표준화해 더함)
+    pretrend_basis: Literal["comparison", "detrended", "pool", "combined"] = "comparison"
     temporal_cap: Cap
 
     @model_validator(mode="after")

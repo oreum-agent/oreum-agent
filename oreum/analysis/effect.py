@@ -22,7 +22,7 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from itertools import combinations
 from math import comb
@@ -168,6 +168,7 @@ class UnitResult:
     z: float
     slope: float
     comparison: list[str]
+    slope_alt: float = np.nan  # 사전 추세 검사 전용 비교로 잰 기울기 (rules.verdict.pretrend_basis)
 
 
 def _unit_effect(
@@ -231,6 +232,61 @@ def _unit_effect(
         ok = np.isfinite(per_block)
         slope = float(np.polyfit(np.arange(blocks)[ok], per_block[ok], 1)[0])
     return UnitResult(float(effect), float(effect / sd), slope, list(comparison))
+
+
+def _gap_slope(w: pd.DataFrame, unit: tuple[str, ...], s: int, grid: Grid, cols: list[str]) -> float:
+    """cols 평균과 견준 사건 전 주(월) 평균 격차의 기울기."""
+    b = s - grid.baseline
+    if b < 0 or len(cols) < 3:
+        return np.nan
+    g = 100 * (
+        _index(_unit_series(w, unit), b, grid.baseline) / _index(w[cols], b, grid.baseline).mean(axis=1) - 1
+    )
+    blocks = grid.pretrend // grid.block
+    pre = _seg(g, s - blocks * grid.block, blocks * grid.block).to_numpy()
+    if len(pre) != blocks * grid.block:
+        return np.nan
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        per_block = np.nanmean(pre.reshape(blocks, grid.block), axis=1)
+    ok = np.isfinite(per_block)
+    return float(np.polyfit(np.arange(blocks)[ok], per_block[ok], 1)[0]) if ok.sum() >= 3 else np.nan
+
+
+def _pretrend_slope(
+    w: pd.DataFrame, unit: tuple[str, ...], s: int, grid: Grid, cand: list[str], rules: Rules
+) -> float:
+    """사전 추세 검사 전용 기울기 (효과 추정의 비교 지역과 따로 고름).
+
+    효과용 비교 지역은 사건 전 경로가 대상과 가까운 곳이라, 대상에 추세가 있으면 같은 추세를 따라가는
+    지역이 뽑혀 격차에서 추세가 지워집니다. 여기서는 대상·후보 경로에서 각각 직선 추세를 뺀 뒤 가까운
+    곳을 골라(계절은 맞추고 추세는 맞추지 않음) 그 평균과의 격차 기울기를 봅니다.
+    pool이면 후보 전체 평균과 견줍니다.
+    """
+    cols = [c for c in cand if c in w.columns and c not in unit]
+    if rules.verdict.pretrend_basis == "pool":
+        return _gap_slope(w, unit, s, grid, cols)
+    b, a = s - grid.baseline, s - grid.corr
+    if b < 0 or a < 0 or len(cols) < rules.comparison.min_regions:
+        return np.nan
+    u = _seg(_index(_unit_series(w, unit), b, grid.baseline), a, grid.corr)
+    c = _seg(_index(w[cols], b, grid.baseline), a, grid.corr)
+    t = np.arange(len(u), dtype=float)
+
+    def detrend(y: np.ndarray) -> np.ndarray:
+        ok = np.isfinite(y)
+        if ok.sum() < 3:
+            return np.full_like(y, np.nan)
+        k, m = np.polyfit(t[ok], y[ok], 1)
+        return y - (k * t + m)
+
+    du = detrend(u.to_numpy(dtype=float))
+    rmse = {
+        col: float(np.sqrt(np.nanmean((detrend(c[col].to_numpy(dtype=float)) - du) ** 2))) for col in cols
+    }
+    ranked = sorted(((v, k) for k, v in rmse.items() if np.isfinite(v)))
+    chosen = [k for _, k in ranked[: rules.comparison.top_k]]
+    return _gap_slope(w, unit, s, grid, chosen)
 
 
 def _placebo_units(pool: list[str], k: int, rules: Rules, seed: int) -> list[tuple[str, ...]]:
@@ -415,6 +471,24 @@ class Observed:
     slope: float
     direction: Direction
     route: str
+    slope_alt: float = np.nan
+
+
+def _pretrend_p(obs: Observed, sims: list[UnitResult], basis: str) -> float:
+    """사전 추세 순위 p. combined는 두 기울기를 가짜 사건 분포로 표준화해 더한 값의 순위입니다."""
+    if basis == "comparison" or not np.isfinite(obs.slope_alt):
+        real, sim = obs.slope, np.array([x.slope for x in sims])
+    elif basis != "combined":
+        real, sim = obs.slope_alt, np.array([x.slope_alt for x in sims])
+    else:
+        a, b = np.array([x.slope for x in sims]), np.array([x.slope_alt for x in sims])
+
+        def z(v, arr):
+            return (v - np.nanmean(arr)) / np.nanstd(arr)
+
+        real, sim = z(obs.slope, a) + z(obs.slope_alt, b), z(a, a) + z(b, b)
+    sim = sim[np.isfinite(sim)]
+    return _rank_p(real, sim) if np.isfinite(real) and len(sim) else 1.0
 
 
 def _judge(
@@ -428,8 +502,7 @@ def _judge(
     """가짜 사건 분포 → p·사전 추세 → 판정표·하향 규칙."""
     z_sim = np.array([x.z for x in sims])
     p = _rank_p(obs.z, z_sim, obs.direction if rules.verdict.tails == "one" else "two")
-    slopes = np.array([x.slope for x in sims if np.isfinite(x.slope)])
-    pt_p = _rank_p(obs.slope, slopes) if np.isfinite(obs.slope) and len(slopes) else 1.0
+    pt_p = _pretrend_p(obs, sims, rules.verdict.pretrend_basis)
     pretrend = Pretrend(p=round(pt_p, 4), passed=pt_p > rules.verdict.pretrend_fail_p)
     summary = PlaceboSummary(
         max_abs=round(float(np.abs(z_sim).max()), 4), rank=int((np.abs(z_sim) > abs(obs.z)).sum()) + 1
@@ -476,10 +549,17 @@ def falsify(
     else:
         real = _unit_effect(w, ev.targets, s, n, grid, rules, comparison=core.comparison)
         blocked = _neighbors(ev.targets)
+        own_basis = rules.verdict.pretrend_basis != "comparison"
         sims = []
         for unit in core.placebo_units:
             cand = [c for c in core.eligible if c not in blocked and c not in _neighbors(unit)]
-            sims.append(_unit_effect(w, unit, s, n, grid, rules, candidates=cand))
+            sim = _unit_effect(w, unit, s, n, grid, rules, candidates=cand)
+            if sim is not None and own_basis:
+                sim = replace(sim, slope_alt=_pretrend_slope(w, unit, s, grid, cand, rules))
+            sims.append(sim)
+        if real is not None and own_basis:
+            pool = [c for c in core.eligible if c not in blocked]
+            real = replace(real, slope_alt=_pretrend_slope(w, ev.targets, s, grid, pool, rules))
         min_n = p_cfg.spatial_min_n
     sims = [x for x in sims if x is not None]
     if real is None or len(sims) < min_n:
@@ -490,7 +570,7 @@ def falsify(
     else:
         outcome = _rain_unit(w, ev.targets, s, n, core.comparison, grid, rules, rain)
         rain_res = _rain_check(outcome, core.effect_pct, rules)
-    obs = Observed(core.effect_pct, core.z, real.slope, ev.direction, core.route)
+    obs = Observed(core.effect_pct, core.z, real.slope, ev.direction, core.route, real.slope_alt)
     return _judge(base, obs, sims, rain_res, rules, _limitations(core.route, rain_res[0], core.excluded))
 
 
