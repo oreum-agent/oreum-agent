@@ -58,7 +58,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     assert not at.exception
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any(msg.GATE_PASSED in s.value for s in at.success)
-    at.checkbox[0].check()
+    at.checkbox[0].check().run(timeout=30)  # 선택을 바꾸면 잠겼던 보고서 버튼이 다시 열림
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)
 
