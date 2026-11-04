@@ -10,6 +10,8 @@
 
 - 아이디어 전문: [docs/idea.md](docs/idea.md)
 - 화면 시안(클릭형, 가상 데이터): [docs/prototype/oreum-prototype.html](docs/prototype/oreum-prototype.html). 내려받아 브라우저로 열면 됩니다.
+- 개발 환경 세팅: [docs/setup.md](docs/setup.md)
+- 개발 컨벤션: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 일정
 
