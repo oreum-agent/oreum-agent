@@ -7,6 +7,7 @@
 사용 예:
     python scripts/hub_fetch.py pop --start 2023-11-01 --end 2024-12-31 --max-calls 950
 """
+
 from __future__ import annotations
 
 import argparse
@@ -83,8 +84,13 @@ def fetch_day(name: str, day: date, key: str, budget: list[int]) -> int | None:
     while True:
         if budget[0] <= 0:
             return None
-        params = {"startDate": f"{day:%Y%m%d}", "endDate": f"{day:%Y%m%d}", **ds["params"],
-                  "limit": PAGE, "number": number}
+        params = {
+            "startDate": f"{day:%Y%m%d}",
+            "endDate": f"{day:%Y%m%d}",
+            **ds["params"],
+            "limit": PAGE,
+            "number": number,
+        }
         j = call(ds["api"], key, params)
         budget[0] -= 1
         rows.extend(j.get("data") or [])
@@ -133,7 +139,8 @@ def main() -> None:
                 print(f"  {d} 까지 {done}일 저장, 남은 예산 {budget[0]}회", flush=True)
     except QuotaExceeded as e:
         print(f"한도 또는 권한 문제로 멈춤: {e}", flush=True)
-    print(f"끝: {done}일 저장(빈 날 {empty}), 남은 날 {len(todo) - done}일, 쓴 호출 {a.max_calls - budget[0]}회", flush=True)
+    used = a.max_calls - budget[0]
+    print(f"끝: {done}일 저장(빈 날 {empty}), 남은 날 {len(todo) - done}일, 쓴 호출 {used}회", flush=True)
 
 
 if __name__ == "__main__":
