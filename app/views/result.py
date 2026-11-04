@@ -8,6 +8,7 @@ import streamlit as st
 
 from oreum.data import bundle
 from oreum.data.ingest import expected_months, months_text, profile_csv
+from oreum.llm import make_client
 from oreum.pipeline import NotReady, analyze, finish
 from oreum.report import messages as msg
 from oreum.report.revisit import format_code
@@ -146,9 +147,16 @@ def result_view(rules) -> None:
             bundle_choice=choice,
             llm_calls=loop.llm_calls if loop else None,
             add_level_figure=add_level,
+            client=make_client(),
         )
     render = ss.get("render")
     if render is not None:
+        ex = render.explanation
+        if ex is not None and ex.answer:
+            st.markdown(f"**{ex.answer}**")
+            if ex.detail:
+                st.write(ex.detail)
+            st.caption(msg.EXPLAIN_SOURCE[ex.source])
         if render.gate.passed:
             st.success(msg.GATE_PASSED)
             if render.files:

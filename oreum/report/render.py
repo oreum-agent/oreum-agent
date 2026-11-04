@@ -18,6 +18,7 @@ from docx import Document
 from docx.shared import Inches
 
 from oreum.gate import run_gate
+from oreum.llm.explain import Explanation
 from oreum.report import figures
 from oreum.report.revisit import format_code
 from oreum.rules import Rules
@@ -58,12 +59,14 @@ class ReportInput:
     anomaly: AnomalyResult | None = None
     event: tuple[date, date] | None = None
     add_level_figure: bool = False  # 시연(S-02): 묶음 A에 수준 그림을 더하면 G3로 막히는 장면
+    explanation: Explanation | None = None  # LLM 설명 (없으면 템플릿 문장)
 
 
 @dataclass
 class RenderResult:
     gate: GateReport
     files: list[Path] = field(default_factory=list)
+    explanation: Explanation | None = None
 
     @property
     def written(self) -> bool:
@@ -109,6 +112,24 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return out
 
 
+def template_explanation(inp: ReportInput) -> Explanation:
+    """템플릿 문장을 설명 객체로 (LLM이 없거나 검사에 걸렸을 때)."""
+    texts = template_texts(inp)
+    nums = [n for _, ns in texts for n in ns]
+    answer = texts[0][0] if texts else ""
+    detail = " ".join(t for t, _ in texts[1:])
+    limitations = list(inp.effect.limitations) if inp.effect else []
+    return Explanation(answer, detail, limitations, nums, "template")
+
+
+def _texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
+    """보고서에 쓸 문장과 숫자. LLM 설명이 있으면 그것을, 없으면 템플릿."""
+    ex = inp.explanation
+    if ex is None:
+        return template_texts(inp)
+    return [(ex.answer, ex.numbers), (ex.detail, [])] if ex.detail else [(ex.answer, ex.numbers)]
+
+
 def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list[str]]:
     """메모리에서 그림·표를 만들고 메타데이터를 남깁니다. 돌려주는 값: {id: png}, 산출물 목록, 범주화 기록."""
     src = source_label(inp, rules)
@@ -151,7 +172,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
         arts.append(
             FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)
         )
-    for i, (_, nums) in enumerate(template_texts(inp)):
+    for i, (_, nums) in enumerate(_texts(inp)):
         arts.append(TextArtifact(id=f"txt_{i}", numbers=nums))
     return pngs, arts, notes
 
@@ -206,8 +227,9 @@ def render_report(inp: ReportInput, rules: Rules, runs_dir: Path) -> RenderResul
         return RenderResult(gate=report)
 
     src = source_label(inp, rules)
-    limitations = list(inp.effect.limitations) if inp.effect else []
-    texts = [t for t, _ in template_texts(inp)]
+    ex = inp.explanation
+    limitations = ex.limitations if ex else (list(inp.effect.limitations) if inp.effect else [])
+    texts = [t for t, _ in _texts(inp)]
     out = runs_dir / inp.run_id
     written: list[Path] = []
     for a in arts:
