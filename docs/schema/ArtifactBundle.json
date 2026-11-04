@@ -1,0 +1,278 @@
+{
+  "$defs": {
+    "FigureArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "figure",
+          "default": "figure",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "format": {
+          "default": "png",
+          "enum": [
+            "png",
+            "jpg",
+            "svg",
+            "html"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "y_axis": {
+          "enum": [
+            "level",
+            "index",
+            "growth"
+          ],
+          "title": "Y Axis",
+          "type": "string"
+        },
+        "has_value_labels": {
+          "default": false,
+          "title": "Has Value Labels",
+          "type": "boolean"
+        },
+        "min_cell_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Cell Count"
+        },
+        "source_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Label"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "y_axis"
+      ],
+      "title": "FigureArtifact",
+      "type": "object"
+    },
+    "Number": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "level",
+            "index",
+            "growth",
+            "rank",
+            "pct",
+            "p",
+            "z",
+            "count",
+            "scalar"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "kind"
+      ],
+      "title": "Number",
+      "type": "object"
+    },
+    "TableArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "table",
+          "default": "table",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "series_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "level",
+                "index",
+                "growth"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series Kind"
+        },
+        "period_columns": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Period Columns",
+          "type": "integer"
+        },
+        "raw_rows": {
+          "default": false,
+          "title": "Raw Rows",
+          "type": "boolean"
+        },
+        "region_level": {
+          "default": "emd",
+          "enum": [
+            "emd",
+            "below_emd",
+            "island"
+          ],
+          "title": "Region Level",
+          "type": "string"
+        },
+        "min_cell_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Cell Count"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "columns"
+      ],
+      "title": "TableArtifact",
+      "type": "object"
+    },
+    "TextArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "text",
+          "default": "text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "numbers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Number"
+          },
+          "title": "Numbers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "TextArtifact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "grade": {
+      "enum": [
+        "O",
+        "R"
+      ],
+      "title": "Grade",
+      "type": "string"
+    },
+    "bundle": {
+      "anyOf": [
+        {
+          "enum": [
+            "A",
+            "B"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Bundle"
+    },
+    "artifacts": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "figure": "#/$defs/FigureArtifact",
+            "table": "#/$defs/TableArtifact",
+            "text": "#/$defs/TextArtifact"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/FigureArtifact"
+          },
+          {
+            "$ref": "#/$defs/TableArtifact"
+          },
+          {
+            "$ref": "#/$defs/TextArtifact"
+          }
+        ]
+      },
+      "title": "Artifacts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "grade"
+  ],
+  "title": "ArtifactBundle",
+  "type": "object"
+}

@@ -1,0 +1,56 @@
+"""데이터 명세 사전 spec_dict.json의 항목 (스키마 설계 3장)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from oreum.schema.common import Grade, Model, Period, RegionLevel, Source
+
+ColumnRole = Literal["date", "region", "count", "amount", "value", "dim", "ignore"]
+
+
+class SpecColumn(Model):
+    en: str
+    ko: str
+    type: str
+    role: ColumnRole
+    format: str | None = None
+    count_pair: str | None = None
+
+    @model_validator(mode="after")
+    def _amount_needs_count(self) -> SpecColumn:
+        # 금액은 원 단위라 '10 미만' 점검을 건수로 해야 합니다 (idea 4장).
+        if self.role == "amount" and not self.count_pair:
+            raise ValueError(f"금액 칼럼 {self.en}에 count_pair(짝이 되는 건수 칼럼)가 없습니다")
+        return self
+
+
+class SpecDataset(Model):
+    id: str = Field(pattern=r"^(hub|center):[\w-]+$")
+    name_ko: str
+    source: Source
+    grade: Grade
+    provider: str | None = None
+    period: Period
+    available_from: str | None = None
+    region_level: RegionLevel
+    whole_region_one_file: bool | None = None
+    keywords: list[str] = []
+    columns: list[SpecColumn]
+    metrics: list[str] = []
+    fingerprint: list[str]
+
+    @model_validator(mode="after")
+    def _check_refs(self) -> SpecDataset:
+        names = {c.en for c in self.columns}
+        missing = [f for f in self.fingerprint if f not in names]
+        if missing:
+            raise ValueError(f"{self.id}: fingerprint 칼럼이 columns에 없습니다: {missing}")
+        for c in self.columns:
+            if c.count_pair and c.count_pair not in names:
+                raise ValueError(f"{self.id}: {c.en}의 count_pair {c.count_pair}가 columns에 없습니다")
+        if not self.id.startswith(self.source + ":"):
+            raise ValueError(f"{self.id}: id 접두어와 source({self.source})가 다릅니다")
+        return self

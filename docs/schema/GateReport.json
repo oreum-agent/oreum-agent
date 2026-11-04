@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "GateCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "enum": [
+            "G1_RAW_ROWS",
+            "G2_LEVEL_AS_TEXT",
+            "G3_GROWTH_WITH_LEVEL",
+            "G4_SMALL_CELLS",
+            "G5_BELOW_EMD",
+            "G6_FIGURE_FORMAT_SOURCE",
+            "LLM_WHITELIST"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "where": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Where",
+          "type": "array"
+        },
+        "fix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix"
+        },
+        "masked": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Masked"
+        }
+      },
+      "required": [
+        "rule",
+        "passed"
+      ],
+      "title": "GateCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "stage": {
+      "enum": [
+        "llm",
+        "save"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/GateCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "auto_fixes": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Auto Fixes",
+      "type": "array"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stage",
+    "passed",
+    "checks",
+    "label"
+  ],
+  "title": "GateReport",
+  "type": "object"
+}
