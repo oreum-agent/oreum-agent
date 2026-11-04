@@ -1,0 +1,91 @@
+"""허브 원본 캐시(data/cache/hub/)를 행정동·일 합계로 줄여 동봉 파일(data/hub/)을 만듭니다.
+
+- data/hub/pop_daily.csv.gz  유동인구(data/583) 행정동·일 합계: date, emd_cd, visit, resident, worker
+- data/hub/manifest.json     기간·빠진 날·검사 결과
+
+같은 캐시면 같은 파일이 나오도록(gzip 시각 0) 만듭니다. 하루치가 이상하면 그날은 빼고 manifest에 적습니다.
+
+사용 예:
+    uv run python scripts/build_hub_bundle.py
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import pandas as pd  # noqa: E402
+
+from oreum.data.bundle import (  # noqa: E402
+    MANIFEST_FILE,
+    POP_FILE,
+    BundleError,
+    aggregate_pop_day,
+    missing_days,
+)
+
+CACHE = ROOT / "data" / "cache" / "hub"
+OUT = ROOT / "data" / "hub"
+
+
+def build_pop() -> dict:
+    files = sorted((CACHE / "pop").glob("*.csv"))
+    days, rejected = [], []
+    for f in files:
+        with f.open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        try:
+            days.append(aggregate_pop_day(rows))
+        except BundleError as e:
+            rejected.append({"file": f.name, "reason": str(e)})
+    if not days:
+        raise SystemExit("유동인구 캐시가 없습니다. scripts/hub_fetch.py pop 으로 먼저 받으세요.")
+    df = pd.concat(days, ignore_index=True).sort_values(["date", "emd_cd"])
+    for col in ("visit", "resident", "worker"):
+        df[col] = df[col].round(2)
+
+    buf = io.StringIO()
+    df.to_csv(buf, index=False, lineterminator="\n")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with (OUT / POP_FILE).open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+        gz.write(buf.getvalue().encode("utf-8"))
+
+    dates = df["date"].unique().tolist()
+    info = {
+        "dataset_id": "hub:583",
+        "name_ko": "읍면동 단위 내국인 유동인구",
+        "source": "제주데이터허브 Open API (https://www.jejudatahub.net/data/view/data/583)",
+        "file": POP_FILE,
+        "start": min(dates),
+        "end": max(dates),
+        "n_days": len(dates),
+        "missing_days": missing_days(dates),
+        "rejected": rejected,
+        "rows": len(df),
+        "emd_per_day": 43,
+    }
+    print(
+        f"{POP_FILE}: {info['start']} ~ {info['end']}, {info['n_days']}일, "
+        f"빠진 날 {len(info['missing_days'])}일, 제외 {len(rejected)}일"
+    )
+    return info
+
+
+def main() -> None:
+    manifest = {"built": date.today().isoformat(), "pop": build_pop()}
+    (OUT / MANIFEST_FILE).write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    print(f"{MANIFEST_FILE} 저장")
+
+
+if __name__ == "__main__":
+    main()
