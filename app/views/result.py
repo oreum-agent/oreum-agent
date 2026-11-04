@@ -238,7 +238,9 @@ def result_view(rules) -> None:
         if pngs:
             st.subheader(msg.FIGURES_TITLE)
             for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
-                st.image(str(p), use_container_width=True)
+                st.image(
+                    p.read_bytes(), use_container_width=True
+                )  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
         st.subheader(msg.REVISIT_TITLE)
         st.code(format_code(ss.code), language=None)
         st.caption(msg.REVISIT_NOTE)

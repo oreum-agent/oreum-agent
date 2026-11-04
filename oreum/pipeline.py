@@ -29,7 +29,7 @@ from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
 from oreum.schema.ingest import IngestManifest
-from oreum.schema.plan import PlanCheck, PlanDraft
+from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft
 from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
 from oreum.spec import get_spec, spec_hash
@@ -296,6 +296,13 @@ def finish(
             rules_version=rules.version,
             rules_hash=rules.hash,
             spec_dict_hash=spec_hash(),
+            plan=AnalysisPlan(
+                **analysis.plan.model_dump(),
+                plan_id=run_id,
+                expected=analysis.check.expected,
+                locked=True,
+                rules_version=rules.version,
+            ),
             effect=analysis.effect,
             status=status,
             anomaly=analysis.anomaly,

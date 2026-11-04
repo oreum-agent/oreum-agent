@@ -162,3 +162,19 @@ def test_칸이_많은_수준_그림은_달이_바뀌는_칸에만_눈금():
     finally:
         plt.close = real_close
     assert png[:4] == b"\x89PNG" and seen["ticks"] == 9  # 2024-04 ~ 2024-12
+
+
+def test_보고서_docx는_모든_스타일에_한글_글꼴을_지정한다(tmp_path, monthly_status):
+    """동아시아 글꼴이 비면 Word가 한글을 □로 그림 (2026-11-04 깨끗한 Windows에서 발견)."""
+    import re
+    import zipfile
+
+    from oreum.report.render import DOCX_FONT, _docx
+
+    data = _docx(_inp(monthly_status), ["근거 강함: 한글 문장"], {}, ["한계 한 줄"], "출처")
+    path = tmp_path / "x.docx"
+    path.write_bytes(data)
+    xml = zipfile.ZipFile(path).read("word/styles.xml").decode("utf-8")
+    for sid in ("Normal", "Heading1", "Heading2", "ListBullet"):
+        style = re.search(rf'w:styleId="{sid}".*?</w:style>', xml, re.S).group(0)
+        assert f'w:eastAsia="{DOCX_FONT}"' in style and "eastAsiaTheme" not in style, sid
