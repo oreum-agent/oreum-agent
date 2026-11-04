@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from oreum.config import SPEC_DICT_PATH  # noqa: E402
 from oreum.schema import SpecDataset  # noqa: E402
+from oreum.spec import METRIC_NAMES  # noqa: E402
 
 VERSION = "center-v12-2026-01-28"  # 센터 데이터 목록 판
 
@@ -63,19 +64,7 @@ FAMILIES = [
     ("5-0[12]", "weather", ["날씨", "강수량", "기온", "관측소"]),
     ("5-0[3-6]", "waste", ["쓰레기", "폐기물", "배출량", "종량제"]),
 ]
-METRIC_NAMES = {
-    "pop": {"visit_pop_cnt": "pop_visit", "resd_pop_cnt": "pop_resident", "work_pop_cnt": "pop_worker"},
-    "card": {
-        "use_amt": "card_amt", "usage_amount": "card_amt", "usage_cost": "card_amt",
-        "use_cnt": "card_cnt", "usage_count": "card_cnt", "user_cnt": "card_user", "user_count": "card_user",
-    },
-    "pos": {
-        "sale_amt": "pos_amt", "use_amt": "pos_amt", "store_sale_amt": "pos_amt",
-        "use_cnt": "pos_cnt", "store_sale_cnt": "pos_cnt", "user_cnt": "pos_user",
-    },
-    "bus": {"user_count": "bus_users"},
-    "weather": {"daily_rainfall": "rain_mm", "average_temperature": "temp_avg"},
-}  # fmt: skip
+# 칼럼 → 지표 이름 (묶음별로 통일). 읽는 쪽(oreum.spec.metric_column)과 같은 표를 씁니다.
 
 # 허브 데이터 (오름이 쓰는 것만). 칼럼은 허브 Open API 응답 필드 그대로.
 HUB = [

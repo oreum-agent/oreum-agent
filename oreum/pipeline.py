@@ -1,7 +1,7 @@
 """한 번의 실행 흐름: 잠긴 계획 → 패널 → 판정·현황·이례성 → 보고서·실행 기록 (기술 설계 5장).
 
 화면(app/)은 이 모듈만 부릅니다. 패널(데이터 값)은 메모리에만 두고 파일로 저장하지 않습니다.
-지금은 허브 데이터(동봉본)와 가상 데이터로 미리 보기만 연결되어 있고, 센터 CSV 반입은 다음 단계입니다.
+데이터는 동봉 허브 데이터, 반입한 센터 CSV(profile_csv), 가상 데이터로 미리 보기 중 하나입니다.
 """
 
 from __future__ import annotations
@@ -19,11 +19,13 @@ from oreum.analysis.effect import EffectInputError, Event, estimate_effect, esti
 from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
-from oreum.data.synthetic import SynthConfig, make_panel
+from oreum.data.ingest import center_panel
+from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.report.render import RenderResult, ReportInput, render_report
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
+from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import PlanCheck, PlanDraft
 from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
@@ -54,14 +56,25 @@ class Analysis:
     anomaly: AnomalyResult | None = None
     event: tuple[date, date] | None = None
     errors: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # 한계로 보여 줄 것 (행정동을 못 찾은 행 등)
 
 
 def _codes(plan: PlanDraft) -> list[str]:
     return [t.emd_cd for t in plan.targets] or list(refs.emd()["emd_cd"])
 
 
-def load_panel(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bool = False):
-    """계획 → (표준 패널, 강수 표 또는 None). 가상 미리 보기는 같은 기간의 가상 패널을 만듭니다."""
+def load_panel(
+    plan: PlanDraft,
+    check: PlanCheck,
+    rules: Rules,
+    *,
+    synthetic: bool = False,
+    manifest: IngestManifest | None = None,
+):
+    """계획 → (표준 패널, 강수 표 또는 None). 가상 미리 보기는 같은 기간의 가상 패널을 만듭니다.
+
+    센터 데이터는 profile_csv로 반입한 파일(manifest)에서 읽습니다.
+    """
     ds = get_spec(plan.dataset_ids[0])
     rng = check.fetch_range
     if synthetic:
@@ -69,12 +82,15 @@ def load_panel(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bo
             start=rng.start, days=(rng.end - rng.start).days + 1, metric_id=plan.metric_id, source_id=ds.id
         )
         sp = make_panel(cfg, rules.seed)
-        return sp.panel, sp.rain
-    if ds.id != "hub:583":
-        raise NotReady(
-            "CENTER_INGEST",
-            "센터 CSV 반입은 아직 연결 중입니다. 설정에서 «가상 데이터로 미리 보기»를 켜 주세요",
-        )
+        if ds.period == "M":
+            return to_monthly(sp.panel).assign(grade=ds.grade), None
+        return sp.panel.assign(grade=ds.grade), sp.rain
+    if ds.source == "center":
+        if manifest is None or not any(f.dataset_id == ds.id for f in manifest.files):
+            raise NotReady("CENTER_INGEST", f"{ds.name_ko} 파일을 넣어 주세요 (센터에서 받은 CSV 폴더)")
+        panel, unmapped = center_panel(manifest, ds.id, plan.metric_id)
+        panel.attrs["unmapped"] = unmapped
+        return panel, None
     cov = bundle.coverage()
     if cov is None or rng.start < cov[0] or rng.end > cov[1]:
         have = f"{cov[0]}~{cov[1]}" if cov else "없음"
@@ -84,10 +100,18 @@ def load_panel(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bo
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), None  # 강수 자료(ASOS)는 키를 받은 뒤 연결
 
 
-def analyze(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bool = False) -> Analysis:
+def analyze(
+    plan: PlanDraft,
+    check: PlanCheck,
+    rules: Rules,
+    *,
+    synthetic: bool = False,
+    manifest: IngestManifest | None = None,
+) -> Analysis:
     """판정·현황·이례성 계산. 효과를 계산할 수 없어도 현황은 냅니다 (빈손 없음)."""
     ds = get_spec(plan.dataset_ids[0])
-    panel, rain = load_panel(plan, check, rules, synthetic=synthetic)
+    panel, rain = load_panel(plan, check, rules, synthetic=synthetic, manifest=manifest)
+    synthetic = synthetic or bool(panel["synthetic"].all())
     dates = pd.to_datetime(panel["date"])
     out = Analysis(
         plan=plan,
@@ -99,6 +123,12 @@ def analyze(plan: PlanDraft, check: PlanCheck, rules: Rules, *, synthetic: bool 
         data_end=dates.max().date(),
     )
     codes = _codes(plan)
+    if panel.attrs.get("unmapped"):
+        out.notes.append(f"행정동을 찾지 못한 행 {panel.attrs['unmapped']:,}개는 뺐습니다")
+    if ds.region_level == "bjd":
+        out.notes.append(
+            "법정동 단위 데이터라 정방동·천지동은 따로 셀 수 없습니다 (서귀동이 네 동에 걸쳐 있음)"
+        )
     if plan.kind in EFFECT_KINDS:
         out.event = (min(t.start for t in plan.targets), max(t.end for t in plan.targets))
         try:
@@ -158,6 +188,7 @@ def finish(
     llm_calls: list[LlmCall] | None = None,
     runs_dir: Path = RUNS_DIR,
     run_id: str | None = None,
+    add_level_figure: bool = False,
 ) -> tuple[RenderResult, str]:
     """보고서를 쓰고(반출 점검을 통과할 때만) 실행 기록 run.json을 남깁니다.
 
@@ -179,6 +210,7 @@ def finish(
         status=analysis.status,
         anomaly=analysis.anomaly,
         event=analysis.event,
+        add_level_figure=add_level_figure,
     )
     result = render_report(inp, rules, runs_dir)
     if result.written:

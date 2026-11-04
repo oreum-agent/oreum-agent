@@ -1,0 +1,98 @@
+"""센터 CSV 반입 (profile_csv, center_panel) — 동봉한 가상 포스 파일로 시험합니다."""
+
+import shutil
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from oreum.config import SYNTHETIC_DIR
+from oreum.data.ingest import center_panel, is_synthetic, months_text, profile_csv
+from oreum.pipeline import analyze, finish
+from oreum.plan.check import plan_check
+from oreum.plan.form import draft_from_form
+from oreum.rules import default_rules
+
+R = default_rules()
+POS_DIR = SYNTHETIC_DIR / "center" / "1-19"
+FORM = {
+    "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+    "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+}  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def plan():
+    d = draft_from_form(FORM, "애월읍 외식업 매출 2026년 상반기 추이")
+    return d, plan_check(d, R, today=date(2026, 11, 4))
+
+
+def _copy(tmp_path, skip=()):
+    for f in POS_DIR.glob("*.csv"):
+        if not any(s in f.name for s in skip):
+            shutil.copy(f, tmp_path / f.name)
+    return tmp_path
+
+
+def test_가상_포스_18개월을_알아본다(plan):
+    m = profile_csv(POS_DIR, *plan)
+    assert (
+        len(m.files) == 18 and m.missing == [] and m.unknown_files == []
+    )  # 전년 대비용 12개월 + 상반기 6개월
+    f = m.files[0]
+    assert f.dataset_id == "center:1-19" and f.grade == "R" and f.encoding == "utf-8" and f.rows > 0
+    assert f.period_covered == (date(2025, 1, 1), date(2025, 1, 31))
+    assert is_synthetic(m)
+
+
+def test_빠진_달을_짚는다(plan, tmp_path):
+    m = profile_csv(_copy(tmp_path, skip=("202603",)), *plan)
+    assert [(i.dataset_id, i.month) for i in m.missing] == [("center:1-19", "2026-03")]
+    assert months_text(m.missing) == ["2026년 3월"]
+
+
+def test_cp949와_BOM과_칼럼_순서를_가리지_않는다(plan, tmp_path):
+    src = next(POS_DIR.glob("*202601*.csv"))
+    df = pd.read_csv(src, dtype=str, encoding="utf-8")
+    df[list(reversed(df.columns))].rename(columns=str.upper).to_csv(
+        tmp_path / "a.csv", index=False, encoding="cp949"
+    )
+    df.to_csv(tmp_path / "b.csv", index=False, encoding="utf-8-sig")
+    m = profile_csv(tmp_path, *plan)
+    enc = {f.path.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]: (f.encoding, f.issues) for f in m.files}
+    assert enc["a.csv"] == ("cp949", ["ENCODING_GUESSED"])
+    assert enc["b.csv"] == ("utf-8-sig", [])
+
+
+def test_모르는_파일은_따로_알린다(plan, tmp_path):
+    (tmp_path / "memo.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    m = profile_csv(_copy(tmp_path), *plan)
+    assert m.unknown_files == ["memo.csv"] and len(m.files) == 18
+
+
+def test_반입_기록에는_행_내용이_없다(plan):
+    text = profile_csv(POS_DIR, *plan).model_dump_json()
+    assert "꼬치구이전문점" not in text and "Q01001" not in text  # 업종 이름·코드 (행 값)
+
+
+def test_법정동을_행정동으로_합친_패널(plan):
+    m = profile_csv(POS_DIR, *plan)
+    panel, unmapped = center_panel(m, "center:1-19", "pos_amt")
+    assert unmapped == 0 and (panel["period"] == "M").all() and (panel["grade"] == "R").all()
+    assert panel["synthetic"].all() and panel["count"].notna().all()
+    assert panel["emd_cd"].nunique() == 41  # 정방동·천지동은 법정동 데이터로 셀 수 없음
+    raw = sum(pd.read_csv(f, encoding="utf-8")["sale_amt"].sum() for f in POS_DIR.glob("*.csv"))
+    assert panel["value"].sum() == raw
+
+
+def test_시연_S02_애월_외식업_현황(plan, tmp_path):
+    a = analyze(*plan, R, manifest=profile_csv(POS_DIR, *plan))
+    assert a.grade == "R" and a.synthetic and a.status.rank is not None
+    assert any("정방동" in n for n in a.notes)
+    ok, _ = finish(a, R, runs_dir=tmp_path, run_id="a", bundle_choice="A")
+    assert ok.gate.passed
+    blocked, _ = finish(a, R, runs_dir=tmp_path, run_id="b", bundle_choice="A", add_level_figure=True)
+    assert not blocked.gate.passed and "G3_GROWTH_WITH_LEVEL" in blocked.gate.label
+    assert not (tmp_path / "b").exists()
+    b, _ = finish(a, R, runs_dir=tmp_path, run_id="c", bundle_choice="B")
+    assert b.gate.passed and any(p.name == "fig_level.png" for p in b.files)
