@@ -20,6 +20,29 @@
 | 제출 마감 | 2026-11-20(금) 10:00 KST |
 | 제출물 | 기획서(15쪽 이내) + 결과물 zip(소스 코드, 실행환경·매뉴얼, 데이터 활용 명세, 결과 설명자료) |
 
+## 센터 PC에서 실행하기 (제출 패키지)
+
+설치하는 프로그램이 없습니다. zip을 풀고 `start.bat`을 더블클릭하면 브라우저(127.0.0.1:8501)가 열립니다. 관리자 권한·인터넷 없이 실행되고, AI 키가 없으면 입력 폼으로 진행합니다(판정 결과는 같음).
+
+| 폴더 | 내용 |
+| --- | --- |
+| `python/` | Python 3.11.16 독립 실행형 배포판 (python-build-standalone, uv가 설치한 것을 그대로 복사) |
+| `lib/` | 실행 패키지 55개. 버전·해시는 `requirements.lock` 그대로 |
+| `app/`, `oreum/` | 오름 코드 |
+| `data/` | 동봉 허브 데이터, 참조표, 가상 데이터 (센터 데이터 없음) |
+| `runs/` | 실행 결과(보고서·그림·run.json). 실행하면 생깁니다 |
+
+외부로 나가는 주소는 AI(`api.anthropic.com`, 키가 있을 때만) 하나입니다. 허브 보충(`open.jejudatahub.net`)은 연결 예정이며, 주소 목록은 노션 «도구(API) 설계» 7.3에 있습니다. Streamlit 사용 통계는 껐습니다.
+
+패키지 만들기 (개발 PC, 새로 내려받는 파일 없음):
+
+```powershell
+uv export --format requirements-txt --no-dev --no-emit-project -o requirements.lock   # 의존성을 바꿨을 때만
+uv run python scripts/build_package.py                                                  # dist/oreum-<버전>.zip
+```
+
+`.env`(키), `data/cache/`, `runs/`, `refdata/`, `tests/`는 넣지 않고, 키 모양 문자열이 있으면 zip을 만들지 않습니다. 기획서 부록의 설치 프로그램 목록은 «Python 3.11.16 (zip에 포함)»과 `requirements.lock` 전문입니다.
+
 ## 브랜치 규칙
 
 | 브랜치 | 용도 |

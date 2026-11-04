@@ -34,3 +34,6 @@ runs/
 
 # 허브 API 원본 캐시 (날짜별 CSV). 용량이 커서 올리지 않고, 가공본만 data/hub/에 올립니다.
 data/cache/
+
+# 패키지 결과물 (scripts/build_package.py)
+dist/
