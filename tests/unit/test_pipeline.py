@@ -62,7 +62,9 @@ def test_내장_데이터가_기간을_덮지_않으면_안내한다(monkeypatch
     monkeypatch.setattr("oreum.pipeline.bundle.coverage", lambda: (date(2024, 8, 19), date(2024, 12, 31)))
     with pytest.raises(NotReady) as e:
         load_panel(*planned(SINGLE), R)
-    assert e.value.code == "HUB_COVERAGE" and "2023-11-01" in str(e.value)
+    # 무엇이 모자라고 어떤 날짜부터면 되는지 (2026-11-05 점검: 예전엔 기간만 늘어놓음)
+    assert e.value.code == "HUB_COVERAGE" and "2025-02-17 이후" in str(e.value)
+    assert "내장 데이터로만 분석합니다" not in str(e.value)  # 막아 놓고 «분석합니다»라고 하지 않음
 
 
 def test_앞쪽만_모자라면_있는_기간으로_판정한다(monkeypatch):
