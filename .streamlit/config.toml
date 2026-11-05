@@ -13,3 +13,20 @@ gatherUsageStats = false
 [server]
 address = "127.0.0.1"
 headless = true
+
+# 화면 모양 (차분한 흰 바탕 + 강조색 청록 하나). 글꼴은 센터 PC(Windows)에 기본으로 있는 맑은 고딕.
+[theme]
+base = "light"
+primaryColor = "#0F6E56"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F6F7F5"
+textColor = "#1F2321"
+borderColor = "#E3E5E1"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+font = "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif"
+headingFont = "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif"
+baseFontSize = 15
+
+[theme.sidebar]
+backgroundColor = "#F6F7F5"
