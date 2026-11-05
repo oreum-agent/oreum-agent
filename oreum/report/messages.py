@@ -31,7 +31,8 @@ UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 
 # 위 띠
 AI_ON = "AI 연결됨 ({name})"
-AI_OFF = "폼 모드 (AI 없음)"
+AI_OFF = "AI 연결 안 됨 · 입력 폼으로 진행"
+AI_NO_KEY = "{key} 없음 · {name} 모델을 쓰려면 설정 «AI·허브 키»에서 키를 넣어 주세요 (지금은 입력 폼)"
 DATA_PERIOD = "내장 데이터 기간: {start} ~ {end}"
 DATA_NONE = "내장 데이터 없음"
 SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
@@ -51,18 +52,24 @@ AGENT_LOG = "Agent 기록"
 ASK_FORM_FALLBACK = "AI가 계획을 마치지 못해 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
 ASK_OTHER = "직접 입력"
 FORM_TITLE = "입력 폼"
-FORM_METRIC = "무엇이 달라졌는지"
-FORM_WHERE = "어디서"
+FORM_METRIC = "무엇을 볼까요? (데이터 · 지표)"
+FORM_WHERE = "어느 지역인가요? (읍면동, 최대 4곳)"
 FORM_ISLAND = "제주 전체"
-FORM_WHEN = "언제"
-FORM_HOW = "어떻게 했는지"
+FORM_WHEN = "**기간은?** 행사·사업 기간 (현황만 볼 때는 보고 싶은 기간)"
+FORM_START = "시작일"
+FORM_END = "종료일"
+FORM_STAGGER_START = "{region} 시작일"
+FORM_HOW = "어떤 분석인가요?"
 FORM_HOW_OPTIONS = {
-    "single": "한 곳",
-    "multi": "여러 곳 동시",
-    "staggered": "지역별 차례로",
-    "status": "현황만 보기",
-    "islandwide": "제주 전체 사업",
+    "single": "한 지역의 행사·사업 효과 (예: 대정읍 방어축제)",
+    "multi": "여러 지역에서 같은 기간에 한 사업의 효과 (예: 애월·한림 동시 캠페인)",
+    "staggered": "여러 지역에서 시작일이 다른 사업의 효과 (예: 구좌 3월, 성산 4월 시작)",
+    "status": "효과 판정 없이 추이·현황만 보기",
+    "islandwide": "제주 전체 대상 사업 (예년 같은 기간과 견주기)",
 }
+FORM_RAIN = "비 온 날을 빼고도 결과가 같은지 확인"
+FORM_RAIN_HELP = "기상청 강수 자료로 비 온 날(1mm 이상)을 빼고 다시 계산합니다. 하루 단위 데이터만 됩니다."
+FORM_COMMERCIAL = "가게 홍보 같은 영리 목적으로 씀"
 FORM_SUBMIT = "계획 확인"
 
 # 계획 확인
@@ -197,7 +204,8 @@ ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 �
 
 # 사이드바·설정
 SIDEBAR_REVISIT = "재방문 코드 입력"
-SIDEBAR_REVISIT_GO = "코드로 계획 불러오기"
+SIDEBAR_REVISIT_GO = "불러오기"
+SETTING_MODEL_NO_KEY = " · 키 없음"
 SETTINGS = "설정"
 SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
 SETTING_NETWORK_HELP = (
@@ -206,6 +214,7 @@ SETTING_NETWORK_HELP = (
 SETTING_AI_KEY = "AI 키"
 SETTING_AI_KEYS = {"anthropic": "Anthropic(Claude) 키", "openai": "OpenAI 키"}
 SETTING_HUB_KEY = "제주데이터허브 키 (허브 보충용)"
+SETTING_KEYS = "AI·허브 키"
 CLEAR_RUNS = "기록 지우기"
 CLEAR_RUNS_CONFIRM = "실행 결과 폴더(runs)를 모두 지웁니다. 반출 승인을 받지 않은 파일도 함께 지워집니다."
 CLEAR_RUNS_GO = "지우기"
@@ -326,3 +335,9 @@ ROBUST_COL_HOW = "바꾼 것"
 ROBUST_COL_VERDICT = "판정"
 ROBUST_COL_EFFECT = "달라진 폭"
 ROBUST_NONE = "계산 못 함"
+REVISIT_EMPTY = "재방문 코드를 적어 주세요 (16자, 예: XXXX-XXXX-XXXX-XXXX)"
+SETTING_KEY_EMPTY = "키를 붙여 넣은 뒤 «키 저장»을 눌러 주세요."
+ASK_EMPTY = "궁금한 것을 먼저 적어 주세요."
+ASK_EXAMPLES_LABEL = "추천:"
+FILTER_EMPTY = "거를 검색어를 적어 주세요."
+GET_FOLDER_EMPTY = "센터에서 받은 CSV를 모은 폴더 경로를 적어 주세요."

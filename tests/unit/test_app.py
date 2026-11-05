@@ -44,7 +44,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
 
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
     at.selectbox[0].set_value(pos)
     next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
     at.multiselect[0].set_value(["애월읍"])
@@ -78,7 +78,7 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
             df = df.rename(columns={"sale_amt": "매출"})
         df.to_csv(tmp_path / f.name, index=False, encoding="utf-8")
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
     at.selectbox[0].set_value(pos)
     next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
     at.multiselect[0].set_value(["애월읍"])
@@ -113,9 +113,15 @@ def test_재방문_코드로_계획을_불러온다():
     assert any(r"대정읍 (2024-11-28\~2024-12-01)" in m.value for m in at.markdown)  # «~»는 취소선 방지
 
 
-def test_재방문_코드_오타는_바로_알린다():
+def test_재방문_코드_오타는_불러오기를_누르면_바로_알린다():
+    """Enter 대신 «불러오기» 버튼 (2026-11-05). 빈 칸이어도 버튼은 잠그지 않고 안내."""
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    go = next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO)
+    go.click().run(timeout=30)
+    assert any(msg.REVISIT_EMPTY in e.value for e in at.sidebar.error)
     at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK").run(timeout=30)
+    assert not at.sidebar.error  # 적기만 해서는 아무것도 하지 않음
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert any("맞지 않습니다" in e.value for e in at.sidebar.error)
 
 
@@ -124,7 +130,7 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     from datetime import date
 
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) — pos_amt"))
+    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
     at.selectbox[0].set_value(pos)
     next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
     at.multiselect[0].set_value(["애월읍"])
@@ -191,7 +197,7 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path / "runs")
     at = _form(
         AppTest.from_file(str(MAIN)).run(timeout=30), kind="status", regions=("애월읍",),
-        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동) — pos_amt",
+        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동) · 총매출액",
     )  # fmt: skip
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     (tmp_path / "empty").mkdir()

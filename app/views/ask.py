@@ -64,28 +64,28 @@ def ask_view(rules) -> None:
     if "question" not in ss:
         ss.question = ""
     with ui.card(msg.CARD_ASK):
-        cols = st.columns(len(msg.ASK_EXAMPLES))
-        for col, (label, text) in zip(cols, msg.ASK_EXAMPLES.items(), strict=True):
-            if col.button(label, key=f"ex_{label}", type="tertiary"):
-                ss.question = text
         question = st.text_area(
             "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
         )
+        # 추천 질문은 입력창 아래 한 줄 (누르면 입력창을 채움 — 콜백이라 입력창보다 먼저 바뀜)
+        with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+            st.markdown(f'<span class="or-hint">{msg.ASK_EXAMPLES_LABEL}</span>', unsafe_allow_html=True)
+            for label, text in msg.ASK_EXAMPLES.items():
+                st.button(label, key=f"ex_{label}", type="tertiary", on_click=ss.__setitem__,
+                          args=("question", text))  # fmt: skip
         st.caption(msg.ASK_MASK_NOTE)
-        with st.expander(msg.ASK_PURPOSE):
-            st.radio(
-                msg.ASK_PURPOSE,
-                msg.ASK_PURPOSES,
-                key="purpose",
-                horizontal=True,
-                label_visibility="collapsed",
-            )
+        # 활용 목적은 펼치지 않고 늘 보이게: 고르는 값이 영리 여부(R등급 반출 안내)에 영향을 줌
+        st.radio(msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True)
 
     if client is not None and not ss.get("form_mode"):
         busy = jobs.busy()
-        if st.button(msg.ASK_BUTTON, type="primary", disabled=not question.strip() or busy):
-            ss.session = PlanSession(client, rules)
-            jobs.start("plan", answer=None, question=question, purpose=ss.get("purpose"))
+        # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
+        if st.button(msg.ASK_BUTTON, type="primary", disabled=busy):
+            if not question.strip():
+                st.warning(msg.ASK_EMPTY)
+            else:
+                ss.session = PlanSession(client, rules)
+                jobs.start("plan", answer=None, question=question, purpose=ss.get("purpose"))
         loop = ss.get("loop")
         agent_log()
         if loop is not None and loop.status == "ask_user" and not busy:
@@ -94,7 +94,7 @@ def ask_view(rules) -> None:
                 if st.button(opt, key=f"opt_{i}"):
                     jobs.start("plan", answer=opt)
             other = st.text_input(msg.ASK_OTHER, key="ask_other")
-            if other and st.button("보내기"):
+            if st.button("보내기") and other.strip():
                 jobs.start("plan", answer=other)
         jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
@@ -105,15 +105,14 @@ def form_view(rules, question: str) -> None:
     """입력 폼 (AI가 없거나 계획을 마치지 못했을 때). 제출하면 같은 plan_check를 거칩니다."""
     st.subheader(msg.FORM_TITLE)
     specs = [d for d in load_spec() if d.metrics]
-    labels = {f"{d.name_ko} — {m}": (d, m) for d in specs for m in d.metrics}
+    # 한 데이터에 지표가 여럿 (유동인구: 방문·거주·근무인구). 화면엔 영어 지표 코드 대신 한글 이름
+    labels = {f"{d.name_ko} · {metric_label(d.id, m)}": (d, m) for d in specs for m in d.metrics}
     default = next(
-        (i for i, k in enumerate(labels) if k.endswith("pop_visit") and "hub" in labels[k][0].id), 0
+        (i for i, (d, m) in enumerate(labels.values()) if d.id == "hub:583" and m == "pop_visit"), 0
     )
     choice = st.selectbox(msg.FORM_METRIC, list(labels), index=default)
     ds, metric = labels[choice]
-    kind = st.radio(
-        msg.FORM_HOW, list(msg.FORM_HOW_OPTIONS), format_func=msg.FORM_HOW_OPTIONS.get, horizontal=True
-    )
+    kind = st.radio(msg.FORM_HOW, list(msg.FORM_HOW_OPTIONS), format_func=msg.FORM_HOW_OPTIONS.get)
     names = list(refs.emd()["emd_nm"])
     island = kind == "islandwide"
     regions = (
@@ -125,16 +124,14 @@ def form_view(rules, question: str) -> None:
     )
     st.write(msg.FORM_WHEN)
     c1, c2 = st.columns(2)
-    start = c1.date_input("시작일", value=date(2024, 11, 28))
-    end = c2.date_input("종료일", value=date(2024, 12, 1))
+    start = c1.date_input(msg.FORM_START, value=date(2024, 11, 28))
+    end = c2.date_input(msg.FORM_END, value=date(2024, 12, 1))
     starts = {}
     if kind == "staggered":
         for r in regions:
-            starts[r] = st.date_input(f"{r} 시작일", value=start, key=f"st_{r}")
-    rain = st.checkbox(
-        "비 온 날 민감도 보기 (기상청 강수, 일 단위 효과 판정)", value=bundle.rain_coverage() is not None
-    )
-    commercial = st.checkbox("영리 목적 (가게 홍보 등)", value=ss.get("purpose") == msg.ASK_PURPOSES[2])
+            starts[r] = st.date_input(msg.FORM_STAGGER_START.format(region=r), value=start, key=f"st_{r}")
+    rain = st.checkbox(msg.FORM_RAIN, value=bundle.rain_coverage() is not None, help=msg.FORM_RAIN_HELP)
+    commercial = st.checkbox(msg.FORM_COMMERCIAL, value=ss.get("purpose") == msg.ASK_PURPOSES[2])
     if st.button(msg.FORM_SUBMIT, type="primary"):
         targets = [
             {"emd_nm": r, "start": (starts.get(r) or start).isoformat(), "end": end.isoformat()}
@@ -196,8 +193,11 @@ def _filter_box(draft, rules) -> None:
         full = len(draft.filters) >= 3  # 넷째를 넣으면 첫째가 말없이 빠지던 것 (2026-11-05 점검)
         if full:
             st.caption(msg.FILTER_MAX)
-        if c1.button(msg.FILTER_ADD, disabled=not word.strip() or full):
-            new = [*draft.filters, DimFilter(column=col, contains=word.strip())]
+        if c1.button(msg.FILTER_ADD, disabled=full):
+            if word.strip():
+                new = [*draft.filters, DimFilter(column=col, contains=word.strip())]
+            else:
+                st.warning(msg.FILTER_EMPTY)
         if draft.filters and c2.button(msg.FILTER_CLEAR):
             new = []
         if new is not None:
