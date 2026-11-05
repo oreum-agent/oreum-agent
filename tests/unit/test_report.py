@@ -29,11 +29,27 @@ CODE = encode(PLAN)
 # ---------------------------------------------------------------- 재방문 코드
 
 
-def test_재방문_코드는_32자이고_되돌리면_같은_계획():
-    assert len(CODE) == 32 and set(CODE) <= set(ALPHABET)
+def test_재방문_코드는_16자이고_되돌리면_같은_계획():
+    """형식 2 (2026-11-05): 손으로 옮겨 적기 쉽게 32자 → 16자 (지역 1~2곳)."""
+    assert len(CODE) == 16 and set(CODE) <= set(ALPHABET)
     assert decode(CODE) == PLAN
     assert decode(format_code(CODE).lower()) == PLAN  # 구분자·소문자 허용
-    assert format_code(CODE).count("-") == 7
+    assert format_code(CODE).count("-") == 3
+
+
+def test_지역이_많거나_시드가_다르면_코드가_조금_길어진다():
+    four = tuple(refs.emd_code(n) for n in ("구좌읍", "성산읍", "표선면", "남원읍"))
+    multi = RevisitPlan(**{**PLAN.__dict__, "kind": "multi", "targets": four})
+    assert len(encode(multi)) == 20 and decode(encode(multi)) == multi
+    odd = RevisitPlan(**{**PLAN.__dict__, "seed": 7})
+    assert decode(encode(odd)) == odd
+
+
+def test_예전_32자_코드도_읽는다():
+    from oreum.report.revisit import _encode_v1
+
+    old = _encode_v1(PLAN)
+    assert len(old) == 32 and decode(old) == PLAN
 
 
 def test_시차_시행_코드도_되돌아온다():
@@ -47,14 +63,14 @@ def test_시차_시행_코드도_되돌아온다():
 
 
 def test_한_글자만_틀려도_알아챈다():
-    for i in range(32):
+    for i in range(len(CODE)):
         for ch in ALPHABET:
             if ch != CODE[i]:
                 with pytest.raises(RevisitCodeError):
                     decode(CODE[:i] + ch + CODE[i + 1 :])
 
 
-@pytest.mark.parametrize(("text", "msg"), [("ABC", "32자"), ("U" * 32, "쓸 수 없는 글자")])
+@pytest.mark.parametrize(("text", "msg"), [("ABC", "16자"), ("U" * 16, "쓸 수 없는 글자")])
 def test_잘못된_모양의_코드(text, msg):
     with pytest.raises(RevisitCodeError, match=msg):
         decode(text)

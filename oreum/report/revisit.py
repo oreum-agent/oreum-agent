@@ -1,23 +1,29 @@
-"""재방문 코드 — 다시 실행하는 데 필요한 설정만 32자에 담습니다 (스키마 설계 12장, docs/idea.md 6장).
+"""재방문 코드 — 다시 실행하는 데 필요한 설정만 짧은 코드에 담습니다 (스키마 설계 12장, docs/idea.md 6장).
 
-32자 Crockford Base32 = 160비트, 마지막 10비트는 CRC-10(오타 검출). 데이터 값이나 값에서 계산한 해시는
-넣지 않으므로 반출 점검 대상이지만 항상 통과합니다. 화면에는 4자씩 8묶음으로 보여 줍니다.
+Crockford Base32, 끝 10비트는 CRC-10(오타 검출). 데이터 값이나 값에서 계산한 해시는 넣지 않으므로
+반출 점검 대상이지만 항상 통과합니다. 화면에는 4자씩 묶어 보여 줍니다.
+
+형식 2 (2026-11-05, 센터 PC에서 손으로 옮겨 적기 쉽게): 필요한 만큼만 담아 길이가 16·20·24·28자.
+지역 1~2곳이면 16자. 순서대로:
 
 | 필드 | 비트 | 내용 |
 | --- | --- | --- |
-| version | 4 | 코드 형식 버전 |
+| version | 3 | 2 |
 | kind | 3 | status/single/multi/staggered/islandwide |
-| dataset | 10 | spec_dict 순번 |
-| metric | 6 | 그 데이터의 지표 순번 |
-| targets | 4 × 6 | 행정동 번호(0~42), 63 = 빈칸 |
+| dataset | 7 | spec_dict 순번 |
+| metric | 4 | 그 데이터의 지표 순번 |
+| n_targets | 3 | 대상 지역 수 (0~4) |
+| targets | n × 6 | 행정동 번호(0~42) |
 | start | 14 | 2015-01-01부터 일수 |
 | length | 8 | 사건 길이(일) 또는 개월 수 |
-| stagger | 3 × 8 | 시차 시행 대상 2~4의 시작일 차이(일) |
+| stagger | (n−1) × 8 | 시차 시행일 때만: 대상 2~4의 시작일 차이(일) |
 | flags | 6 | 방향(2) · 강수(1) · 묶음 B(1) · 영리(1) · 전년 대비(1) |
-| rules_version | 8 | 규칙 파일 버전 |
-| seed | 32 | 난수 시드 |
-| reserved | 11 | 0 |
+| rules_version | 4 | 규칙 파일 버전 |
+| custom_seed | 1 (+32) | 기본 시드가 아니면 1 뒤에 32비트 시드 |
+| (빈 비트) | 나머지 | 0 |
 | crc | 10 | CRC-10 |
+
+형식 1(32자, 시드·빈 칸까지 고정 자리)은 읽기만 합니다 (이미 적어 둔 코드).
 """
 
 from __future__ import annotations
@@ -29,7 +35,10 @@ from oreum.data import refs
 from oreum.schema.common import MAX_TARGETS, Bundle, Direction, Kind
 from oreum.spec import load_spec
 
-VERSION = 1
+VERSION = 1  # 형식 1 (32자, 읽기만)
+VERSION2 = 2
+LENGTHS = (16, 20, 24, 28)  # 형식 2 코드 길이 (4자 묶음)
+DEFAULT_SEED = 20261120  # rules.yaml seed (바뀌면 custom_seed로 담김)
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford Base32 (I·L·O·U 없음)
 EPOCH = date(2015, 1, 1)
 EMPTY = 63
@@ -87,8 +96,8 @@ def _put(value: int, bits: int, name: str) -> int:
     return value
 
 
-def encode(plan: RevisitPlan) -> str:
-    """계획 → 32자 코드 (구분자 없이). 화면 표시는 format_code."""
+def _encode_v1(plan: RevisitPlan) -> str:
+    """형식 1 (32자). 시험에서 예전 코드를 만들 때만 씁니다."""
     specs = load_spec()
     ids = [d.id for d in specs]
     ds = specs[ids.index(plan.dataset_id)]
@@ -112,9 +121,46 @@ def encode(plan: RevisitPlan) -> str:
     return "".join(ALPHABET[(whole >> (5 * i)) & 31] for i in range(31, -1, -1))
 
 
+def encode(plan: RevisitPlan) -> str:
+    """계획 → 형식 2 코드 (구분자 없이, 16~28자). 화면 표시는 format_code."""
+    specs = load_spec()
+    ids = [d.id for d in specs]
+    ds = specs[ids.index(plan.dataset_id)]
+    emd_idx = dict(zip(refs.emd()["emd_cd"], refs.emd()["idx"].astype(int), strict=True))
+    if len(plan.targets) > MAX_TARGETS:
+        raise ValueError(f"대상 지역은 최대 {MAX_TARGETS}곳입니다")
+    parts: list[tuple[int, int, str]] = [
+        (VERSION2, 3, "version"), (KINDS.index(plan.kind), 3, "kind"),
+        (ids.index(plan.dataset_id), 7, "dataset"),
+        (ds.metrics.index(plan.metric_id), 4, "metric"), (len(plan.targets), 3, "n_targets"),
+        *[(emd_idx[c], 6, "target") for c in plan.targets],
+        ((plan.start - EPOCH).days, 14, "start"), (plan.length, 8, "length"),
+    ]  # fmt: skip
+    if plan.kind == "staggered":
+        days = list(plan.stagger_days) + [0] * (len(plan.targets) - 1 - len(plan.stagger_days))
+        parts += [(d, 8, "stagger") for d in days]
+    parts += [
+        (DIRECTIONS.index(plan.direction), 2, "direction"), (int(plan.rain), 1, "rain"),
+        (int(plan.bundle == "B"), 1, "bundle"), (int(plan.commercial), 1, "commercial"),
+        (int(plan.yoy), 1, "yoy"),
+        (plan.rules_version, 4, "rules_version"), (int(plan.seed != DEFAULT_SEED), 1, "custom_seed"),
+    ]  # fmt: skip
+    if plan.seed != DEFAULT_SEED:
+        parts.append((plan.seed, 32, "seed"))
+    used = sum(b for _, b, _ in parts)
+    n_chars = next(n for n in LENGTHS if used + 10 <= 5 * n)
+    payload_bits = 5 * n_chars - 10
+    payload = 0
+    for value, bits, name in parts:
+        payload = (payload << bits) | _put(value, bits, name)
+    payload <<= payload_bits - used  # 남는 비트는 0
+    whole = (payload << 10) | _crc10(payload, payload_bits)
+    return "".join(ALPHABET[(whole >> (5 * i)) & 31] for i in range(n_chars - 1, -1, -1))
+
+
 def format_code(code: str) -> str:
-    """4자씩 8묶음 («7K2M-Q9XD-…»)."""
-    return "-".join(code[i : i + 4] for i in range(0, 32, 4))
+    """4자씩 묶음 («7K2M-Q9XD-…»)."""
+    return "-".join(code[i : i + 4] for i in range(0, len(code), 4))
 
 
 def _normalize(text: str) -> str:
@@ -125,17 +171,20 @@ def _normalize(text: str) -> str:
 def decode(text: str) -> RevisitPlan:
     """코드 → 계획. 구분자·소문자·헷갈리는 글자(I·L→1, O→0)는 받아 줍니다."""
     s = _normalize(text)
-    if len(s) != 32:
-        raise RevisitCodeError(f"재방문 코드는 32자입니다 (입력 {len(s)}자)")
+    if len(s) not in (*LENGTHS, 32):
+        raise RevisitCodeError(f"재방문 코드는 16자입니다 (지역이 많으면 20·24자, 입력 {len(s)}자)")
     bad = [c for c in s if c not in ALPHABET]
     if bad:
         raise RevisitCodeError(f"재방문 코드에 쓸 수 없는 글자가 있습니다: {''.join(sorted(set(bad)))}")
     whole = 0
     for c in s:
         whole = (whole << 5) | ALPHABET.index(c)
+    payload_bits = 5 * len(s) - 10
     payload, crc = whole >> 10, whole & 0x3FF
-    if _crc10(payload, PAYLOAD_BITS) != crc:
+    if _crc10(payload, payload_bits) != crc:
         raise RevisitCodeError("재방문 코드가 맞지 않습니다. 잘못 적은 글자가 있는지 확인해 주세요")
+    if len(s) != 32:
+        return _decode_v2(payload, payload_bits)
     values = {}
     shift = PAYLOAD_BITS
     for name, bits in FIELDS:
@@ -161,4 +210,39 @@ def decode(text: str) -> RevisitPlan:
         stagger_days=tuple(values[f"s{i}"] for i in range(1, 1 + n_stagger)),
         direction=direction, rain=bool(values["rain"]), bundle="B" if values["bundle_b"] else "A",
         commercial=bool(values["commercial"]), yoy=bool(values["yoy"]),
+    )  # fmt: skip
+
+
+def _decode_v2(payload: int, payload_bits: int) -> RevisitPlan:
+    pos = payload_bits
+
+    def take(bits: int) -> int:
+        nonlocal pos
+        pos -= bits
+        if pos < 0:
+            raise RevisitCodeError("재방문 코드가 맞지 않습니다. 잘못 적은 글자가 있는지 확인해 주세요")
+        return (payload >> pos) & ((1 << bits) - 1)
+
+    if (version := take(3)) != VERSION2:
+        raise RevisitCodeError(f"이 앱이 모르는 코드 형식입니다 (버전 {version})")
+    specs = load_spec()
+    code_by_idx = dict(zip(refs.emd()["idx"].astype(int), refs.emd()["emd_cd"], strict=True))
+    try:
+        kind = KINDS[take(3)]
+        ds = specs[take(7)]
+        metric = ds.metrics[take(4)]
+        n = take(3)
+        targets = tuple(code_by_idx[take(6)] for _ in range(n))
+        start, length = EPOCH + timedelta(days=take(14)), take(8)
+        stagger = tuple(take(8) for _ in range(n - 1)) if kind == "staggered" else ()
+        direction = DIRECTIONS[take(2)]
+    except (IndexError, KeyError) as e:
+        raise RevisitCodeError("재방문 코드가 이 앱의 데이터 목록과 맞지 않습니다") from e
+    rain, bundle_b, commercial, yoy = (bool(take(1)) for _ in range(4))
+    rules_version = take(4)
+    seed = take(32) if take(1) else DEFAULT_SEED
+    return RevisitPlan(
+        kind=kind, dataset_id=ds.id, metric_id=metric, targets=targets, start=start, length=length,
+        rules_version=rules_version, seed=seed, stagger_days=stagger, direction=direction, rain=rain,
+        bundle="B" if bundle_b else "A", commercial=commercial, yoy=yoy,
     )  # fmt: skip

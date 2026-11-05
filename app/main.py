@@ -28,7 +28,6 @@ from oreum.pipeline import clear_runs, draft_from_revisit, list_runs  # noqa: E4
 from oreum.plan.check import plan_check  # noqa: E402
 from oreum.report.revisit import RevisitCodeError, decode  # noqa: E402
 from oreum.rules import default_rules  # noqa: E402
-from oreum.spec import get_spec  # noqa: E402
 
 _loading.empty()
 ss = st.session_state
@@ -46,7 +45,13 @@ STEP_INDEX = {"ask": 0, "review": 0, "get": 1, "result": 2}
 def header() -> None:
     cov = bundle.coverage()
     period = msg.DATA_PERIOD.format(start=cov[0], end=cov[1]) if cov else msg.DATA_NONE
-    ai = msg.AI_ON.format(name=model_options().get(model, {}).get("name", model)) if ss.client else msg.AI_OFF
+    name = model_options().get(model, {}).get("name", model)
+    if ss.client:
+        ai = msg.AI_ON.format(name=name)
+    elif not read_env(KEY_OF[provider_of(model)]):  # 고른 모델의 회사 키가 없음 (GPT인데 OpenAI 키 없음)
+        ai = msg.AI_NO_KEY.format(name=name, key=msg.SETTING_AI_KEYS[provider_of(model)])
+    else:
+        ai = msg.AI_OFF
     ui.header(f"{period} · {ai}")
     ui.steps(STEP_INDEX[ss.step])
 
@@ -78,39 +83,43 @@ def sidebar() -> None:
                     del ss[k]
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
-        code = st.text_input(msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-…")
-        if code:
+        # 입력칸 + «불러오기» (Enter 없이 버튼만 누르면 됨 — 누르는 순간 입력값이 함께 넘어감).
+        # 버튼을 «빈 칸이면 잠금»으로 두면 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 채로 눌려 반응이 없음.
+        c1, c2 = st.columns([5, 3], vertical_alignment="bottom", gap="small")
+        code = c1.text_input(
+            msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-XXXX-XXXX"
+        )
+        if c2.button(msg.SIDEBAR_REVISIT_GO, key="revisit_go"):
             try:
+                if not code.strip():
+                    raise RevisitCodeError(msg.REVISIT_EMPTY)
                 plan = decode(code)
             except RevisitCodeError as e:
                 st.error(str(e))
             else:
-                spec = get_spec(plan.dataset_id)
-                unit = "일" if spec.period == "D" else "개월"
-                kind = msg.KIND_SHORT[plan.kind]
-                st.caption(
-                    msg.REVISIT_PREVIEW.format(
-                        kind=kind, data=spec.name_ko, start=plan.start, length=plan.length, unit=unit
-                    )
-                )
-                if st.button(msg.SIDEBAR_REVISIT_GO):
-                    draft = draft_from_revisit(plan)
-                    ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
-                    ss.bundle_pref = plan.bundle
-                    st.toast(msg.REVISIT_LOADED)
-                    st.rerun()
+                draft = draft_from_revisit(plan)
+                ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
+                ss.bundle_pref = plan.bundle
+                st.toast(msg.REVISIT_LOADED)
+                st.rerun()
         _past_runs()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
         st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)
         keys = {p: (KEY_OF[p], label) for p, label in msg.SETTING_AI_KEYS.items()}
         keys["hub"] = ("JEJU_HUB_KEY", msg.SETTING_HUB_KEY)  # 센터가 자기 허브 키를 넣음
-        for provider, (name, label) in keys.items():
-            st.caption(f"{label} · " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
-            key = st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
-            if key and st.button(msg.SETTING_AI_KEY_SAVE, key=f"save_{provider}"):
-                write_env(name, key)
-                st.success(msg.SETTING_AI_KEY_DONE)
+        with st.expander(msg.SETTING_KEYS):  # 키 칸 3개를 접어 둠 (센터 담당자가 처음 한 번 넣음)
+            for provider, (name, label) in keys.items():
+                st.caption(f"{label} · " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
+                key = st.text_input(
+                    label, type="password", key=f"key_{provider}", label_visibility="collapsed"
+                )
+                if st.button(msg.SETTING_AI_KEY_SAVE, key=f"save_{provider}"):
+                    if key.strip():
+                        write_env(name, key.strip())
+                        st.success(msg.SETTING_AI_KEY_DONE)
+                    else:
+                        st.warning(msg.SETTING_KEY_EMPTY)
         options = model_options()
         models = list(options)
         default = default_model(default_rules().llm.model)
@@ -118,7 +127,10 @@ def sidebar() -> None:
             msg.SETTING_MODEL,
             models,
             index=models.index(default) if default in models else 0,
-            format_func=lambda m: msg.SETTING_MODEL_OPTION.format(**options[m]),
+            format_func=lambda m: (
+                msg.SETTING_MODEL_OPTION.format(**options[m])
+                + ("" if read_env(KEY_OF[options[m]["provider"]]) else msg.SETTING_MODEL_NO_KEY)
+            ),
             key="model",
         )
         with st.expander(msg.CLEAR_RUNS):

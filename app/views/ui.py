@@ -51,6 +51,8 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
            border-radius: 999px; margin-right: 10px;}
 .or-verdict {display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0.2rem 0 0.6rem;}
 .or-verdict b {font-size: 1.25rem; font-weight: 600;}
+[data-testid="InputInstructions"] {display: none;}
+.or-hint {font-size: 0.85rem; color: #5F635F; margin-right: 2px;}
 .or-progress {height: 6px; border-radius: 3px; background: #E3E5E1; overflow: hidden; margin: 4px 0 8px;}
 .or-progress i {display: block; height: 100%; background: #0F6E56;}
 </style>

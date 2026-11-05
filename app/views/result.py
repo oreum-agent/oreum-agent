@@ -50,8 +50,11 @@ def _center_box(draft, check) -> None:
             msg.GET_TABLE_SAVE, buf.getvalue().encode("utf-8-sig"), "오름_조회표.csv", "text/csv"
         )
     folder = st.text_input(msg.GET_FOLDER, key="center_dir", placeholder=msg.GET_FOLDER_HINT)
-    if st.button(msg.GET_FOLDER_CHECK, disabled=not folder):
+    if st.button(msg.GET_FOLDER_CHECK):  # 빈 칸이어도 잠그지 않음 (치는 중엔 잠긴 채라 눌리지 않음)
         path = Path(folder.strip().strip('"'))
+        if not folder.strip():
+            st.warning(msg.GET_FOLDER_EMPTY)
+            return
         if not path.is_dir():
             st.error(msg.GET_FOLDER_MISSING)
             return
