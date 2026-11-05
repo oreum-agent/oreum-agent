@@ -80,3 +80,4 @@ uv run python scripts/build_package.py                                          
 
 - 데이터 출처: 제주데이터허브(공개 데이터), 제주빅데이터센터(명세서 구조를 따른 가상 데이터)
 - 사용 AI: Anthropic Claude (계획·설명 단계), 개발 도구 Claude Code
+- 화면 글꼴: Pretendard 1.3.9 (Kil Hyung-jin, SIL Open Font License 1.1) — `app/static/fonts/`, 라이선스 전문은 `Pretendard-LICENSE.txt`
