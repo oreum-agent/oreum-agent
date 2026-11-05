@@ -148,6 +148,8 @@ def test_효과_판정_문장에는_판정_단계와_숫자_종류가_붙는다(
     assert text.startswith(("근거 강함", "근거 약함", "근거 없음"))
     assert {n.kind for n in nums} >= {"pct", "rank"}
     assert "p =" not in text  # 통계 용어는 «자세히»에만 (2026-11-05 점검)
+    # 화면 타일과 같은 «N번 중 k번꼴» (예전 «견주어 1위»는 지역 순위로 읽혔음, 화면 점검 B10)
+    assert f"{res.n_placebo + 1}번 중" in text and "위)" not in text
     assert not any(n.kind in {"level", "count"} for n in nums)
 
 

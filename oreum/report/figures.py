@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import io
+import sys
 import warnings
 from datetime import date
 
@@ -71,7 +72,16 @@ def _date_axis(ax) -> None:
 
     loc = AutoDateLocator(minticks=4, maxticks=8)
     ax.xaxis.set_major_locator(loc)
-    ax.xaxis.set_major_formatter(ConciseDateFormatter(loc))
+    # 기본은 «Sep·Oct» 같은 영어 달 이름이라 한국어로 (연·월·일·시·분·초 단계별 형식).
+    # 앞자리 0 빼기는 윈도우 «%#m», 그 밖 «%-m»
+    m, d = ("%#m", "%#d") if sys.platform == "win32" else ("%-m", "%-d")
+    fmt = ConciseDateFormatter(
+        loc,
+        formats=["%Y년", f"{m}월", f"{d}일", "%H:%M", "%H:%M", "%S초"],
+        zero_formats=["", "%Y년", f"{m}월", f"{m}월 {d}일", "%H:%M", "%H:%M"],
+        offset_formats=["", "%Y년", f"%Y년 {m}월", f"%Y년 {m}월 {d}일", "%Y-%m-%d", "%Y-%m-%d %H:%M"],
+    )
+    ax.xaxis.set_major_formatter(fmt)
 
 
 def index_figure(

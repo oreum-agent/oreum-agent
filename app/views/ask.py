@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import streamlit as st
 from views import jobs, ui
 
 from oreum.data import bundle, refs
-from oreum.pipeline import hub_gap
-from oreum.plan.check import plan_check
+from oreum.pipeline import hub_gap, plan_summary, pre_event_days
+from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
 from oreum.report import messages as msg
@@ -18,9 +18,69 @@ from oreum.spec import get_spec, load_spec, metric_label
 
 ss = st.session_state
 
+# AI가 꺼져 있을 때 «추천»을 누르면 폼에 채우는 사례 (이름은 msg.FORM_EXAMPLES·ASK_EXAMPLES와 같음)
+PRESETS = {
+    "방어축제": ("hub:583", "pop_visit", "single", ["대정읍"], date(2024, 11, 28), date(2024, 12, 1)),
+    "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2026, 1, 1), date(2026, 6, 30)),
+    "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
+}
+
 
 def _set_plan(draft, check) -> None:
     ss.draft, ss.check, ss.step = draft, check, "review"
+
+
+def _metric_labels() -> dict[str, tuple]:
+    """폼의 «데이터 · 지표» 목록. 읍면동끼리 견줄 수 있는 데이터만 (2026-11-05 화면 점검: 169개 → 56개),
+    바로 되는 내장 허브 데이터와 센터 CSV가 필요한 데이터를 앞에 표시합니다."""
+    out = {}
+    for d in load_spec():
+        if not d.metrics or not analyzable(d):
+            continue
+        tag = msg.FORM_TAG_READY if d.source == "hub" else msg.FORM_TAG_CENTER
+        name = d.name_ko
+        if name.endswith(("_v01", "_v02")):  # 내부 버전 이름 대신 자료 기간 (끝난 v01, 이어지는 v02)
+            name = f"{name[:-4]} ({d.available_from or '?'}~{d.available_to or ''})"
+        for m in d.metrics:
+            out[f"{tag} {name} · {metric_label(d.id, m)}"] = (d, m)
+    return out
+
+
+def _fill_form(ds_id, metric, kind, regions, start, end, starts=None, rain=None) -> None:
+    """폼 칸을 채웁니다 (추천 사례, «계획 고치기», AI가 넘긴 초안). 폼이 그려지기 전에만 부릅니다."""
+    label = next((k for k, (d, m) in _metric_labels().items() if d.id == ds_id and m == metric), None)
+    if label is not None:
+        ss.f_metric = label
+    ss.f_kind = kind
+    ss.f_regions = list(regions)
+    if regions:
+        ss.f_one = regions[0]
+    ss.f_start, ss.f_end = start, end
+    for r, s in (starts or {}).items():
+        ss[f"st_{r}"] = s
+    if rain is not None:
+        ss.f_rain = rain
+
+
+def _fill_from_draft(draft, *, with_question: bool = True) -> None:
+    t = draft.targets
+    start = min(x.start for x in t) if t else draft.fetch_range.start
+    end = max(x.end for x in t) if t else draft.fetch_range.end
+    starts = {x.emd_nm: x.start for x in t} if draft.kind == "staggered" else None
+    _fill_form(draft.dataset_ids[0], draft.metric_id, draft.kind, [x.emd_nm for x in t], start, end,
+               starts, draft.rain.use)  # fmt: skip
+    if with_question:  # 질문 칸·활용 목적이 이미 그려진 실행에서는 바꿀 수 없음
+        if not draft.question.startswith("("):
+            ss.question = draft.question
+        if draft.commercial:
+            ss.purpose = msg.ASK_PURPOSES[2]
+
+
+def _use_example(label: str, text: str, fill: bool) -> None:
+    """«추천» 버튼 (콜백이라 입력칸이 그려지기 전에 바뀜). AI가 없으면 폼도 그 사례로 채웁니다."""
+    ss.question = text
+    if fill and label in PRESETS:
+        _fill_form(*PRESETS[label])
 
 
 def _after_loop(res) -> None:
@@ -29,8 +89,8 @@ def _after_loop(res) -> None:
         _set_plan(res.draft, res.check)
     elif res.status == "form_mode":
         ss.form_mode = True
-        if res.draft is not None:
-            ss.form_seed = res.draft
+        if res.draft is not None:  # AI가 세우다 만 계획을 폼에 채워 이어서 고치게
+            _fill_from_draft(res.draft, with_question=False)
         if ss.get("client") is not None:
             st.warning(msg.ASK_FORM_FALLBACK)
 
@@ -63,21 +123,23 @@ def ask_view(rules) -> None:
     _intro()
     if "question" not in ss:
         ss.question = ""
+    ai = client is not None and not ss.get("form_mode")
     with ui.card(msg.CARD_ASK):
         question = st.text_area(
             "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
         )
-        # 추천 질문은 입력창 아래 한 줄 (누르면 입력창을 채움 — 콜백이라 입력창보다 먼저 바뀜)
+        # 추천 질문은 입력창 아래 한 줄. AI가 없으면 폼을 그 사례로 채움 (예전엔 질문 칸만 바뀌어 헷갈렸음)
+        examples = msg.ASK_EXAMPLES if ai else msg.FORM_EXAMPLES
         with st.container(horizontal=True, gap="small", vertical_alignment="center"):
             st.markdown(f'<span class="or-hint">{msg.ASK_EXAMPLES_LABEL}</span>', unsafe_allow_html=True)
-            for label, text in msg.ASK_EXAMPLES.items():
-                st.button(label, key=f"ex_{label}", type="tertiary", on_click=ss.__setitem__,
-                          args=("question", text))  # fmt: skip
-        st.caption(msg.ASK_MASK_NOTE)
-        # 활용 목적은 펼치지 않고 늘 보이게: 고르는 값이 영리 여부(R등급 반출 안내)에 영향을 줌
+            for label, text in examples.items():
+                st.button(label, key=f"ex_{label}", type="tertiary", on_click=_use_example,
+                          args=(label, text, not ai))  # fmt: skip
+        st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_FORM_NOTE)
+        # 활용 목적은 늘 보이게: 영리 여부(R등급 반출 안내)도 여기서 정함 (폼의 «영리» 체크는 없앰)
         st.radio(msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True)
 
-    if client is not None and not ss.get("form_mode"):
+    if ai:
         busy = jobs.busy()
         # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
         if st.button(msg.ASK_BUTTON, type="primary", disabled=busy):
@@ -101,51 +163,104 @@ def ask_view(rules) -> None:
     form_view(rules, question)
 
 
+def _clamp(key: str, lo: date | None, hi: date | None) -> None:
+    """날짜 칸 값이 고를 수 있는 범위 밖이면 끝으로 당김 (데이터를 바꾸면 범위가 달라짐)."""
+    v = ss.get(key)
+    if v is None:
+        return
+    if lo is not None and v < lo:
+        ss[key] = lo
+    if hi is not None and v > hi:
+        ss[key] = hi
+
+
 def form_view(rules, question: str) -> None:
-    """입력 폼 (AI가 없거나 계획을 마치지 못했을 때). 제출하면 같은 plan_check를 거칩니다."""
+    """입력 폼 (AI가 없거나 계획을 마치지 못했거나 «계획 고치기»). 제출하면 같은 plan_check를 거칩니다.
+
+    칸마다 key가 있어 «계획 고치기»로 돌아오면 지금 계획 값이 채워집니다 (예전엔 기본값으로 돌아갔음).
+    """
     st.subheader(msg.FORM_TITLE)
-    specs = [d for d in load_spec() if d.metrics]
-    # 한 데이터에 지표가 여럿 (유동인구: 방문·거주·근무인구). 화면엔 영어 지표 코드 대신 한글 이름
-    labels = {f"{d.name_ko} · {metric_label(d.id, m)}": (d, m) for d in specs for m in d.metrics}
-    default = next(
-        (i for i, (d, m) in enumerate(labels.values()) if d.id == "hub:583" and m == "pop_visit"), 0
-    )
-    choice = st.selectbox(msg.FORM_METRIC, list(labels), index=default)
-    ds, metric = labels[choice]
-    kind = st.radio(msg.FORM_HOW, list(msg.FORM_HOW_OPTIONS), format_func=msg.FORM_HOW_OPTIONS.get)
-    names = list(refs.emd()["emd_nm"])
-    island = kind == "islandwide"
-    regions = (
-        []
-        if island
-        else st.multiselect(
-            msg.FORM_WHERE, names, default=["대정읍"], max_selections=4, placeholder=msg.FORM_WHERE_HINT
+    labels = _metric_labels()
+    if ss.get("f_metric") not in labels:
+        ss.f_metric = next(
+            (k for k, (d, m) in labels.items() if d.id == "hub:583" and m == "pop_visit"), next(iter(labels))
         )
-    )
+    choice = st.selectbox(msg.FORM_METRIC, list(labels), key="f_metric", placeholder=msg.FORM_PICK)
+    ds, metric = labels[choice]
+    # 인터넷 보충을 끈 허브 데이터는 내장 기간 안에서만 됨 → 고를 수 있는 날짜와 «제주 전체»에 미리 표시
+    builtin_only = ds.source == "hub" and not ss.get("allow_network")
+    cov = bundle.coverage() if builtin_only else None
+
+    def how(k: str) -> str:
+        return msg.FORM_HOW_OPTIONS[k] + (msg.FORM_NEED_NET if k == "islandwide" and builtin_only else "")
+
+    ss.setdefault("f_kind", "single")
+    kind = st.radio(msg.FORM_HOW, list(msg.FORM_HOW_OPTIONS), format_func=how, key="f_kind")
+    names = list(refs.emd()["emd_nm"])
+    regions: list[str] = []
+    if kind == "single":  # 한 곳은 하나만 고르는 칸 (여러 개 고르는 칸에 1곳 제한을 걸면 영어 안내가 뜸)
+        if ss.get("f_one") not in names:
+            ss.f_one = (ss.get("f_regions") or ["대정읍"])[0]
+        regions = [st.selectbox(msg.FORM_WHERE_BY_KIND[kind], names, key="f_one")]
+    elif kind != "islandwide":
+        ss.setdefault("f_regions", ["대정읍"])
+        regions = st.multiselect(
+            msg.FORM_WHERE_BY_KIND[kind], names, key="f_regions", placeholder=msg.FORM_WHERE_HINT
+        )
+
+    lo, hi = cov if cov else (None, None)
     st.write(msg.FORM_WHEN)
-    c1, c2 = st.columns(2)
-    start = c1.date_input(msg.FORM_START, value=date(2024, 11, 28))
-    end = c2.date_input(msg.FORM_END, value=date(2024, 12, 1))
-    starts = {}
-    if kind == "staggered":
-        for r in regions:
-            starts[r] = st.date_input(msg.FORM_STAGGER_START.format(region=r), value=start, key=f"st_{r}")
-    rain = st.checkbox(msg.FORM_RAIN, value=bundle.rain_coverage() is not None, help=msg.FORM_RAIN_HELP)
-    commercial = st.checkbox(msg.FORM_COMMERCIAL, value=ss.get("purpose") == msg.ASK_PURPOSES[2])
+    if cov:
+        days = pre_event_days(rules)
+        note = msg.FORM_RANGE.format(start=cov[0], end=cov[1])
+        if kind in EFFECT_KINDS:
+            note += msg.FORM_RANGE_EFFECT.format(effect_from=cov[0] + timedelta(days=days), days=days)
+        st.caption(note)
+    if ds.period == "M":
+        st.caption(msg.FORM_MONTHLY)
+    ss.setdefault("f_start", date(2024, 11, 28))
+    ss.setdefault("f_end", date(2024, 12, 1))
+    _clamp("f_start", lo, hi)
+    _clamp("f_end", lo, hi)
+    starts: dict[str, date | None] = {}
+    if kind == "staggered":  # 지역별 시작일만 받음 (공통 시작일을 두면 모두 같은 날로 채워져 늘 막혔음)
+        st.caption(msg.FORM_STAGGER_NOTE)
+        cols = st.columns(max(1, min(len(regions), 4)))
+        for i, r in enumerate(regions):
+            ss.setdefault(f"st_{r}", None)
+            _clamp(f"st_{r}", lo, hi)
+            starts[r] = cols[i % len(cols)].date_input(
+                msg.FORM_STAGGER_START.format(region=r), key=f"st_{r}", min_value=lo, max_value=hi
+            )
+        end = st.date_input(msg.FORM_END_ONLY, key="f_end", min_value=lo, max_value=hi)
+        start = min((s for s in starts.values() if s), default=end)
+    else:
+        c1, c2 = st.columns(2)
+        start = c1.date_input(msg.FORM_START, key="f_start", min_value=lo, max_value=hi)
+        end = c2.date_input(msg.FORM_END, key="f_end", min_value=lo, max_value=hi)
+    rain = False
+    if ds.period == "D":  # 강수는 하루 단위 데이터만
+        ss.setdefault("f_rain", bundle.rain_coverage() is not None)
+        rain = st.checkbox(msg.FORM_RAIN, key="f_rain", help=msg.FORM_RAIN_HELP)
     if st.button(msg.FORM_SUBMIT, type="primary"):
+        empty = [r for r in regions if kind == "staggered" and starts.get(r) is None]
+        if empty:
+            st.error(msg.FORM_STAGGER_EMPTY.format(region=empty[0]))
+            return
         targets = [
             {"emd_nm": r, "start": (starts.get(r) or start).isoformat(), "end": end.isoformat()}
             for r in regions
         ]
+        island = kind == "islandwide"
         form = {
             "kind": kind,
             "metric_id": metric,
             "dataset_ids": [ds.id],
             "period": ds.period,
-            "targets": targets,
+            "targets": [] if island else targets,
             "period_range": {"start": start.isoformat(), "end": end.isoformat()} if island else None,
             "direction": "two",
-            "commercial": commercial,
+            "commercial": ss.get("purpose") == msg.ASK_PURPOSES[2],
             "rain_use": rain,
         }
         try:
@@ -206,24 +321,41 @@ def _filter_box(draft, rules) -> None:
             st.rerun()
 
 
+def _when(draft) -> str:
+    """사건(또는 보는) 기간. 지역마다 다르면 지역별로 (받을 기간은 아래 한 줄에 따로)."""
+    spans = {(t.start, t.end) for t in draft.targets}
+    if not spans:
+        return f"{draft.fetch_range.start} ~ {draft.fetch_range.end}"
+    if len(spans) == 1:
+        a, b = next(iter(spans))
+        return f"{a} ~ {b}"
+    return "  \n".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in draft.targets)
+
+
 def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
     st.subheader(msg.REVIEW_TITLE)
     with ui.card(msg.CARD_PLAN):
-        st.caption(msg.md(f"«{draft.question}» · {msg.KIND_TEXT[draft.kind]}"))
+        # 질문을 적지 않았으면 «(폼 입력)» 대신 계획 한 줄
+        shown = plan_summary(draft) if draft.question.startswith("(") else draft.question
+        st.caption(msg.md(f"«{shown}» · {msg.KIND_TEXT[draft.kind]}"))
         names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
-        where = ", ".join(f"{t.emd_nm} ({t.start}~{t.end})" for t in draft.targets) or msg.FORM_ISLAND
+        where = ", ".join(t.emd_nm for t in draft.targets) or msg.FORM_ISLAND
         c1, c2, c3 = st.columns(3)
         metric = metric_label(draft.dataset_ids[0], draft.metric_id)
-        rng = f"받을 기간 {check.fetch_range.start} ~ {check.fetch_range.end}"
+        when = msg.CARD_PLAN_WHEN_EFFECT if draft.kind in EFFECT_KINDS else msg.CARD_PLAN_WHEN_STATUS
         c1.markdown(f"**{msg.CARD_PLAN_WHAT}**  \n{names}  \n지표 {metric}")
         c2.markdown(msg.md(f"**{msg.CARD_PLAN_WHERE}**  \n{where}"))
-        c3.markdown(msg.md(f"**{msg.CARD_PLAN_WHEN}**  \n{rng}"))
-        st.caption(
-            f"파일: {msg.FILES_TEXT.format(auto=check.files.auto, manual=check.files.manual)} · "
-            f"예상: {msg.CAP_TEXT[check.expected.cap]}"
-        )
+        c3.markdown(msg.md(f"**{when}**  \n{_when(draft)}"))
+        data = msg.DATA_CENTER.format(n=check.files.manual) if check.files.manual else msg.DATA_READY
+        rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
+        st.caption(msg.md(f"{data} · {msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])}  \n{rng}"))
+    if draft.period == "M" and draft.targets:  # 하루 단위로 고른 날짜가 달로 뭉개짐을 미리 알림
+        a, b = min(t.start for t in draft.targets), max(t.end for t in draft.targets)
+        if a.day != 1 or (b + timedelta(days=1)).day != 1:
+            span = {"start": f"{a.year}년 {a.month}월", "end": f"{b.year}년 {b.month}월"}
+            st.warning(msg.PLAN_MONTHLY.format(**span))
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
     network = bool(ss.get("allow_network"))
@@ -240,13 +372,17 @@ def review_view(rules) -> None:
     if ss.get("loop") is not None and ss.loop.revisions:
         st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤습니다 · 도구 {ss.loop.tool_calls}번 사용")
     c1, c2 = st.columns([1, 1])
-    if c1.button(msg.REVIEW_AGAIN):
-        for k in ("draft", "check", "loop", "session", "form_mode"):
+    if c1.button(msg.REVIEW_AGAIN):  # 지금 계획 값을 폼에 채워 돌아감 (예전엔 처음부터 다시 입력)
+        _fill_from_draft(draft)
+        for k in ("draft", "check", "loop", "session"):
             ss.pop(k, None)
-        ss.step = "ask"
+        ss.form_mode, ss.step = True, "ask"
         st.rerun()
     if not check.ok or block:
         st.caption(msg.REVIEW_BLOCKED)
-    if c2.button(msg.REVIEW_GO, type="primary", disabled=not check.ok or bool(block)):
-        ss.step = "get"
+    # 받을 센터 파일이 없으면 «② 받기»에서 한 번 더 누르지 않고 바로 분석
+    auto = not check.files.manual or bool(ss.get("synthetic"))
+    go = msg.REVIEW_GO_RUN if auto else msg.REVIEW_GO
+    if c2.button(go, type="primary", disabled=not check.ok or bool(block)):
+        ss.step, ss.auto_run = "get", auto
         st.rerun()

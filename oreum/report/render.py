@@ -113,6 +113,13 @@ def source_label(inp: ReportInput, rules: Rules) -> str:
     return f"제주데이터허브, {inp.dataset_name}({start}~{end})"
 
 
+def chance_k(e) -> int | None:
+    """«가짜 사건까지 N+1번 중 k번꼴»의 k. 화면 타일·설명 문장·보고서가 같은 값을 씁니다."""
+    if e.p is not None:
+        return max(1, round(e.p * (e.n_placebo + 1)))
+    return e.placebo_z_summary.rank if e.placebo_z_summary else None
+
+
 def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     """결과 → 문장과 그 안의 숫자(종류 포함). 인과 표현은 효과 판정에서만, 그것도 판정 단계와 함께."""
     out: list[tuple[str, list[Number]]] = []
@@ -123,12 +130,12 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
             out.append((f"{VERDICT_KO[e.verdict]}: {reasons}.", []))
         else:
             more = "많았습니다" if e.effect_pct >= 0 else "적었습니다"
-            rank = e.placebo_z_summary.rank if e.placebo_z_summary else None
+            k = chance_k(e)
             nums = [Number(value=abs(e.effect_pct), kind="pct")]  # p는 «자세히»에만 (화면 설계 원칙 3)
             text = f"{VERDICT_KO[e.verdict]}: 사건 기간에 비교 지역보다 {abs(e.effect_pct):.1f}% {more}"
-            if rank is not None:
-                text += f" (가짜 사건 {e.n_placebo}개와 견주어 {rank}위)"
-                nums += [Number(value=rank, kind="rank"), Number(value=e.n_placebo, kind="scalar")]
+            if k is not None:  # 화면 타일과 같은 말로 (예전 «40개와 견주어 1위»는 지역 순위로 읽혔음)
+                text += f" (실제 사건만큼 튀는 경우는 {e.n_placebo + 1}번 중 {k}번꼴)"
+                nums += [Number(value=k, kind="rank"), Number(value=e.n_placebo + 1, kind="scalar")]
             out.append((text + ".", nums))
     s = inp.status
     if s is not None:

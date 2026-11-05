@@ -94,7 +94,7 @@ KIND_TEXT = {
     "single": "효과 판정 — 한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
     "multi": "효과 판정 — 여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
     "staggered": "효과 판정 — 지역마다 시작한 때가 달라, 시작한 순서대로 비교합니다",
-    "status": "현황 — 추이와 전년 대비, 43곳 중 순위를 봅니다",
+    "status": "현황 — 추이와 전년 대비, 다른 읍면동과 견준 순위를 봅니다",
     "islandwide": "이례성 — 제주 전체가 예년 같은 기간과 얼마나 달랐는지 봅니다 (원인은 말하지 않습니다)",
 }
 CAP_TEXT = {
@@ -103,9 +103,12 @@ CAP_TEXT = {
     "undecidable": "이 계획으로는 판단할 수 없습니다",
     "status_only": "현황(과 이례성)만 볼 수 있습니다",
 }
-FILES_TEXT = "자동 {auto}개 · 센터에서 받을 파일 {manual}개"
+DATA_READY = "필요한 데이터: 내장 허브 데이터 (바로 분석)"
+DATA_CENTER = "필요한 데이터: 센터에서 CSV {n}개를 받아야 합니다"
+CAP_LABEL = "나올 수 있는 결과: {cap}"
 REVIEW_GO = "이 계획으로 진행"
-REVIEW_AGAIN = "다시 묻기"
+REVIEW_AGAIN = "계획 고치기"
+REVIEW_GO_RUN = "이 계획으로 분석"
 REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없습니다."
 
 # ② 받기
@@ -113,12 +116,19 @@ GET_TITLE = "데이터 받기"
 GET_HUB_OK = "내장 허브 데이터로 분석합니다 ({start} ~ {end})"
 GET_CENTER_FILES = "센터 시스템에서 받을 파일 {n}개 — 받은 CSV를 한 폴더에 모아 경로를 넣어 주세요"
 GET_CENTER_HOW = (
-    "이 계획에는 센터 데이터가 필요합니다. 오름은 센터 시스템을 직접 조회할 수 없어서, "
-    "이 분석실 PC의 **데이터 조회 시스템**에서 아래 조회표대로 CSV를 내려받아 한 폴더에 모아 주세요. "
-    "기간은 한 번에 한 달씩, 읍면동과 업종 같은 칸은 고르지 말고 전체로 받으면 됩니다 "
-    "(전체 읍면동이 한 파일로 받아지고, 거르기는 오름이 합니다). "
-    "받을 파일이 많으면 «조회표 저장»으로 저장해 센터 운영자에게 미리 받아 달라고 요청할 수도 있습니다. "
-    "파일 이름은 바꾸지 않아도 오름이 내용을 보고 알아봅니다. 원본 CSV는 이 PC 밖으로 나가지 않습니다."
+    "1. 이 PC의 **데이터 조회 시스템**에서 아래 조회표대로 CSV를 내려받습니다. "
+    "한 번에 한 달씩, 읍면동·업종 칸은 고르지 말고 전체로 받습니다.\n"
+    "2. 받은 CSV를 한 폴더에 모읍니다. 파일 이름은 바꾸지 않아도 됩니다.\n"
+    "3. 그 폴더 경로를 아래에 넣고 «폴더 확인»을 누릅니다."
+)
+GET_CENTER_NOTE = (
+    "오름은 센터 시스템을 직접 조회하지 않습니다. 받을 파일이 많으면 «조회표 저장»으로 저장해 "
+    "센터 운영자에게 미리 받아 달라고 요청할 수 있습니다. "
+    "업종 거르기는 오름이 하고, 원본 CSV는 이 PC 밖으로 나가지 않습니다."
+)
+GET_FOLDER_HELP = (
+    "경로 찾기: 파일 탐색기에서 CSV 폴더를 연 뒤 위쪽 주소창을 누르면 경로가 글자로 바뀝니다. "
+    "그대로 복사(Ctrl+C)해 여기에 붙여 넣으세요(Ctrl+V)."
 )
 GET_TABLE_TITLE = "조회표 — 받을 CSV {n}개 (받음 {done}개)"
 GET_TABLE_SAVE = "조회표 저장 (CSV)"
@@ -128,6 +138,9 @@ GET_FOLDER_HINT = r"예) C:\Users\사용자\Downloads\오름"
 GET_FOLDER_CHECK = "폴더 확인"
 GET_FOLDER_MISSING = "폴더를 찾을 수 없습니다. 경로를 다시 확인해 주세요."
 GET_TABLE_ROW = "{name}: {total}개월 중 {done}개월 확인"
+GET_MONTH_MAYBE = (
+    "{month} 파일을 찾지 못했습니다. 아래 «알아보지 못한 파일»이 그 달일 수 있으니 먼저 연결해 보세요."
+)
 GET_MONTH_MISSING = "{month} 파일이 없습니다. 같은 조건으로 받아 폴더에 넣고 «폴더 확인»을 다시 눌러 주세요."
 GET_NO_FILES = "이 데이터의 파일을 찾지 못했습니다."
 GET_UNKNOWN_FILE = "어떤 데이터인지 알아보지 못한 파일: {name}"
@@ -171,6 +184,7 @@ ROUTE_TEXT = {
     "staggered": "시작 순서대로 비교",
 }
 RAIN_DONE = "했음 — 비 온 날 {days}일 빼고 {effect:+.1f}%"
+RAIN_SAME = " (크기는 달라도 방향이 같아 판정은 그대로)"
 RAIN_TEXT = {
     "done": "했음",
     "missing": "강수 자료 없음",
@@ -218,18 +232,23 @@ SETTING_KEYS = "AI·허브 키"
 CLEAR_RUNS = "기록 지우기"
 CLEAR_RUNS_CONFIRM = "실행 결과 폴더(runs)를 모두 지웁니다. 반출 승인을 받지 않은 파일도 함께 지워집니다."
 CLEAR_RUNS_GO = "지우기"
+CLEAR_RUNS_OK = "결과 폴더를 모두 지워도 됩니다"
 CLEAR_RUNS_DONE = "파일 {n}개를 지웠습니다."
 SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
 SETTING_AI_KEY_DONE = "키를 이 PC의 오름 폴더(.env)에 저장했습니다. 화면에는 앞 4자리만 보입니다."
 SETTING_MODEL = "AI 모델"
-SETTING_MODEL_OPTION = "{name} (실행 1회 약 {cost})"
+SETTING_MODEL_OPTION = "{name} · 1회 {cost}"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
     "내장 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."
 )
 ERROR_TITLE = "진행할 수 없습니다"
+ERROR_UNEXPECTED = (
+    "예상하지 못한 문제로 {what}을 마치지 못했습니다 ({name}). 계획을 바꾸거나 «새 질문»으로 다시 해 주세요. "
+    "계속되면 이 문구를 담당자에게 알려 주세요."
+)
 
 # 오래 걸리는 작업 (여러 번 눌러도 한 번만 돌고, 도는 동안 버튼은 잠김)
 JOB_PLAN = "계획을 세우는 중입니다…"
@@ -250,6 +269,7 @@ JOB_REPORT_DONE = "보고서를 만들었습니다"
 REPORT_ALREADY = (
     "이 선택으로 만든 보고서가 아래에 있습니다. 묶음이나 그림 선택을 바꾸면 다시 만들 수 있습니다."
 )
+REPORT_ALREADY_PLAIN = "이 계획으로 만든 보고서가 아래에 있습니다."
 
 # 화면 모양 (카드 제목은 질문형, 판정은 짧은 배지)
 VERDICT_SHORT = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
@@ -268,7 +288,7 @@ CARD_HUB = "허브 데이터는?"
 CARD_CENTER = "받을 센터 CSV는?"
 CARD_RESULT = "효과가 있었나?"
 CARD_CHECKS = "믿어도 되나?"
-CARD_STATUS = "어떻게 달라졌나?"
+CARD_STATUS = "전년·다른 지역과 견주면?"
 CARD_LIMITS = "알아 둘 한계"
 CARD_REPORT = "보고서로 받아 가기"
 CARD_EXPLAIN = "한마디로?"
@@ -276,7 +296,7 @@ TILE_EFFECT_Q = "얼마나 달라졌나?"
 TILE_CHANCE_Q = "우연일 가능성은?"
 TILE_REGIONS_Q = "무엇과 비교했나?"
 UNDECIDABLE_NUMBERS = "판단할 수 없어 효과 숫자는 크게 보여 주지 않습니다. 참고용 숫자는 «자세히»에 있습니다."
-FORM_WHERE_HINT = "읍면동을 고르세요 (최대 4곳)"
+FORM_WHERE_HINT = "읍면동을 고르세요"
 
 # 전체 점검(2026-11-05)에서 고친 문구
 LIMIT_POP_ESTIMATE = "유동인구는 통신 자료로 추정한 값입니다."
@@ -341,3 +361,36 @@ ASK_EMPTY = "궁금한 것을 먼저 적어 주세요."
 ASK_EXAMPLES_LABEL = "추천:"
 FILTER_EMPTY = "거를 검색어를 적어 주세요."
 GET_FOLDER_EMPTY = "센터에서 받은 CSV를 모은 폴더 경로를 적어 주세요."
+
+# 화면 점검(2026-11-05 저녁)에서 고친 문구
+FORM_TAG_READY = "[바로 분석]"
+FORM_TAG_CENTER = "[센터 CSV]"
+FORM_WHERE_BY_KIND = {
+    "single": "어느 지역인가요? (읍면동 1곳)",
+    "multi": "어느 지역인가요? (읍면동 2~4곳)",
+    "staggered": "어느 지역인가요? (읍면동 2~4곳)",
+    "status": "어느 지역인가요? (읍면동, 최대 4곳)",
+}
+FORM_NEED_NET = " — 인터넷 보충 필요 (내장 데이터에 예년 자료 없음)"
+FORM_RANGE = "내장 데이터 {start} ~ {end} 안에서 고를 수 있습니다."
+FORM_RANGE_EFFECT = " 효과 판정은 사건 시작이 {effect_from} 이후여야 합니다 (사건 전 {days}일과 견줌)."
+FORM_MONTHLY = "월 단위 데이터입니다. 고른 날짜가 든 달 전체로 봅니다."
+FORM_STAGGER_NOTE = "지역마다 사업을 시작한 날을 적어 주세요 (서로 달라야 합니다). 종료일은 모두 같습니다."
+FORM_STAGGER_EMPTY = "{region} 시작일을 적어 주세요"
+FORM_END_ONLY = "종료일 (모든 지역 같음)"
+FORM_PICK = "고르세요"
+ASK_FORM_NOTE = (
+    "AI가 꺼져 있어 아래 입력 폼으로 분석합니다. 위에 적은 질문은 보고서 제목으로만 쓰고, "
+    "«추천»을 누르면 그 사례가 폼에 채워집니다."
+)
+FORM_EXAMPLES = {
+    "방어축제": "2024.11.28~12.1 대정읍 방어축제 뒤 방문객이 늘었나",
+    "애월 외식업 현황": "애월읍 외식업 매출 2026년 상반기 추이",
+    "애월 추석 연휴": "2024.9.14~18 추석 연휴에 애월읍 방문객이 늘었나",
+}
+CARD_PLAN_WHEN_EFFECT = "사건 기간"
+CARD_PLAN_WHEN_STATUS = "보는 기간"
+PLAN_RANGE = "비교에 쓰는 앞 기간까지 포함한 데이터 기간: {start} ~ {end}"
+PLAN_MONTHLY = "월 단위 데이터라 날짜는 달로 묶어 {start} ~ {end} 전체로 봅니다."
+BACK_TO_PLAN = "← 계획 확인으로"
+PAST_CODE = "재방문 코드 {code}"

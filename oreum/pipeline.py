@@ -117,12 +117,19 @@ def load_panel(
         if short is not None:  # 앞쪽만 모자라고 판정에 꼭 필요한 기간은 있음 → 있는 만큼으로 분석
             panel = bundle.load_pop(plan.metric_id, short, rng.end)
             panel.attrs["hub_note"] = (
-                f"내장 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
+                f"비교에 쓸 앞 기간을 {rng.start}부터 잡았지만, "
+                f"내장 데이터가 {short}부터라 그 뒤 기간만 썼습니다"
             )
             return panel, _rain_for(plan, short, rng.end)
         why = hub.note if allow_network else None  # 보충을 켰는데 못 받은 때만 그 까닭을 덧붙임
         raise NotReady("HUB_COVERAGE", " ".join(x for x in (gap_text(plan, rules, cov), why) if x))
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), _rain_for(plan, rng.start, rng.end)
+
+
+def pre_event_days(rules: Rules) -> int:
+    """효과 판정에 꼭 필요한 사건 전 일수 (비교 지역 고르기·사전 추세·기준 기간 중 가장 긴 것)."""
+    w = rules.windows
+    return max(w.corr_days, w.pretrend_days, w.baseline_days)
 
 
 def gap_text(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> str:
@@ -134,8 +141,7 @@ def gap_text(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> st
     if last > cov[1] or (plan.targets and min(t.start for t in plan.targets) < cov[0]):
         return f"사건·조회 기간이 내장 데이터({have}) 밖입니다."
     if plan.kind in EFFECT_KINDS:
-        w = rules.windows
-        days = max(w.corr_days, w.pretrend_days, w.baseline_days)
+        days = pre_event_days(rules)
         return (
             f"효과를 판정하려면 사건 시작 전 {days}일치 자료가 필요한데 내장 데이터가 {cov[0]}부터라 "
             f"모자랍니다. 내장 데이터로는 사건 시작이 {cov[0] + timedelta(days=days)} 이후인 경우만 "
@@ -178,10 +184,9 @@ def _short_start(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -
     """
     if cov is None or plan.period != "D":
         return None
-    w = rules.windows
     if plan.kind in EFFECT_KINDS:
         first = min(t.start for t in plan.targets)
-        need = first - timedelta(days=max(w.corr_days, w.pretrend_days, w.baseline_days))
+        need = first - timedelta(days=pre_event_days(rules))
     elif plan.kind == "status":
         need = plan.fetch_range.start
     else:
@@ -372,6 +377,7 @@ def finish(
             rules_version=rules.version,
             rules_hash=rules.hash,
             spec_dict_hash=spec_hash(),
+            revisit_code=code,
             plan=AnalysisPlan(
                 **analysis.plan.model_dump(),
                 plan_id=run_id,
@@ -438,6 +444,7 @@ class PastRun:
     outcome: str
     plan: PlanDraft
     report: Path | None
+    code: str | None = None
 
 
 def list_runs(runs_dir: Path = RUNS_DIR, limit: int = 10) -> list[PastRun]:
@@ -468,7 +475,8 @@ def list_runs(runs_dir: Path = RUNS_DIR, limit: int = 10) -> list[PastRun]:
         )
         metric = metric_label(plan.dataset_ids[0], plan.metric_id)
         title = f"{names or '제주 전체'} {a:%y.%m.%d}~{b:%m.%d} · {metric}"
-        out.append(PastRun(rec.run_id, rec.created_at, title, outcome, plan, doc if doc.exists() else None))
+        report = doc if doc.exists() else None
+        out.append(PastRun(rec.run_id, rec.created_at, title, outcome, plan, report, rec.revisit_code))
         if len(out) >= limit:
             break
     return out
