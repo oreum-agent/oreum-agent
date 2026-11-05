@@ -243,3 +243,28 @@ JOB_REPORT_DONE = "보고서를 만들었습니다"
 REPORT_ALREADY = (
     "이 선택으로 만든 보고서가 아래에 있습니다. 묶음이나 그림 선택을 바꾸면 다시 만들 수 있습니다."
 )
+
+# 화면 모양 (카드 제목은 질문형, 판정은 짧은 배지)
+VERDICT_SHORT = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
+STRIP_ARIA = "가짜 사건들 사이에서 실제 사건의 위치"
+STRIP_ZERO = "차이 없음"
+STRIP_NOTE = (
+    "회색 점은 행사가 없던 때를 행사로 쳐 본 가짜 사건 {n}개, 색 점은 실제 사건입니다. "
+    "실제 사건만큼 튀는 경우는 {total}번 중 {k}번꼴입니다."
+)
+CARD_ASK = "무엇이 궁금한가요?"
+CARD_PLAN = "이렇게 분석합니다"
+CARD_PLAN_WHAT = "무엇을"
+CARD_PLAN_WHERE = "어디서"
+CARD_PLAN_WHEN = "언제"
+CARD_HUB = "허브 데이터는?"
+CARD_CENTER = "받을 센터 CSV는?"
+CARD_RESULT = "효과가 있었나?"
+CARD_CHECKS = "믿어도 되나?"
+CARD_STATUS = "어떻게 달라졌나?"
+CARD_LIMITS = "알아 둘 한계"
+CARD_REPORT = "보고서로 받아 가기"
+CARD_EXPLAIN = "한마디로?"
+TILE_EFFECT_Q = "얼마나 달라졌나?"
+TILE_CHANCE_Q = "우연일 가능성은?"
+TILE_REGIONS_Q = "무엇과 비교했나?"

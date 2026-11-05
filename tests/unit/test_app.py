@@ -12,7 +12,7 @@ MAIN = Path(__file__).resolve().parents[2] / "app" / "main.py"
 def test_첫_화면이_오류_없이_뜬다():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     assert not at.exception
-    assert msg.APP_TITLE in at.title[0].value
+    assert any(msg.APP_TITLE in m.value for m in at.markdown)  # 머리글은 로고 칸과 함께 HTML로
 
 
 def test_처음_안내는_알겠습니다를_누르면_숨는다():

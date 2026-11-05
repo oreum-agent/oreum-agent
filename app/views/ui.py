@@ -1,0 +1,153 @@
+"""화면 공통 부품 (차분한 흰 바탕 + 강조색 하나, 카드 제목은 질문형).
+
+HTML을 직접 쓰는 곳은 여기뿐입니다. 사용자가 적은 글은 모두 escape해서 넣습니다.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from html import escape
+
+import streamlit as st
+
+from oreum.report import messages as msg
+
+ACCENT = "#0F6E56"
+# 판정별 (글자, 바탕) — 강함 초록, 약함 주황, 없음 회색, 판단 불가 빨강
+VERDICT_COLOR = {
+    "strong": ("#085041", "#E1F5EE"),
+    "weak": ("#854F0B", "#FAEEDA"),
+    "none": ("#5F5E5A", "#F1EFE8"),
+    "undecidable": ("#A32D2D", "#FCEBEB"),
+}
+DOT = {"strong": "#1D9E75", "weak": "#BA7517", "none": "#888780", "undecidable": "#E24B4A"}
+
+CSS = """
+<style>
+.block-container {max-width: 1080px; padding-top: 2.2rem;}
+h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
+[data-testid="stMetric"] {background: #F6F7F5; border-radius: 0.5rem; padding: 0.8rem 1rem;}
+[data-testid="stMetricLabel"] p {color: #5F635F; font-size: 0.85rem;}
+[data-testid="stMetricValue"] {font-size: 1.45rem; font-weight: 600;}
+[data-testid="stMetricValue"] div {white-space: normal; overflow: visible; line-height: 1.25;}
+.stButton button[kind="tertiary"] {border: 1px solid #E3E5E1; border-radius: 999px; padding: 2px 14px;
+                                    background: #F6F7F5; font-size: 0.85rem; min-height: 0;}
+.stButton button[kind="tertiary"]:hover {border-color: #0F6E56; color: #0F6E56;}
+[data-testid="stVerticalBlockBorderWrapper"] {background: #FFFFFF;}
+[data-testid="stSidebar"] h3 {font-size: 0.95rem; color: #5F635F;}
+.or-head {display: flex; align-items: center; gap: 12px; margin-bottom: 0.4rem;}
+.or-logo {width: 40px; height: 40px; border-radius: 10px; background: #0F6E56;
+          display: flex; align-items: center; justify-content: center;}
+.or-title {font-size: 1.35rem; font-weight: 600; line-height: 1.2; margin: 0;}
+.or-sub {font-size: 0.85rem; color: #5F635F; margin: 0;}
+.or-steps {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+           margin: 0.6rem 0 0.2rem;}
+.or-step i {display: block; height: 4px; border-radius: 2px; background: #E3E5E1;}
+.or-step span {display: block; font-size: 0.8rem; color: #8A8E89; margin-top: 6px;}
+.or-step.done i {background: #9FE1CB;} .or-step.done span {color: #5F635F;}
+.or-step.now i {background: #0F6E56;} .or-step.now span {color: #0F6E56; font-weight: 600;}
+.or-card-title {font-size: 1.02rem; font-weight: 600; margin: 0 0 0.3rem;}
+.or-badge {display: inline-block; font-size: 0.85rem; font-weight: 600; padding: 3px 12px;
+           border-radius: 999px; margin-right: 10px;}
+.or-verdict {display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0.2rem 0 0.6rem;}
+.or-verdict b {font-size: 1.25rem; font-weight: 600;}
+.or-progress {height: 6px; border-radius: 3px; background: #E3E5E1; overflow: hidden; margin: 4px 0 8px;}
+.or-progress i {display: block; height: 100%; background: #0F6E56;}
+</style>
+"""
+
+
+def inject_css() -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
+def header(caption: str) -> None:
+    """로고 칸 + 이름 + 부제 한 줄, 그 아래 데이터·AI 상태."""
+    logo = (
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E1F5EE" stroke-width="2" '
+        'stroke-linejoin="round"><path d="M2 19 L9 8 L13 14 L16 10 L22 19 Z"/></svg>'
+    )
+    st.markdown(
+        f'<div class="or-head"><div class="or-logo">{logo}</div><div>'
+        f'<p class="or-title">{escape(msg.APP_TITLE)}</p><p class="or-sub">{escape(msg.APP_SUBTITLE)}</p>'
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
+    st.caption(caption)
+
+
+def steps(now: int) -> None:
+    """① 묻기 → ② 받기 → ③ 받아 가기를 3칸 진행 막대로."""
+    cells = "".join(
+        f'<div class="or-step {"now" if i == now else "done" if i < now else ""}"><i></i>'
+        f"<span>{escape(s)}</span></div>"
+        for i, s in enumerate(msg.STEPS)
+    )
+    st.markdown(f'<div class="or-steps">{cells}</div>', unsafe_allow_html=True)
+
+
+@contextmanager
+def card(title: str | None = None):
+    """테두리 카드. 제목은 질문형으로 («얼마나 늘었나?»)."""
+    with st.container(border=True):
+        if title:
+            st.markdown(f'<p class="or-card-title">{escape(title)}</p>', unsafe_allow_html=True)
+        yield
+
+
+def verdict(verdict_key: str) -> None:
+    """판정 배지 + 결론 한 줄."""
+    fg, bg = VERDICT_COLOR[verdict_key]
+    st.markdown(
+        f'<div class="or-verdict"><span class="or-badge" style="color:{fg};background:{bg}">'
+        f"{escape(msg.VERDICT_SHORT[verdict_key])}</span>"
+        f"<b>{escape(msg.VERDICT_BADGE[verdict_key][1])}</b></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def effect_strip(effect) -> None:
+    """가짜 사건(회색 점)들 사이에서 실제 사건(판정 색 점)이 어디쯤인지 한 줄로.
+
+    오름은 신뢰 구간 대신 가짜 사건과 견주어 판정하므로, 그 견주기를 그대로 그립니다.
+    값은 화면 안에서만 씁니다 (placebo_z는 기록·LLM으로 나가지 않음).
+    """
+    zs, z = effect.placebo_z, effect.z
+    if effect.verdict == "undecidable" or not zs or z is None:
+        return
+    lo, hi = min(*zs, z, 0.0), max(*zs, z, 0.0)
+    pad = (hi - lo) * 0.06 or 1.0
+    lo, hi = lo - pad, hi + pad
+    w, h = 640, 64
+
+    def x(v: float) -> float:
+        return 12 + (v - lo) / (hi - lo) * (w - 24)
+
+    dots = "".join(
+        f'<circle cx="{x(v):.1f}" cy="{30 + (i * 37 % 15) - 7}" r="3.5" fill="#B4B2A9" opacity="0.7"/>'
+        for i, v in enumerate(zs)
+    )
+    zero = x(0.0)
+    real = (
+        f'<circle cx="{x(z):.1f}" cy="30" r="8" fill="{DOT[effect.verdict]}" stroke="#FFFFFF" '
+        'stroke-width="2"/>'
+    )
+    svg = (
+        f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" '
+        f'aria-label="{escape(msg.STRIP_ARIA)}">'
+        f'<line x1="12" x2="{w - 12}" y1="30" y2="30" stroke="#E3E5E1"/>'
+        f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="10" y2="50" stroke="#8A8E89" stroke-dasharray="3 3"/>'
+        f'<text x="{zero:.1f}" y="62" font-size="11" fill="#8A8E89" text-anchor="middle">'
+        f"{escape(msg.STRIP_ZERO)}</text>{dots}{real}</svg>"
+    )
+    n = effect.n_placebo
+    k = max(1, round(effect.p * (n + 1))) if effect.p is not None else None
+    note = msg.STRIP_NOTE.format(n=n, total=n + 1, k=k) if k else ""
+    st.markdown(svg, unsafe_allow_html=True)
+    if note:
+        st.caption(note)
+
+
+def progress(done: int, total: int) -> None:
+    pct = 0 if total == 0 else round(100 * done / total)
+    st.markdown(f'<div class="or-progress"><i style="width:{pct}%"></i></div>', unsafe_allow_html=True)

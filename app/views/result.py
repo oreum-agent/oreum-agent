@@ -7,7 +7,7 @@ import io
 from pathlib import Path
 
 import streamlit as st
-from views import jobs
+from views import jobs, ui
 
 from oreum.data import bundle
 from oreum.data.ingest import (
@@ -31,12 +31,13 @@ ss = st.session_state
 
 def _center_box(draft, check) -> None:
     """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
-    st.info(msg.GET_CENTER_HOW)
+    st.caption(msg.GET_CENTER_HOW)
     table = download_table(draft, check, ss.get("manifest"))
     rows = table_rows(table)
     done = sum(m.received for m in table.manual)
-    st.write(f"**{msg.GET_TABLE_TITLE.format(n=table.total_files, done=done)}**")
-    st.dataframe(rows, hide_index=True, use_container_width=True, height=min(38 * (len(rows) + 1), 400))
+    st.write(msg.GET_TABLE_TITLE.format(n=table.total_files, done=done))
+    ui.progress(done, table.total_files)
+    st.dataframe(rows, hide_index=True, width="stretch", height=min(38 * (len(rows) + 1), 400))
     if rows:  # 조회 조건만 담은 표 (데이터 값 없음) — 인쇄해 들고 조회 시스템 앞에서 보기
         buf = io.StringIO()
         writer = csv.DictWriter(buf, fieldnames=list(rows[0]))
@@ -120,9 +121,11 @@ def get_view(rules) -> None:
     if synthetic:
         st.info(msg.SYNTHETIC_ON)
     elif cov and check.files.auto:
-        st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))
+        with ui.card(msg.CARD_HUB):
+            st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))
     if check.files.manual and not synthetic:
-        _center_box(draft, check)
+        with ui.card(msg.CARD_CENTER):
+            _center_box(draft, check)
     st.caption(msg.GET_STEPS)
     m = ss.get("manifest")
     partial = m is not None and bool(m.missing)
@@ -157,37 +160,44 @@ def get_view(rules) -> None:
 
 
 def _verdict_card(effect, rules) -> None:
-    icon, text = msg.VERDICT_BADGE[effect.verdict]
-    st.markdown(f"## {icon} {text}")
-    if effect.verdict == "undecidable":
-        from oreum.report.render import REASON_KO
+    with ui.card(msg.CARD_RESULT):
+        ui.verdict(effect.verdict)
+        if effect.verdict == "undecidable":
+            from oreum.report.render import REASON_KO
 
-        for r in effect.undecidable_reasons:
-            st.write(f"- {REASON_KO[r]}")
-    c1, c2, c3 = st.columns(3)
-    if effect.effect_pct is not None:
-        c1.metric(msg.TILE_EFFECT, f"{effect.effect_pct:+.1f}%")
-    if effect.p is not None:
-        k = max(1, round(effect.p * (effect.n_placebo + 1)))
-        c2.metric(msg.TILE_CHANCE, msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k))
-    c3.metric(msg.TILE_REGIONS, f"{len(effect.comparison)}곳")
-    checks = []
-    if effect.pretrend is not None:
-        checks.append(f"{msg.CHECK_PRETREND}: {msg.PRETREND_TEXT[pretrend_level(effect, rules)]}")
-    rain = effect.rain
-    rain_text = (
-        msg.RAIN_DONE.format(days=rain.rain_days_removed, effect=rain.effect_pct_no_rain)
-        if rain.status == "done" and rain.effect_pct_no_rain is not None
-        else msg.RAIN_TEXT[rain.status]
-    )
-    checks.append(f"{msg.CHECK_RAIN}: {rain_text}")
-    checks.append(f"{msg.CHECK_ROUTE}: {msg.ROUTE_TEXT[effect.route]}")
-    st.write(" · ".join(checks))
-    for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
-        if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
-            st.caption(f"⚠ {DOWNGRADE_KO[code]}")
-    for line in effect.limitations:
-        st.caption(msg.md(f"⚠ {line}"))
+            for r in effect.undecidable_reasons:
+                st.write(f"- {REASON_KO[r]}")
+        ui.effect_strip(effect)
+        c1, c2, c3 = st.columns(3)
+        if effect.effect_pct is not None:
+            c1.metric(msg.TILE_EFFECT_Q, f"{effect.effect_pct:+.1f}%", help=msg.TILE_EFFECT)
+        if effect.p is not None:
+            k = max(1, round(effect.p * (effect.n_placebo + 1)))
+            c2.metric(
+                msg.TILE_CHANCE_Q,
+                msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
+                help=msg.TILE_CHANCE,
+            )
+        c3.metric(msg.TILE_REGIONS_Q, f"{len(effect.comparison)}곳", help=msg.ROUTE_TEXT[effect.route])
+    with ui.card(msg.CARD_CHECKS):
+        lines = []
+        if effect.pretrend is not None:
+            level = pretrend_level(effect, rules)
+            text = msg.PRETREND_TEXT[level].replace(" ✓", "").replace(" ✗", "")
+            lines.append(f"{'✓' if level == 'ok' else '⚠'} {msg.CHECK_PRETREND} — {text}")
+        rain = effect.rain
+        rain_text = (
+            msg.RAIN_DONE.format(days=rain.rain_days_removed, effect=rain.effect_pct_no_rain)
+            if rain.status == "done" and rain.effect_pct_no_rain is not None
+            else msg.RAIN_TEXT[rain.status]
+        )
+        lines.append(f"{'✓' if rain.status == 'done' else '·'} {msg.CHECK_RAIN} — {rain_text}")
+        lines.append(f"· {msg.CHECK_ROUTE} — {msg.ROUTE_TEXT[effect.route]}")
+        for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
+            if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
+                lines.append(f"⚠ {DOWNGRADE_KO[code]}")
+        lines += [f"⚠ {line}" for line in effect.limitations]
+        st.markdown(msg.md("  \n".join(lines)))
     with st.expander(msg.DETAIL):
         st.write(f"p = {effect.p} · z = {effect.z} · 가짜 사건 N = {effect.n_placebo}")
         st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
@@ -206,39 +216,45 @@ def result_view(rules) -> None:
     if a.effect is not None:
         _verdict_card(a.effect, rules)
     s = a.status
-    if s is not None:
-        st.subheader(msg.STATUS_TITLE)
-        c1, c2 = st.columns(2)
-        if s.total_growth_pct is not None:
-            c1.metric("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%")
-        if s.rank is not None:
-            c2.metric("43곳 중 순위", f"{s.rank.value}위")
-        if s.total_growth_pct is None and s.rank is None:
-            st.caption(msg.STATUS_NO_YOY)
-    if a.anomaly is not None:
-        st.write(msg.md(a.anomaly.wording))
-    st.subheader(msg.LIMITS_TITLE)
-    for line in [*msg.LIMITS_ALWAYS, *a.notes]:
-        st.caption(msg.md(line))
+    if s is not None or a.anomaly is not None:
+        with ui.card(msg.CARD_STATUS):
+            if s is not None:
+                tiles = []
+                if s.total_growth_pct is not None:
+                    tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
+                if s.rank is not None:
+                    tiles.append(("43곳 중 순위", f"{s.rank.value}위"))
+                for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
+                    col.metric(label, value)
+                if s.total_growth_pct is None and s.rank is None:
+                    st.caption(msg.STATUS_NO_YOY)
+            if a.anomaly is not None:
+                st.write(msg.md(a.anomaly.wording))
+    with st.expander(msg.CARD_LIMITS):
+        for line in [*msg.LIMITS_ALWAYS, *a.notes]:
+            st.caption(msg.md(line))
 
-    choice = "A"
-    if a.grade == "R":
-        options = list(msg.BUNDLE_OPTIONS)
-        choice = st.radio(
-            msg.BUNDLE_TOGGLE,
-            options,
-            index=options.index(ss.get("bundle_pref", "A")),
-            format_func=msg.BUNDLE_OPTIONS.get,
-            horizontal=True,
-            disabled=jobs.busy(),
+    with ui.card(msg.CARD_REPORT):
+        choice = "A"
+        if a.grade == "R":
+            options = list(msg.BUNDLE_OPTIONS)
+            choice = st.radio(
+                msg.BUNDLE_TOGGLE,
+                options,
+                index=options.index(ss.get("bundle_pref", "A")),
+                format_func=msg.BUNDLE_OPTIONS.get,
+                horizontal=True,
+                disabled=jobs.busy(),
+            )
+            st.caption(msg.BUNDLE_NOTE)
+        add_level = (
+            a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE, disabled=jobs.busy())
         )
-        st.caption(msg.BUNDLE_NOTE)
-    add_level = a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE, disabled=jobs.busy())
-    made = ss.get("render") is not None and ss.get("render_key") == (choice, add_level)
-    if st.button(msg.MAKE_REPORT, type="primary", disabled=jobs.busy() or made):
-        jobs.start("report", choice=choice, add_level=add_level)
-    if made and not jobs.busy():
-        st.caption(msg.REPORT_ALREADY)
+        made = ss.get("render") is not None and ss.get("render_key") == (choice, add_level)
+        if st.button(msg.MAKE_REPORT, type="primary", disabled=jobs.busy() or made):
+            jobs.start("report", choice=choice, add_level=add_level)
+        if made and not jobs.busy():
+            st.caption(msg.REPORT_ALREADY)
 
     def work(job, box) -> None:
         box.write(msg.JOB_REPORT_NOTE)
@@ -258,14 +274,15 @@ def result_view(rules) -> None:
     if render is not None:
         ex = render.explanation
         if ex is not None and ex.answer:
-            st.markdown(f"**{msg.md(ex.answer)}**")
-            if ex.detail:
-                st.write(msg.md(ex.detail))
-            st.caption(msg.EXPLAIN_SOURCE[ex.source])
+            with ui.card(msg.CARD_EXPLAIN):
+                st.markdown(f"**{msg.md(ex.answer)}**")
+                if ex.detail:
+                    st.write(msg.md(ex.detail))
+                st.caption(msg.EXPLAIN_SOURCE[ex.source])
         if render.gate.passed:
             st.success(msg.GATE_PASSED)
             if render.files:
-                st.write(
+                st.caption(
                     msg.FILES_SAVED.format(
                         path=render.files[0].parent.parent
                         if render.files[0].parent.name in ("figures", "tables")
@@ -278,9 +295,7 @@ def result_view(rules) -> None:
         if pngs:
             st.subheader(msg.FIGURES_TITLE)
             for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
-                st.image(
-                    p.read_bytes(), use_container_width=True
-                )  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
+                st.image(p.read_bytes(), width="stretch")  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
         st.subheader(msg.REVISIT_TITLE)
         st.code(format_code(ss.code), language=None)
         st.caption(msg.REVISIT_NOTE)

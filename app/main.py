@@ -4,6 +4,7 @@
 """
 
 import streamlit as st
+from views import ui
 from views.ask import ask_view, review_view
 from views.result import get_view, result_view
 
@@ -32,14 +33,11 @@ STEP_INDEX = {"ask": 0, "review": 0, "get": 1, "result": 2}
 
 
 def header() -> None:
-    st.title(f"⛰️ {msg.APP_TITLE}")
-    st.caption(msg.APP_SUBTITLE)
-    now = STEP_INDEX[ss.step]
-    st.write(" → ".join(f"**{s}**" if i == now else s for i, s in enumerate(msg.STEPS)))
     cov = bundle.coverage()
     period = msg.DATA_PERIOD.format(start=cov[0], end=cov[1]) if cov else msg.DATA_NONE
     ai = msg.AI_ON.format(name=model_options().get(model, {}).get("name", model)) if ss.client else msg.AI_OFF
-    st.caption(f"{period} · {ai}")
+    ui.header(f"{period} · {ai}")
+    ui.steps(STEP_INDEX[ss.step])
 
 
 def sidebar() -> None:
@@ -97,6 +95,7 @@ def sidebar() -> None:
                 st.success(msg.CLEAR_RUNS_DONE.format(n=clear_runs()))
 
 
+ui.inject_css()
 header()
 sidebar()
 if ss.step == "ask":

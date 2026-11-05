@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import streamlit as st
-from views import jobs
+from views import jobs, ui
 
 from oreum.data import bundle, refs
 from oreum.plan.check import plan_check
@@ -62,18 +62,23 @@ def ask_view(rules) -> None:
     _intro()
     if "question" not in ss:
         ss.question = ""
-    cols = st.columns(len(msg.ASK_EXAMPLES))
-    for col, (label, text) in zip(cols, msg.ASK_EXAMPLES.items(), strict=True):
-        if col.button(label, key=f"ex_{label}"):
-            ss.question = text
-    question = st.text_area(
-        "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
-    )
-    st.caption(msg.ASK_MASK_NOTE)
-    with st.expander(msg.ASK_PURPOSE):
-        st.radio(
-            msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True, label_visibility="collapsed"
+    with ui.card(msg.CARD_ASK):
+        cols = st.columns(len(msg.ASK_EXAMPLES))
+        for col, (label, text) in zip(cols, msg.ASK_EXAMPLES.items(), strict=True):
+            if col.button(label, key=f"ex_{label}", type="tertiary"):
+                ss.question = text
+        question = st.text_area(
+            "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
         )
+        st.caption(msg.ASK_MASK_NOTE)
+        with st.expander(msg.ASK_PURPOSE):
+            st.radio(
+                msg.ASK_PURPOSE,
+                msg.ASK_PURPOSES,
+                key="purpose",
+                horizontal=True,
+                label_visibility="collapsed",
+            )
 
     if client is not None and not ss.get("form_mode"):
         busy = jobs.busy()
@@ -193,15 +198,20 @@ def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
     st.subheader(msg.REVIEW_TITLE)
-    st.write(f"**질문**: {msg.md(draft.question)}")
-    st.write(msg.KIND_TEXT[draft.kind])
-    where = ", ".join(f"{t.emd_nm} ({t.start}~{t.end})" for t in draft.targets) or msg.FORM_ISLAND
-    st.write(f"**대상**: {msg.md(where)}")
-    names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
-    st.write(f"**데이터**: {names} · 지표 {metric_label(draft.dataset_ids[0], draft.metric_id)}")
-    st.write(msg.md(f"**받을 기간**: {check.fetch_range.start} ~ {check.fetch_range.end}"))
-    st.write(f"**파일**: {msg.FILES_TEXT.format(auto=check.files.auto, manual=check.files.manual)}")
-    st.write(f"**예상**: {msg.CAP_TEXT[check.expected.cap]}")
+    with ui.card(msg.CARD_PLAN):
+        st.caption(msg.md(f"«{draft.question}» · {msg.KIND_TEXT[draft.kind]}"))
+        names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
+        where = ", ".join(f"{t.emd_nm} ({t.start}~{t.end})" for t in draft.targets) or msg.FORM_ISLAND
+        c1, c2, c3 = st.columns(3)
+        metric = metric_label(draft.dataset_ids[0], draft.metric_id)
+        rng = f"받을 기간 {check.fetch_range.start} ~ {check.fetch_range.end}"
+        c1.markdown(f"**{msg.CARD_PLAN_WHAT}**  \n{names}  \n지표 {metric}")
+        c2.markdown(msg.md(f"**{msg.CARD_PLAN_WHERE}**  \n{where}"))
+        c3.markdown(msg.md(f"**{msg.CARD_PLAN_WHEN}**  \n{rng}"))
+        st.caption(
+            f"파일: {msg.FILES_TEXT.format(auto=check.files.auto, manual=check.files.manual)} · "
+            f"예상: {msg.CAP_TEXT[check.expected.cap]}"
+        )
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
     for p in check.problems:
