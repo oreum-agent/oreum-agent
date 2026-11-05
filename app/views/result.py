@@ -21,7 +21,7 @@ from oreum.data.ingest import (
     profile_csv,
     required_columns,
 )
-from oreum.pipeline import NotReady, analyze, finish, remove_run
+from oreum.pipeline import NotReady, analyze, finish, remove_run, robust_text
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
@@ -258,6 +258,25 @@ def _leave_card(run_dir: Path) -> None:
             st.rerun()
 
 
+def _robust_card(a) -> None:
+    """다르게 해 봐도 같은가 (고도화 6). 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기."""
+    line = robust_text(a)
+    if not line:
+        return
+    with ui.card(msg.CARD_ROBUST):
+        st.write(line)
+        with st.expander(msg.ROBUST_DETAIL):
+            rows = [
+                {
+                    msg.ROBUST_COL_HOW: v.label,
+                    msg.ROBUST_COL_VERDICT: msg.VERDICT_SHORT.get(v.verdict, msg.ROBUST_NONE),
+                    msg.ROBUST_COL_EFFECT: "" if v.effect_pct is None else f"{v.effect_pct:+.1f}%",
+                }
+                for v in a.robust
+            ]
+            st.dataframe(rows, hide_index=True, width="stretch")
+
+
 def _trend_card(a) -> None:
     """추이 그림 카드 «어떻게 움직였나?» — 판정 카드 바로 아래 (결론 → 그림 → 검사 순서)."""
     if png := _trend_png(a):
@@ -299,6 +318,7 @@ def _verdict_card(effect, rules, a) -> None:
                 lines.append(f"⚠️ {DOWNGRADE_KO[code]}")
         lines += [f"⚠️ {line}" for line in effect.limitations]
         st.markdown(msg.md("  \n".join(lines)))
+    _robust_card(a)
     with st.expander(msg.DETAIL):
         if effect.effect_pct is not None:
             st.write(f"{msg.TILE_EFFECT} = {effect.effect_pct:+.1f}%")

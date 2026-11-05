@@ -317,3 +317,9 @@ PAST_PLAN = "계획 열기"
 APP_LOADING = (
     "오름을 불러오고 있습니다… 처음 실행할 때는 1분 가까이 걸릴 수 있습니다. 창을 닫지 말고 기다려 주세요."
 )
+CARD_ROBUST = "다르게 해 봐도 같은가?"
+ROBUST_DETAIL = "바꿔 본 조건과 판정"
+ROBUST_COL_HOW = "바꾼 것"
+ROBUST_COL_VERDICT = "판정"
+ROBUST_COL_EFFECT = "달라진 폭"
+ROBUST_NONE = "계산 못 함"
