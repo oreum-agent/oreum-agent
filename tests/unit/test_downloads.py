@@ -5,7 +5,7 @@ from datetime import date
 from oreum.config import SYNTHETIC_DIR
 from oreum.data.ingest import profile_csv
 from oreum.plan.check import plan_check
-from oreum.plan.downloads import download_table, table_rows
+from oreum.plan.downloads import WHOLE_REGION, download_table, table_rows
 from oreum.plan.form import draft_from_form
 from oreum.rules import default_rules
 from oreum.schema.ingest import MissingItem
@@ -29,7 +29,8 @@ def test_조회표는_계획_점검의_파일_수와_같다():
     assert t.total_files == c.files.manual == 18  # 전년 대비용 앞 12개월 + 상반기 6개월
     assert [m.month for m in t.manual][:2] == ["2025-01", "2025-02"] and t.manual[-1].month == "2026-06"
     row = table_rows(t)[0]
-    assert row["데이터"] == "외식업 포스 이용 현황(읍면동)" and row["지역"] == "애월읍"
+    # 데이콘 답변(2026-11-05): 읍면동을 고르지 않으면 전체 읍면동이 한 파일 → 지역 조건 없이 달마다 한 줄
+    assert row["데이터"] == "외식업 포스 이용 현황(읍면동)" and row["지역"] == WHOLE_REGION
     assert (row["번호"], row["기간"], row["상태"]) == ("1", "2025년 1월", "대기")
     assert "전체" in t.manual[0].conditions["칼럼"]  # 업종은 고르지 않고 받음
 

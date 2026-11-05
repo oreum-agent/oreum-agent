@@ -257,7 +257,8 @@ def center_dataset(num: str, sheet: dict) -> dict:
         "available_from": available_from(sheet.get("desc", "")),
         "available_to": available_to(sheet.get("desc", "")),
         "region_level": level,
-        "whole_region_one_file": None,
+        # 데이콘 답변(2026-11-05): 읍면동을 고르지 않으면 전체 읍면동이 한 파일로, 기간은 한 번에 한 달
+        "whole_region_one_file": True,
         "keywords": words,
         "description": re.sub(r"\s+", " ", sheet.get("desc", "")).strip(),
         "columns": cols,

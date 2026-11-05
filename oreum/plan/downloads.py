@@ -3,8 +3,9 @@
 센터 데이터는 오름이 직접 조회할 수 없습니다. 사용자가 센터 분석실 PC의 데이터 조회 시스템에서 이 표대로
 CSV를 내려받아 한 폴더에 모으면, profile_csv가 알아보고 줄마다 받음·빠짐을 표시합니다.
 
-파일 수 계산은 plan_check와 같습니다. 센터 시스템이 «한 파일에 여러 달·읍면동 전체»를 내주는지 확인되기
-전까지는 달마다, 읍면동별로만 받는 데이터는 지역마다 한 줄입니다 (게시판 문의 답변 대기).
+파일 수 계산은 plan_check와 같습니다. 데이콘 답변(2026-11-05): 센터 데이터는 한 번에 한 달씩 받고,
+읍면동을 고르지 않으면 전체 읍면동이 한 파일로 받아집니다 → 달마다 한 줄. 센터 운영자에게 미리 받아 달라고
+요청할 수도 있어, 조회표를 저장해 건네면 됩니다.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from oreum.schema.plan import AutoItem, DownloadTable, ManualItem, PlanCheck, Pl
 from oreum.spec import get_spec
 
 WEATHER_ID = "center:5-02"  # 센터 일일 날씨 (강수 출처를 center_5_02로 고른 경우)
+WHOLE_REGION = "읍면동 고르지 않음 (전체 읍면동이 한 파일로)"  # 데이콘 답변 2026-11-05
 
 
 def _months(check: PlanCheck) -> list[str]:
@@ -58,7 +60,7 @@ def download_table(
             )
             regions = [_region_text(n, d.region_level) for n in names]
         else:
-            regions = ["제주 전체 (지역 조건 없이)"]
+            regions = [WHOLE_REGION]
         for month in months:
             for region in regions:
                 manual.append(
