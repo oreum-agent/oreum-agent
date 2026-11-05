@@ -96,6 +96,18 @@ def install_lib(python: Path, dst: Path) -> None:
     )  # fmt: skip
 
 
+def precompile(python: Path, dirs: list[Path]) -> None:
+    """.pyc를 미리 만들어 둡니다. 깨끗한 PC의 첫 실행에서 수천 개 파일을 컴파일하느라 1분 가까이 걸리던 것.
+
+    unchecked-hash: zip을 풀 때 파일 시각이 바뀌어도 다시 컴파일하지 않습니다 (내용은 zip 그대로라 안전).
+    """
+    subprocess.run(
+        [str(python), "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash",
+         *map(str, dirs)],
+        check=True,
+    )  # fmt: skip
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--list", action="store_true", help="앱 부분 파일 목록만 출력")
@@ -119,10 +131,13 @@ def main() -> None:
         (root / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, root / f)
     shutil.copy2(ROOT / "packaging" / "start.bat", root / "start.bat")
+    shutil.copy2(ROOT / "packaging" / "loading.html", root / "loading.html")
     print("Python 복사 중")
     copy_python(root / "python")
     print("패키지 설치 중 (오프라인)")
     install_lib(root / "python" / "python.exe", root / "lib")
+    print("미리 컴파일 중 (첫 실행이 느리지 않게)")
+    precompile(root / "python" / "python.exe", [root / "lib", root / "app", root / "oreum"])
     print("zip 만드는 중")
     zip_path = shutil.make_archive(str(args.out / name), "zip", root_dir=args.out, base_dir=name)
     size = Path(zip_path).stat().st_size / 1e6

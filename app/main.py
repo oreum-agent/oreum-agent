@@ -3,23 +3,34 @@
 화면은 ① 묻기(ask → review) → ② 받기(get) → ③ 받아 가기(result). 상태는 st.session_state.step.
 """
 
-import streamlit as st
-from views import ui
-from views.ask import ask_view, review_view
-from views.result import get_view, result_view
+import os
+import sys
 
-from oreum import __version__
-from oreum.config import mask_key, read_env, write_env
-from oreum.data import bundle
-from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of
-from oreum.pipeline import clear_runs, draft_from_revisit
-from oreum.plan.check import plan_check
+import streamlit as st
+
 from oreum.report import messages as msg
-from oreum.report.revisit import RevisitCodeError, decode
-from oreum.rules import default_rules
-from oreum.spec import get_spec
 
 st.set_page_config(page_title=msg.APP_TITLE, page_icon="⛰️", layout="wide")
+# 처음 실행에서는 아래 import(pandas·matplotlib 등)가 오래 걸려 빈 화면이 됨 → 먼저 안내를 띄움 (고도화 7)
+_loading = st.empty()
+if "views.ask" not in sys.modules:
+    _loading.info(msg.APP_LOADING)
+
+from views import ui  # noqa: E402
+from views.ask import ask_view, review_view  # noqa: E402
+from views.result import get_view, result_view  # noqa: E402
+
+from oreum import __version__  # noqa: E402
+from oreum.config import mask_key, read_env, write_env  # noqa: E402
+from oreum.data import bundle  # noqa: E402
+from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
+from oreum.pipeline import clear_runs, draft_from_revisit, list_runs  # noqa: E402
+from oreum.plan.check import plan_check  # noqa: E402
+from oreum.report.revisit import RevisitCodeError, decode  # noqa: E402
+from oreum.rules import default_rules  # noqa: E402
+from oreum.spec import get_spec  # noqa: E402
+
+_loading.empty()
 ss = st.session_state
 ss.setdefault("step", "ask")
 rules = default_rules()
@@ -38,6 +49,25 @@ def header() -> None:
     ai = msg.AI_ON.format(name=model_options().get(model, {}).get("name", model)) if ss.client else msg.AI_OFF
     ui.header(f"{period} · {ai}")
     ui.steps(STEP_INDEX[ss.step])
+
+
+def _past_runs() -> None:
+    """지난 결과 (고도화 3): 같은 날 여러 분석을 해도 앞 결과의 보고서·계획으로 돌아갈 수 있게."""
+    runs = list_runs()
+    if not runs:
+        return
+    with st.expander(msg.PAST_RUNS.format(n=len(runs))):
+        for i, r in enumerate(runs):
+            st.markdown(f"**{r.outcome}** · {r.created_at:%m-%d %H:%M}  \n{msg.md(r.title)}")
+            c1, c2 = st.columns(2)
+            can_open = r.report is not None and hasattr(os, "startfile")
+            if can_open and c1.button(msg.PAST_OPEN, key=f"past_doc_{i}"):
+                os.startfile(r.report)
+            if c2.button(msg.PAST_PLAN, key=f"past_plan_{i}"):
+                for k in ("analysis", "render", "render_key", "code", "manifest", "loop", "session"):
+                    ss.pop(k, None)
+                ss.draft, ss.check, ss.step = r.plan, plan_check(r.plan, rules), "review"
+                st.rerun()
 
 
 def sidebar() -> None:
@@ -69,6 +99,7 @@ def sidebar() -> None:
                     ss.bundle_pref = plan.bundle
                     st.toast(msg.REVISIT_LOADED)
                     st.rerun()
+        _past_runs()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
         st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)

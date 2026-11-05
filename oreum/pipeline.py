@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -296,7 +297,7 @@ def finish(
     *,
     bundle_choice: Bundle = "A",
     llm_calls: list[LlmCall] | None = None,
-    runs_dir: Path = RUNS_DIR,
+    runs_dir: Path | None = None,
     run_id: str | None = None,
     add_level_figure: bool = False,
     client=None,
@@ -305,6 +306,7 @@ def finish(
 
     돌려주는 값: (보고서 결과, 재방문 코드).
     """
+    runs_dir = runs_dir or RUNS_DIR  # 부를 때 읽음 (시험이 RUNS_DIR을 바꾸면 실제 runs에 쓰지 않게)
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
     inp = ReportInput(
@@ -398,6 +400,62 @@ def draft_from_revisit(rp: RevisitPlan, question: str = "(재방문 코드로 �
         "direction": rp.direction, "commercial": rp.commercial,
         "rain": {"use": rp.rain, "source": "kma_asos" if rp.rain else "none"},
     })  # fmt: skip
+
+
+@dataclass
+class PastRun:
+    """사이드바 «지난 결과» 한 줄 (run.json에서 읽음, 데이터 값 없음)."""
+
+    run_id: str
+    created_at: datetime
+    title: str  # 사이드바용 짧은 한 줄 «애월읍 26.01.01~06.30 · 총매출액»
+    outcome: str
+    plan: PlanDraft
+    report: Path | None
+
+
+def list_runs(runs_dir: Path = RUNS_DIR, limit: int = 10) -> list[PastRun]:
+    """최근 실행 (새것부터). 읽지 못하는 run.json은 건너뜁니다."""
+    from oreum.report.render import VERDICT_KO
+
+    out = []
+    for f in sorted(runs_dir.glob("*/run.json"), reverse=True)[: limit * 2]:
+        try:
+            rec = RunRecord.model_validate_json(f.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        if rec.plan is None:
+            continue
+        plan = PlanDraft.model_validate(rec.plan.model_dump(include=set(PlanDraft.model_fields)))
+        if rec.effect is not None:
+            outcome = VERDICT_KO[rec.effect.verdict]
+        elif rec.anomaly is not None:
+            outcome = "이례성"
+        else:
+            outcome = "현황"
+        doc = f.parent / "report.docx"
+        names = "·".join(t.emd_nm for t in plan.targets[:2]) + (" 외" if len(plan.targets) > 2 else "")
+        a, b = (
+            (min(t.start for t in plan.targets), max(t.end for t in plan.targets))
+            if plan.targets
+            else (plan.fetch_range.start, plan.fetch_range.end)
+        )
+        metric = metric_label(plan.dataset_ids[0], plan.metric_id)
+        title = f"{names or '제주 전체'} {a:%y.%m.%d}~{b:%m.%d} · {metric}"
+        out.append(PastRun(rec.run_id, rec.created_at, title, outcome, plan, doc if doc.exists() else None))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def remove_run(run_dir: Path, runs_dir: Path = RUNS_DIR) -> int:
+    """실행 하나의 폴더를 지웁니다 (결과 화면 «이번 결과 지우기»). runs 밖 경로는 지우지 않습니다."""
+    run_dir, runs_dir = run_dir.resolve(), runs_dir.resolve()
+    if run_dir.parent != runs_dir or not run_dir.is_dir():
+        return 0
+    files = [p for p in run_dir.rglob("*") if p.is_file()]
+    shutil.rmtree(run_dir)
+    return len(files)
 
 
 def clear_runs(runs_dir: Path = RUNS_DIR) -> int:
