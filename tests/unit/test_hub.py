@@ -100,3 +100,29 @@ def test_보충한_날을_동봉본과_합쳐_패널로(api, tmp_path, monkeypat
                             extra=hub.cached_pop(date(2025, 1, 1), date(2025, 1, 2), tmp_path))  # fmt: skip
     assert sorted({d.isoformat() for d in panel["date"]}) == ["2024-12-31", "2025-01-01", "2025-01-02"]
     assert len(panel) == 3 * 43
+
+
+def test_허브_서버_오류_502는_기다렸다_다시_시도한다(monkeypatch):
+    """2026-11-05: 같은 요청이 502와 200을 오갔음. 몇 번 실패해도 결국 받아야 함."""
+    import io
+    import urllib.error
+
+    tries = []
+
+    def fake_urlopen(url, timeout):
+        tries.append(url)
+        if len(tries) < 4:
+            raise urllib.error.HTTPError(url, 502, "Bad Gateway", None, None)
+        return io.BytesIO(b'{"totCnt": 0, "data": []}')
+
+    monkeypatch.setattr(hub.urllib.request, "urlopen", fake_urlopen)
+    assert hub.call("api", "key", {}, waits=(0, 0, 0, 0, 0)) == {"totCnt": 0, "data": []}
+    assert len(tries) == 4
+    tries.clear()
+    monkeypatch.setattr(
+        hub.urllib.request,
+        "urlopen",
+        lambda url, timeout: (_ for _ in ()).throw(urllib.error.HTTPError(url, 502, "x", None, None)),
+    )
+    with pytest.raises(hub.HubError, match="502"):
+        hub.call("api", "key", {}, waits=(0, 0))

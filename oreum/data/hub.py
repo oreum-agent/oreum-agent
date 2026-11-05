@@ -59,21 +59,25 @@ def hub_key() -> str | None:
     return read_env("JEJU_HUB_KEY")
 
 
-def call(api: str, key: str, params: dict) -> dict:
+RETRY_WAITS = (2, 5, 10, 20, 40)  # 허브 서버가 가끔 502를 냄 (2026-11-05 같은 요청이 됐다 안 됐다 함)
+
+
+def call(api: str, key: str, params: dict, waits: tuple[float, ...] = RETRY_WAITS) -> dict:
     url = f"https://open.jejudatahub.net/api/proxy/{api}/{key}?" + urllib.parse.urlencode(params)
-    for attempt in range(3):
+    for attempt in range(len(waits) + 1):
+        last = attempt == len(waits)
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code in (403, 429):  # 한도 초과나 권한 문제라 재시도해도 소용없음
                 raise QuotaExceeded(f"HTTP {e.code}") from None
-            if attempt == 2:
+            if last:
                 raise HubError(f"허브 응답 오류 HTTP {e.code} (키 {mask_key(key)})") from None
         except (urllib.error.URLError, TimeoutError):
-            if attempt == 2:
+            if last:
                 raise HubError(f"허브에 연결하지 못했습니다 (키 {mask_key(key)})") from None
-        time.sleep(2 * (attempt + 1))
+        time.sleep(waits[attempt])
     raise HubError("허브 호출 실패")
 
 
