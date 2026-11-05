@@ -81,6 +81,7 @@ class ReportInput:
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (효과 판정일 때)
     summary: str = ""  # 무엇을·어디서·언제 한 줄 (질문이 폼·재방문 자리 표시일 때도 보고서가 읽히게)
     limits: list[str] = field(default_factory=list)  # 화면 «알아 둘 한계»와 같은 줄 (limits_for + 실행 안내)
+    robust_line: str = ""  # 다르게 해 봐도 같은가 (민감도) 한 줄
 
 
 @dataclass
@@ -252,6 +253,8 @@ def _docx(
         doc.add_paragraph(f"분석: {inp.summary}")
     for t in texts:
         doc.add_paragraph(t)
+    if inp.robust_line:
+        doc.add_paragraph(inp.robust_line)
     for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy"):
         if key in pngs:
             doc.add_picture(io.BytesIO(pngs[key]), width=Inches(6))

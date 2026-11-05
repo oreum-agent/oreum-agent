@@ -17,6 +17,7 @@ import pandas as pd
 
 from oreum import __version__
 from oreum.analysis.effect import EffectInputError, Event, estimate_effect, estimate_staggered, falsify
+from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
@@ -64,6 +65,7 @@ class Analysis:
     notes: list[str] = field(default_factory=list)  # 한계로 보여 줄 것 (행정동을 못 찾은 행 등)
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (지수 그림에 함께 그림)
     manifest: IngestManifest | None = None  # 반입한 센터 CSV 기록 (실행 기록용, 행 값 없음)
+    robust: list[Variant] = field(default_factory=list)  # 다르게 해 봐도 같은가 (민감도)
 
 
 def _codes(plan: PlanDraft) -> list[str]:
@@ -238,6 +240,8 @@ def analyze(
                 t0 = plan.targets[0]
                 ev = Event(tuple(codes), t0.start, t0.end, plan.direction)
                 out.effect = falsify(panel, estimate_effect(panel, ev, rules), rules, rain)
+                if plan.period == "D":  # 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기 (판정 규칙은 그대로)
+                    out.robust = robustness(panel, ev, out.effect, rules, rain)
         except EffectInputError as e:
             out.errors.append(str(e))
     start, end = (check.fetch_range.start, check.fetch_range.end)
@@ -275,6 +279,27 @@ def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> 
         rain=plan.rain.use,
         bundle=bundle_choice,
         commercial=plan.commercial,
+    )
+
+
+def robust_text(a: Analysis) -> str:
+    """민감도 한 줄 (화면 카드 제목 아래·보고서). 견줄 것이 없으면 빈 문자열."""
+    if a.effect is None or not a.robust:
+        return ""
+    from oreum.report.render import VERDICT_KO
+
+    same, n = agreement(a.effect, a.robust)
+    if n == 0:
+        return ""
+    if same == n:
+        tail = "판정이 흔들리지 않습니다."
+    elif same >= 0.75 * n:
+        tail = "판정이 대체로 유지됩니다."
+    else:
+        tail = "조건에 따라 판정이 달라지니 결과를 조심해서 읽어 주세요."
+    return (
+        f"비교 지역을 하나씩 빼거나 사건 기간을 하루씩 바꿔 {n}가지로 다시 판정해 보니 "
+        f"{same}가지에서 같은 판정({VERDICT_KO[a.effect.verdict]})이 나왔습니다. {tail}"
     )
 
 
@@ -326,6 +351,7 @@ def finish(
         add_level_figure=add_level_figure,
         compare_index=analysis.compare_index,
         summary=plan_summary(analysis.plan),
+        robust_line=robust_text(analysis),
         limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes],
     )
     payload = build_payload(
