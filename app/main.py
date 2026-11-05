@@ -103,8 +103,9 @@ def sidebar() -> None:
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
         st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)
-        for provider, label in msg.SETTING_AI_KEYS.items():
-            name = KEY_OF[provider]
+        keys = {p: (KEY_OF[p], label) for p, label in msg.SETTING_AI_KEYS.items()}
+        keys["hub"] = ("JEJU_HUB_KEY", msg.SETTING_HUB_KEY)  # 센터가 자기 허브 키를 넣음
+        for provider, (name, label) in keys.items():
             st.caption(f"{label} · " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
             key = st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
             if key and st.button(msg.SETTING_AI_KEY_SAVE, key=f"save_{provider}"):
