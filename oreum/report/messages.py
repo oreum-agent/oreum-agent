@@ -205,13 +205,14 @@ SETTING_NETWORK_HELP = (
 )
 SETTING_AI_KEY = "AI 키"
 SETTING_AI_KEYS = {"anthropic": "Anthropic(Claude) 키", "openai": "OpenAI 키"}
+SETTING_HUB_KEY = "제주데이터허브 키 (허브 보충용)"
 CLEAR_RUNS = "기록 지우기"
 CLEAR_RUNS_CONFIRM = "실행 결과 폴더(runs)를 모두 지웁니다. 반출 승인을 받지 않은 파일도 함께 지워집니다."
 CLEAR_RUNS_GO = "지우기"
 CLEAR_RUNS_DONE = "파일 {n}개를 지웠습니다."
 SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
-SETTING_AI_KEY_DONE = "키를 이 PC의 .env에 저장했습니다."
+SETTING_AI_KEY_DONE = "키를 이 PC의 오름 폴더(.env)에 저장했습니다. 화면에는 앞 4자리만 보입니다."
 SETTING_MODEL = "AI 모델"
 SETTING_MODEL_OPTION = "{name} (실행 1회 약 {cost})"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."

@@ -205,3 +205,10 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     captions = " ".join(c.value for c in at.caption)
     assert msg.LIMIT_POP_ESTIMATE not in captions and msg.LIMIT_SPILLOVER not in captions
     assert any(m.label.startswith("41곳 중 순위") for m in at.metric)  # 법정동 데이터는 41곳
+
+
+def test_설정에_허브_키_칸이_있다():
+    """센터가 자기 허브 키를 넣는 곳 (데이콘 답변: 참가자 키를 쓰지 말고 설정 방법 제공)."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert any(msg.SETTING_HUB_KEY in c.value for c in at.sidebar.caption)
+    assert any(t.key == "key_hub" for t in at.sidebar.text_input)
