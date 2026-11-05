@@ -19,6 +19,23 @@ class FormError(ValueError):
     """
 
 
+def _check_kind(kind: str, targets: list[dict]) -> None:
+    """분석 종류와 지역 수·시작일이 맞는지 (예전엔 «single은…»처럼 내부 이름이 화면에 나왔음)."""
+    n, starts = len(targets), {str(t["start"]) for t in targets}
+    if n > 4:
+        raise FormError(f"지역은 4곳까지 고를 수 있습니다 (지금 {n}곳)")
+    if kind == "single" and n != 1:
+        raise FormError(f"한 지역 효과 분석은 지역을 1곳만 골라 주세요 (지금 {n}곳). "
+                        "여러 곳이면 «여러 지역…» 분석을 고르세요")  # fmt: skip
+    if kind in ("multi", "staggered") and n < 2:
+        raise FormError(f"여러 지역 분석은 지역을 2곳 이상 골라 주세요 (지금 {n}곳)")
+    if kind == "multi" and len(starts) != 1:
+        raise FormError("같은 기간 분석은 지역의 시작일이 모두 같아야 합니다. "
+                        "다르면 «시작일이 다른…» 분석을 고르세요")  # fmt: skip
+    if kind == "staggered" and len(starts) < 2:
+        raise FormError("지역마다 시작일을 다르게 적어 주세요. 모두 같으면 «같은 기간…» 분석을 고르세요")
+
+
 def draft_from_form(form: dict, question: str) -> PlanDraft:
     """폼 값 → PlanDraft.
 
@@ -35,6 +52,7 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
         if t["end"] < t["start"]:
             raise FormError(f"{t['emd_nm']}: 종료일({t['end']})이 시작일({t['start']})보다 빠릅니다")
         targets.append({"emd_cd": refs.emd_code(t["emd_nm"]), **t})
+    _check_kind(form["kind"], targets)
     if targets:
         start = min(date.fromisoformat(t["start"]) for t in targets)
         end = max(date.fromisoformat(t["end"]) for t in targets)

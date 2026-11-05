@@ -1611,6 +1611,18 @@
       "default": null,
       "title": "Spec Dict Hash"
     },
+    "revisit_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revisit Code"
+    },
     "plan": {
       "anyOf": [
         {

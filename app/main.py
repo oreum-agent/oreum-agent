@@ -26,7 +26,7 @@ from oreum.data import bundle  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
 from oreum.pipeline import clear_runs, draft_from_revisit, list_runs  # noqa: E402
 from oreum.plan.check import plan_check  # noqa: E402
-from oreum.report.revisit import RevisitCodeError, decode  # noqa: E402
+from oreum.report.revisit import RevisitCodeError, decode, format_code  # noqa: E402
 from oreum.rules import default_rules  # noqa: E402
 
 _loading.empty()
@@ -64,6 +64,8 @@ def _past_runs() -> None:
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
         for i, r in enumerate(runs):
             st.markdown(f"**{r.outcome}** · {r.created_at:%m-%d %H:%M}  \n{msg.md(r.title)}")
+            if r.code:
+                st.caption(msg.PAST_CODE.format(code=format_code(r.code)))
             c1, c2 = st.columns(2)
             can_open = r.report is not None and hasattr(os, "startfile")
             if can_open and c1.button(msg.PAST_OPEN, key=f"past_doc_{i}"):
@@ -83,13 +85,12 @@ def sidebar() -> None:
                     del ss[k]
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
-        # 입력칸 + «불러오기» (Enter 없이 버튼만 누르면 됨 — 누르는 순간 입력값이 함께 넘어감).
+        # 입력칸(사이드바 폭 전체, 코드가 잘리지 않게) + 아래 «불러오기» (Enter 없이 버튼만 누르면 됨).
         # 버튼을 «빈 칸이면 잠금»으로 두면 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 채로 눌려 반응이 없음.
-        c1, c2 = st.columns([5, 3], vertical_alignment="bottom", gap="small")
-        code = c1.text_input(
+        code = st.text_input(
             msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-XXXX-XXXX"
         )
-        if c2.button(msg.SIDEBAR_REVISIT_GO, key="revisit_go"):
+        if st.button(msg.SIDEBAR_REVISIT_GO, key="revisit_go"):
             try:
                 if not code.strip():
                     raise RevisitCodeError(msg.REVISIT_EMPTY)
@@ -135,7 +136,8 @@ def sidebar() -> None:
         )
         with st.expander(msg.CLEAR_RUNS):
             st.caption(msg.CLEAR_RUNS_CONFIRM)
-            if st.button(msg.CLEAR_RUNS_GO):
+            ok = st.checkbox(msg.CLEAR_RUNS_OK, key="clear_ok")  # «이번 결과 지우기»처럼 확인 뒤에만
+            if st.button(msg.CLEAR_RUNS_GO, disabled=not ok):
                 st.success(msg.CLEAR_RUNS_DONE.format(n=clear_runs()))
 
 

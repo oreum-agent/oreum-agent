@@ -21,12 +21,12 @@ from oreum.data.ingest import (
     profile_csv,
     required_columns,
 )
-from oreum.pipeline import NotReady, analyze, finish, remove_run, robust_text
+from oreum.pipeline import NotReady, analyze, finish, remove_run, revisit_plan, robust_text
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
-from oreum.report.render import DOWNGRADE_KO, limits_for, pretrend_level
-from oreum.report.revisit import format_code
+from oreum.report.render import DOWNGRADE_KO, chance_k, limits_for, pretrend_level
+from oreum.report.revisit import encode, format_code
 from oreum.spec import get_spec, load_spec
 
 ss = st.session_state
@@ -34,7 +34,8 @@ ss = st.session_state
 
 def _center_box(draft, check) -> None:
     """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
-    st.caption(msg.GET_CENTER_HOW)
+    st.markdown(msg.GET_CENTER_HOW)
+    st.caption(msg.GET_CENTER_NOTE)
     table = download_table(draft, check, ss.get("manifest"))
     rows = table_rows(table)
     done = sum(m.received for m in table.manual)
@@ -50,6 +51,7 @@ def _center_box(draft, check) -> None:
             msg.GET_TABLE_SAVE, buf.getvalue().encode("utf-8-sig"), "오름_조회표.csv", "text/csv"
         )
     folder = st.text_input(msg.GET_FOLDER, key="center_dir", placeholder=msg.GET_FOLDER_HINT)
+    st.caption(msg.GET_FOLDER_HELP)
     if st.button(msg.GET_FOLDER_CHECK):  # 빈 칸이어도 잠그지 않음 (치는 중엔 잠긴 채라 눌리지 않음)
         path = Path(folder.strip().strip('"'))
         if not folder.strip():
@@ -78,7 +80,10 @@ def _center_box(draft, check) -> None:
         )
         if missing:
             for text in months_text([i for i in m.missing if i.dataset_id == ds_id]):
-                st.error(msg.GET_MONTH_MISSING.format(month=text))
+                if m.unknown_files:  # 파일은 있는데 «없습니다»(빨강)로만 보이던 것 (2026-11-05 화면 점검)
+                    st.warning(msg.GET_MONTH_MAYBE.format(month=text))
+                else:
+                    st.error(msg.GET_MONTH_MISSING.format(month=text))
         if ds_id not in got:
             st.caption(msg.GET_NO_FILES)
     for name in m.unknown_files:
@@ -124,8 +129,16 @@ def _map_box(name: str, draft, check) -> None:
                 st.rerun()
 
 
+def _back_button(key: str) -> None:
+    """«← 계획 확인으로» (예전엔 받기·결과 화면에서 돌아갈 길이 «새 질문»뿐이었음)."""
+    if st.button(msg.BACK_TO_PLAN, key=key, type="tertiary", disabled=jobs.busy()):
+        ss.step = "review"
+        st.rerun()
+
+
 def get_view(rules) -> None:
     draft, check = ss.draft, ss.check
+    _back_button("back_get")
     st.subheader(msg.GET_TITLE)
     cov = bundle.coverage()
     synthetic = bool(ss.get("synthetic"))
@@ -146,6 +159,8 @@ def get_view(rules) -> None:
         st.caption(msg.GET_NEED_FILES)
     if st.button(label, type="primary", disabled=need_files or jobs.busy()):
         jobs.start("analyze")
+    if ss.pop("auto_run", False) and not need_files:  # 계획 확인에서 «이 계획으로 분석»을 누름
+        jobs.start("analyze")
 
     def work(job, box) -> None:
         box.write(msg.JOB_ANALYZE_NOTE)
@@ -160,6 +175,9 @@ def get_view(rules) -> None:
             )
         except NotReady as e:
             ss.analyze_error = str(e)
+            return
+        except Exception as e:  # 영어 오류 화면 대신 한국어 한 줄 (값은 문구에 넣지 않음)
+            ss.analyze_error = msg.ERROR_UNEXPECTED.format(what="분석", name=type(e).__name__)
             return
         for k in ("render", "render_key", "code"):  # 앞 분석의 보고서는 버림
             ss.pop(k, None)
@@ -209,8 +227,7 @@ def _tiles(effect) -> None:
     c1, c2, c3 = st.columns(3)
     if effect.effect_pct is not None:
         c1.metric(msg.TILE_EFFECT_Q, f"{effect.effect_pct:+.1f}%", help=msg.TILE_EFFECT)
-    if effect.p is not None:
-        k = max(1, round(effect.p * (effect.n_placebo + 1)))
+    if (k := chance_k(effect)) is not None:
         c2.metric(
             msg.TILE_CHANCE_Q,
             msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
@@ -288,6 +305,18 @@ def _trend_card(a) -> None:
             st.caption(msg.TREND_NOTE)
 
 
+def _explain_card() -> None:
+    """«한마디로?» — 보고서를 만들면 설명 문장이 생김. 예전엔 화면 맨 아래에 나와 잘 안 보였음 (C21)."""
+    render = ss.get("render")
+    ex = render.explanation if render is not None else None
+    if ex is not None and ex.answer:
+        with ui.card(msg.CARD_EXPLAIN):
+            st.markdown(f"**{msg.md(ex.answer)}**")
+            if ex.detail:
+                st.write(msg.md(ex.detail))
+            st.caption(msg.EXPLAIN_SOURCE[ex.source])
+
+
 def _verdict_card(effect, rules, a) -> None:
     with ui.card(msg.CARD_RESULT):
         ui.verdict(effect.verdict)
@@ -301,6 +330,7 @@ def _verdict_card(effect, rules, a) -> None:
             st.caption(msg.UNDECIDABLE_NUMBERS)
         else:
             _tiles(effect)
+    _explain_card()
     _trend_card(a)
     with ui.card(msg.CARD_CHECKS):
         lines = []
@@ -314,6 +344,13 @@ def _verdict_card(effect, rules, a) -> None:
             if rain.status == "done" and rain.effect_pct_no_rain is not None
             else msg.RAIN_TEXT[rain.status]
         )
+        same_way = (
+            rain.status == "done" and rain.effect_pct_no_rain is not None and effect.effect_pct is not None
+            and (rain.effect_pct_no_rain >= 0) == (effect.effect_pct >= 0)
+            and not {"RAIN_SHRINK", "RAIN_SIGN_FLIP"} & set(effect.downgrades)
+        )  # fmt: skip
+        if same_way and effect.verdict != "undecidable":  # 숫자 차이가 커도 판정은 같음을 함께 (B11)
+            rain_text += msg.RAIN_SAME
         lines.append(f"{'✓' if rain.status == 'done' else '·'} {msg.CHECK_RAIN} — {rain_text}")
         lines.append(f"· {msg.CHECK_ROUTE} — {msg.ROUTE_TEXT[effect.route]}")
         for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
@@ -333,8 +370,31 @@ def _verdict_card(effect, rules, a) -> None:
             st.write(f"판정 조정: {DOWNGRADE_KO[code]}")
 
 
+def _status_card(a) -> list[str]:
+    """«전년·다른 지역과 견주면?» 보여 줄 숫자가 없으면 카드 대신 그 까닭을 돌려줘 한계에 넣습니다 (C26)."""
+    s = a.status
+    tiles = []
+    if s is not None:
+        if s.total_growth_pct is not None:
+            tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
+        if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
+            tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
+    reason = [_no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
+    if not tiles and a.anomaly is None:
+        return reason
+    with ui.card(msg.CARD_STATUS):
+        for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
+            col.metric(label, value)
+        for line in reason:
+            st.caption(line)
+        if a.anomaly is not None:
+            st.write(msg.md(a.anomaly.wording))
+    return []
+
+
 def result_view(rules) -> None:
     a = ss.analysis
+    _back_button("back_result")
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:
@@ -342,24 +402,11 @@ def result_view(rules) -> None:
     if a.effect is not None:
         _verdict_card(a.effect, rules, a)
     else:
+        _explain_card()
         _trend_card(a)
-    s = a.status
-    if s is not None or a.anomaly is not None:
-        with ui.card(msg.CARD_STATUS):
-            if s is not None:
-                tiles = []
-                if s.total_growth_pct is not None:
-                    tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
-                if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
-                    tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
-                for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
-                    col.metric(label, value)
-                if s.total_growth_pct is None:
-                    st.caption(_no_yoy_reason(a))
-            if a.anomaly is not None:
-                st.write(msg.md(a.anomaly.wording))
+    extra = _status_card(a)
     with st.expander(msg.CARD_LIMITS):
-        for line in [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes]:
+        for line in [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes, *extra]:
             st.caption(msg.md(line))
 
     with ui.card(msg.CARD_REPORT):
@@ -376,37 +423,38 @@ def result_view(rules) -> None:
             )
             st.caption(msg.BUNDLE_NOTE)
         add_level = (
-            a.grade == "R" and choice == "A" and st.checkbox(msg.ADD_LEVEL_FIGURE, disabled=jobs.busy())
+            a.grade == "R"
+            and choice == "A"
+            and st.checkbox(msg.ADD_LEVEL_FIGURE, key="add_level", disabled=jobs.busy())
         )
         made = ss.get("render") is not None and ss.get("render_key") == (choice, add_level)
         if st.button(msg.MAKE_REPORT, type="primary", disabled=jobs.busy() or made):
             jobs.start("report", choice=choice, add_level=add_level)
         if made and not jobs.busy():
-            st.caption(msg.REPORT_ALREADY)
+            st.caption(msg.REPORT_ALREADY if a.grade == "R" else msg.REPORT_ALREADY_PLAIN)
 
     def work(job, box) -> None:
         box.write(msg.JOB_REPORT_NOTE)
         loop = ss.get("loop")
-        ss.render, ss.code = finish(
-            a,
-            rules,
-            bundle_choice=job["choice"],
-            llm_calls=loop.llm_calls if loop else None,
-            add_level_figure=job["add_level"],
-            client=ss.get("client"),
-        )
+        try:
+            ss.render, ss.code = finish(
+                a,
+                rules,
+                bundle_choice=job["choice"],
+                llm_calls=loop.llm_calls if loop else None,
+                add_level_figure=job["add_level"],
+                client=ss.get("client"),
+            )
+        except Exception as e:  # 영어 오류 화면 대신 한국어 한 줄
+            ss.report_error = msg.ERROR_UNEXPECTED.format(what="보고서 만들기", name=type(e).__name__)
+            return
         ss.render_key = (job["choice"], job["add_level"])
 
     jobs.run("report", msg.JOB_REPORT, msg.JOB_REPORT_DONE, work)
+    if err := ss.pop("report_error", None):
+        st.error(msg.md(err))
     render = ss.get("render")
     if render is not None:
-        ex = render.explanation
-        if ex is not None and ex.answer:
-            with ui.card(msg.CARD_EXPLAIN):
-                st.markdown(f"**{msg.md(ex.answer)}**")
-                if ex.detail:
-                    st.write(msg.md(ex.detail))
-                st.caption(msg.EXPLAIN_SOURCE[ex.source])
         if render.gate.passed:
             st.success(msg.GATE_PASSED)
             if render.files:
@@ -418,12 +466,14 @@ def result_view(rules) -> None:
             with st.expander(msg.FIGURES_TITLE):
                 for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
                     st.image(p.read_bytes(), width="stretch")  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
-        st.subheader(msg.REVISIT_TITLE)
-        st.code(format_code(ss.code), language=None)
+    # 재방문 코드는 보고서를 만들기 전에도 보여 줌 (C20). 만든 뒤에는 그 보고서에 적힌 코드
+    code = ss.code if render is not None and ss.get("code") else encode(revisit_plan(a.plan, rules, choice))
+    with ui.card(msg.REVISIT_TITLE):
+        st.code(format_code(code), language=None)
         st.caption(msg.REVISIT_NOTE)
         if a.plan.filters:
             ko = {c.en: c.ko for d in a.plan.dataset_ids for c in get_spec(d).columns}
             items = ", ".join(f"{ko.get(f.column, f.column)} «{f.contains}»" for f in a.plan.filters)
             st.warning(msg.REVISIT_FILTERS.format(items=items))
-        if render.files:
-            _leave_card(_run_dir(render.files))
+    if render is not None and render.files:
+        _leave_card(_run_dir(render.files))

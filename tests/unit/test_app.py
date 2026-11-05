@@ -29,9 +29,9 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     at.sidebar.toggle[0].set_value(True).run(timeout=30)
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     assert not at.exception and at.subheader[0].value == msg.REVIEW_TITLE
-    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
-    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=120)
-    assert not at.exception
+    # 받을 센터 파일이 없으면 «② 받기»를 거치지 않고 바로 분석 (2026-11-05 화면 점검 C19)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert not at.exception and at.session_state.step == "result"
     shown = " ".join(m.value for m in at.markdown)
     assert any(text in shown for _, text in msg.VERDICT_BADGE.values())
 
@@ -44,9 +44,9 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
 
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
     at.selectbox[0].set_value(pos)
-    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
     at.date_input[0].set_value(date(2026, 1, 1))
     at.date_input[1].set_value(date(2026, 6, 30))
@@ -59,7 +59,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     assert not at.exception
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any(msg.GATE_PASSED in s.value for s in at.success)
-    at.checkbox[0].check().run(timeout=30)  # 선택을 바꾸면 잠겼던 보고서 버튼이 다시 열림
+    at.checkbox(key="add_level").check().run(timeout=30)  # 선택을 바꾸면 잠겼던 보고서 버튼이 다시 열림
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)
 
@@ -78,9 +78,9 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
             df = df.rename(columns={"sale_amt": "매출"})
         df.to_csv(tmp_path / f.name, index=False, encoding="utf-8")
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
     at.selectbox[0].set_value(pos)
-    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
     at.date_input[0].set_value(date(2026, 1, 1))
     at.date_input[1].set_value(date(2026, 6, 30))
@@ -110,7 +110,8 @@ def test_재방문_코드로_계획을_불러온다():
     at.sidebar.text_input[0].set_value(format_code(code)).run(timeout=30)
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert not at.exception and at.subheader[0].value == msg.REVIEW_TITLE
-    assert any(r"대정읍 (2024-11-28\~2024-12-01)" in m.value for m in at.markdown)  # «~»는 취소선 방지
+    shown = " ".join(m.value for m in at.markdown)
+    assert "대정읍" in shown and r"2024-11-28 \~ 2024-12-01" in shown  # «~»는 취소선 방지
 
 
 def test_재방문_코드_오타는_불러오기를_누르면_바로_알린다():
@@ -130,9 +131,9 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     from datetime import date
 
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if o.startswith("외식업 포스 이용 현황(읍면동) · 총매출액"))
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
     at.selectbox[0].set_value(pos)
-    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value("status")
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
     at.date_input[0].set_value(date(2026, 1, 1))
     at.date_input[1].set_value(date(2026, 6, 30))
@@ -152,9 +153,13 @@ def _form(at, *, kind="single", regions=("대정읍",), start=None, end=None, me
     from datetime import date
 
     if metric:
-        at.selectbox[0].set_value(next(o for o in at.selectbox[0].options if o.startswith(metric)))
-    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value(kind)
-    at.multiselect[0].set_value(list(regions))
+        box = at.selectbox(key="f_metric")
+        box.set_value(next(o for o in box.options if metric in o))
+    at.radio(key="f_kind").set_value(kind).run(timeout=30)
+    if kind == "single":
+        at.selectbox(key="f_one").set_value(regions[0])
+    elif kind != "islandwide":
+        at.multiselect(key="f_regions").set_value(list(regions))
     at.date_input[0].set_value(start or date(2024, 11, 28))
     at.date_input[1].set_value(end or date(2024, 12, 1))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
@@ -165,7 +170,8 @@ def _form(at, *, kind="single", regions=("대정읍",), start=None, end=None, me
 @pytest.mark.parametrize(
     ("kw", "want"),
     [
-        ({"regions": ()}, "지역을 한 곳 이상"),
+        ({"kind": "status", "regions": ()}, "지역을 한 곳 이상"),
+        ({"kind": "multi", "regions": ("대정읍",)}, "2곳 이상"),
         ({"start": date(2024, 12, 1), "end": date(2024, 11, 28)},
          "종료일(2024-11-28)이 시작일(2024-12-01)보다 빠릅니다"),
     ],
@@ -174,6 +180,7 @@ def test_폼_입력_오류는_한국어_한_줄로(kw, want):
     at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), **kw)
     errors = " ".join(e.value for e in at.error)
     assert want in errors and "validation" not in errors and "pydantic" not in errors
+    assert "multi" not in errors and "single" not in errors  # 내부 이름이 화면에 나오지 않게
 
 
 @pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
@@ -184,7 +191,7 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     monkeypatch.setattr("oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": [1]})())
     at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), start=date(2024, 6, 1), end=date(2024, 8, 31))
     assert any("이후인 경우만 판정할 수 있습니다" in e.value for e in at.error)
-    assert next(b for b in at.button if b.label == msg.REVIEW_GO).disabled
+    assert next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).disabled
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
 
 
@@ -218,3 +225,88 @@ def test_설정에_허브_키_칸이_있다():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     assert any(msg.SETTING_HUB_KEY in c.value for c in at.sidebar.caption)
     assert any(t.key == "key_hub" for t in at.sidebar.text_input)
+
+
+# ---------------------------------------------------------------- 화면 점검(2026-11-05 저녁)에서 고친 것
+
+
+def _start():
+    return AppTest.from_file(str(MAIN)).run(timeout=30)
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_폼_목록에는_지역을_견줄_수_있는_데이터만_나온다():
+    """버스 이용자(허브 613)를 고르면 분석 실행에서 영어 오류 화면이 났음 (A1)."""
+    options = _start().selectbox(key="f_metric").options
+    assert not any("버스" in o or "격자" in o or "_v0" in o for o in options)
+    assert options[0].startswith(msg.FORM_TAG_READY)
+    assert any(o.startswith(msg.FORM_TAG_CENTER) for o in options)
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_차례로_시작한_사업은_지역별_시작일만_받는다():
+    """공통 시작일이 지역마다 그대로 채워져 늘 막히던 것 (A3)."""
+    at = _start()
+    at.radio(key="f_kind").set_value("staggered").run(timeout=30)
+    at.multiselect(key="f_regions").set_value(["구좌읍", "성산읍"]).run(timeout=30)
+    assert at.date_input(key="st_구좌읍").value is None
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert any("구좌읍 시작일을 적어 주세요" in e.value for e in at.error)
+    at.date_input(key="st_구좌읍").set_value(date(2024, 8, 1))
+    at.date_input(key="st_성산읍").set_value(date(2024, 8, 8))
+    at.date_input(key="f_end").set_value(date(2024, 8, 31))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    assert [t.start for t in at.session_state.draft.targets] == [date(2024, 8, 1), date(2024, 8, 8)]
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_내장_데이터만_쓰면_날짜_범위와_제주_전체_안내가_폼에_나온다():
+    """계획 확인에서야 막히던 것을 폼에서 미리 (A4·A5)."""
+    at = _start()
+    assert at.date_input(key="f_start").min is not None
+    assert any("효과 판정은 사건 시작이" in c.value for c in at.caption)
+    island = at.radio(key="f_kind")
+    assert msg.FORM_NEED_NET in island.format_func("islandwide")
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_계획_고치기는_지금_계획을_폼에_채워_돌아간다():
+    """«다시 묻기»를 누르면 폼이 기본값으로 돌아가던 것 (A6)."""
+    at = _form(_start(), regions=("애월읍",), start=date(2024, 9, 14), end=date(2024, 9, 18))
+    assert at.session_state.step == "review"
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert at.session_state.step == "ask"
+    assert at.selectbox(key="f_one").value == "애월읍"
+    assert at.date_input(key="f_start").value == date(2024, 9, 14)
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_AI가_없으면_추천을_누를_때_폼이_채워진다():
+    """질문 칸만 바뀌고 폼은 그대로라 헷갈리던 것 (C16)."""
+    at = _start()
+    at.button(key="ex_애월 추석 연휴").click().run(timeout=30)
+    assert at.selectbox(key="f_one").value == "애월읍"
+    assert at.date_input(key="f_start").value == date(2024, 9, 14)
+    assert "추석" in at.text_area(key="question").value
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_결과_화면은_보고서_전에도_재방문_코드와_뒤로_가기가_있다(tmp_path, monkeypatch):
+    """재방문 코드는 보고서를 만들어야만 보였고, 결과에서 계획으로 돌아갈 길이 없었음 (C19·C20)."""
+    monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
+    at = _start()
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert at.session_state.step == "result" and len(at.code) == 1
+    assert "render" not in at.session_state
+    at.button(key="back_result").click().run(timeout=30)
+    assert at.session_state.step == "review"
+
+
+def test_기록_지우기는_확인을_눌러야_열린다():
+    """한 번 누르면 바로 전부 지워지던 것 (C23)."""
+    at = _start()
+    go = next(b for b in at.sidebar.button if b.label == msg.CLEAR_RUNS_GO)
+    assert go.disabled

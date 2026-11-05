@@ -55,6 +55,17 @@ def _newer_version(ds: SpecDataset) -> SpecDataset | None:
     return next((d for d in load_spec() if d.name_ko == name), None)
 
 
+LEVEL_KO = {"station": "정류소", "grid": "격자", "observatory": "관측소", "none": "지역 구분 없음"}
+
+
+def analyzable(ds: SpecDataset) -> bool:
+    """오름이 읍면동끼리 견줄 수 있는 데이터인가. 허브는 내장 유동인구만 읽고(버스 등은 아직 못 읽음),
+    센터는 읍면동·법정동 단위만 행정동으로 합칩니다 (center_panel)."""
+    if ds.source == "hub":
+        return ds.id == HUB_ALT
+    return ds.region_level in ("emd", "bjd")
+
+
 def _per_emd_only(ds: SpecDataset) -> bool:
     """읍면동별로만 조회되는 데이터. 데이콘 답변(2026-11-05)으로 센터 데이터는 읍면동을 고르지 않으면
     전체 읍면동이 한 파일로 받아지므로 지금은 해당 없음 (명세 사전 whole_region_one_file=True)."""
@@ -146,6 +157,14 @@ def plan_check(
     a_start, a_end = _analysis_range(draft)
     effect = draft.kind in EFFECT_KINDS
     for d in datasets:
+        if not analyzable(d):  # 예전엔 분석 실행에서야 오류 화면이 났음 (2026-11-05 화면 점검)
+            unit = LEVEL_KO.get(d.region_level, d.region_level)
+            why = f"읍면동별 값이 없는 데이터({unit})"
+            if d.source == "hub":
+                why = "오름이 아직 읽지 못하는 허브 데이터"
+            add("NOT_REGIONAL", "error", "dataset_ids",
+                f"{d.name_ko}는 {why}라 지역을 견줄 수 없습니다. 읍면동 단위 데이터를 골라 주세요",
+                [HUB_ALT])  # fmt: skip
         first = date.fromisoformat(f"{d.available_from}-01") if d.available_from else None
         last = _data_end(d, today)
         if a_end > last or (first and a_start < first):

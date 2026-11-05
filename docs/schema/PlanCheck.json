@@ -108,7 +108,8 @@
             "RAIN_MISSING",
             "HUB_QUOTA",
             "COMMERCIAL_R",
-            "FILTER_COLUMN"
+            "FILTER_COLUMN",
+            "NOT_REGIONAL"
           ],
           "title": "Code",
           "type": "string"

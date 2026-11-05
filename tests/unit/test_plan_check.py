@@ -142,3 +142,39 @@ def test_강수를_쓰면_내장_강수_기간을_본다():
     short = check(form, rain_coverage=(date(2024, 11, 1), date(2026, 11, 3)))
     p = next(p for p in short.problems if p.code == "RAIN_MISSING")
     assert "2024-11-01" in p.detail and short.expected.cap == "weak"
+
+
+def test_지역을_견줄_수_없는_데이터는_계획_확인에서_막는다():
+    """버스 이용자(허브 613)·격자 데이터는 분석 실행에서야 오류가 났음 (2026-11-05 화면 점검 A1)."""
+    from oreum.plan.check import analyzable
+    from oreum.spec import get_spec
+
+    assert analyzable(get_spec("hub:583")) and analyzable(get_spec("center:1-19"))
+    assert not analyzable(get_spec("hub:613")) and not analyzable(get_spec("center:1-10"))
+    form = {"kind": "single", "metric_id": "bus_users", "dataset_ids": ["hub:613"], "period": "D",
+            "targets": [["대정읍", "2024-11-28", "2024-12-01"]]}  # fmt: skip
+    res = check(form)
+    assert not res.ok and "NOT_REGIONAL" in [p.code for p in res.problems]
+
+
+@pytest.mark.parametrize(
+    ("kind", "regions", "starts", "want"),
+    [
+        ("single", ["대정읍", "안덕면"], None, "1곳만"),
+        ("multi", ["대정읍"], None, "2곳 이상"),
+        ("multi", ["대정읍", "안덕면"], ["2024-11-28", "2024-11-29"], "모두 같아야"),
+        ("staggered", ["대정읍", "안덕면"], None, "다르게 적어"),
+        ("status", ["대정읍", "안덕면", "애월읍", "한림읍", "한경면"], None, "4곳까지"),
+    ],
+)
+def test_분석_종류와_지역이_안_맞으면_한국어로_알린다(kind, regions, starts, want):
+    """예전엔 «single은 대상 지역이 1곳이어야» 같은 내부 이름이 화면에 나왔음 (A2)."""
+    from oreum.plan.form import FormError, draft_from_form
+
+    starts = starts or ["2024-11-28"] * len(regions)
+    targets = [{"emd_nm": r, "start": s, "end": "2024-12-01"} for r, s in zip(regions, starts, strict=True)]
+    form = {"kind": kind, "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D"}
+    form["targets"] = targets
+    with pytest.raises(FormError, match=want) as e:
+        draft_from_form(form, "q")
+    assert kind not in str(e.value)
