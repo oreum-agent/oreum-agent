@@ -186,3 +186,28 @@ def test_내장_허브_판정에_기상청_강수가_붙는다():
     b = analyze(off, plan_check(off, R), R)
     assert b.effect.rain.status == "missing" and "RAIN_MISSING" in b.effect.downgrades
     assert (b.effect.effect_pct, b.effect.p) == (e.effect_pct, e.p)  # 강수는 판정 단계만 바꾸고 효과는 같음
+
+
+def test_지난_결과_목록과_이번_결과_지우기(tmp_path):
+    """사이드바 «지난 결과»·결과 화면 «이번 결과 지우기» (2026-11-05 고도화 3·4)."""
+    from oreum.pipeline import list_runs, remove_run
+
+    a = analyze(*planned(SINGLE), R, synthetic=True)
+    finish(a, R, runs_dir=tmp_path, run_id="20261105-100000-aaaaaa")
+    finish(a, R, runs_dir=tmp_path, run_id="20261105-110000-bbbbbb")
+    (tmp_path / "깨진").mkdir()
+    (tmp_path / "깨진" / "run.json").write_text("{", encoding="utf-8")  # 읽지 못하면 건너뜀
+    runs = list_runs(tmp_path)
+    assert [r.run_id for r in runs] == ["20261105-110000-bbbbbb", "20261105-100000-aaaaaa"]
+    assert runs[0].title.startswith("대정읍 24.11.28~12.01") and runs[0].report is not None
+    assert runs[0].plan.targets[0].emd_nm == "대정읍"
+    assert remove_run(tmp_path.parent, runs_dir=tmp_path) == 0  # runs 밖은 지우지 않음
+    assert remove_run(tmp_path / "20261105-110000-bbbbbb", runs_dir=tmp_path) > 0
+    assert [r.run_id for r in list_runs(tmp_path)] == ["20261105-100000-aaaaaa"]
+
+
+def test_finish는_부를_때의_RUNS_DIR에_쓴다(tmp_path, monkeypatch):
+    """화면 시험이 RUNS_DIR을 바꿔도 실제 runs에 쓰던 문제 (2026-11-05)."""
+    monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
+    result, _ = finish(analyze(*planned(SINGLE), R, synthetic=True), R, run_id="t")
+    assert result.files and all(tmp_path in p.parents for p in result.files)

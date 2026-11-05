@@ -52,7 +52,7 @@ def _new(title: str):
     plt.rcParams["axes.unicode_minus"] = False
     fig, ax = plt.subplots(figsize=SIZE)
     fig.subplots_adjust(bottom=0.18)
-    ax.set_title(title, fontsize=12, loc="left")
+    ax.set_title(title, fontsize=12, loc="left", pad=22)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     return fig, ax
@@ -61,7 +61,17 @@ def _new(title: str):
 def _shade(ax, event: tuple[date, date] | None) -> None:
     if event:
         ax.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0, label="사건 기간")
-        ax.legend(loc="upper left", frameon=False, fontsize=9)
+    if ax.get_legend_handles_labels()[0]:  # 범례는 그림 위 한 줄로 (선을 가리지 않게)
+        ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=9)
+
+
+def _date_axis(ax) -> None:
+    """날짜 눈금이 겹치지 않게 (일 단위 넉 달이면 «09-15»처럼 짧게)."""
+    from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
+
+    loc = AutoDateLocator(minticks=4, maxticks=8)
+    ax.xaxis.set_major_locator(loc)
+    ax.xaxis.set_major_formatter(ConciseDateFormatter(loc))
 
 
 def index_figure(
@@ -78,6 +88,7 @@ def index_figure(
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
     ax.set_yticks([])
     ax.set_ylabel("지수 (조회 기간 평균 = 100)", fontsize=9)
+    _date_axis(ax)
     _shade(ax, event)
     return _finish(fig, source, synthetic)
 

@@ -11,8 +11,9 @@ if not exist "python\python.exe" (
   pause
   exit /b 1
 )
-echo [오름] 시작합니다. 잠시 뒤 브라우저가 열립니다. 끝내려면 이 창을 닫으세요.
-echo [오름] 처음 실행할 때는 화면이 뜨기까지 1분 가까이 걸릴 수 있습니다. 빈 화면이면 잠시 기다려 주세요.
-start "" /b cmd /c "timeout /t 5 >nul & start http://127.0.0.1:8501"
+echo [오름] 시작합니다. 브라우저에 «불러오고 있습니다» 화면이 뜨고, 준비되면 오름으로 바뀝니다.
+echo [오름] 처음 실행할 때는 1분 가까이 걸릴 수 있습니다. 끝내려면 이 창을 닫으세요.
+rem 불러오는 중 화면을 먼저 띄움 (서버가 뜨면 그 화면이 스스로 오름으로 넘어감). 예전엔 5초 뒤 빈 화면이 열렸음.
+if exist "loading.html" (start "" "loading.html") else (start "" /b cmd /c "timeout /t 5 >nul & start http://127.0.0.1:8501")
 "python\python.exe" -m streamlit run app\main.py --server.port 8501
 endlocal

@@ -172,7 +172,7 @@ RAIN_TEXT = {
 DETAIL = "자세히"
 STATUS_TITLE = "현황"
 STATUS_NO_YOY = "내장 데이터에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았습니다."
-FIGURES_TITLE = "그림과 표"
+FIGURES_TITLE = "만든 그림 보기"
 LIMITS_TITLE = "한계"
 BUNDLE_TOGGLE = "내보낼 묶음"
 BUNDLE_OPTIONS = {"A": "A 상대 (지수·증감률)", "B": "B 수준 (값 그림)"}
@@ -283,4 +283,37 @@ GET_UNKNOWN_HINT = (
 FILTER_MAX = "거르기는 3개까지입니다. 지운 뒤 다시 넣어 주세요."
 HUB_GAP_NETWORK = (
     "설정에서 «인터넷으로 허브 데이터 보충»을 켜면 허브에서 받아 분석할 수 있습니다 (허브 키·하루 한도 필요)."
+)
+CARD_TREND = "어떻게 움직였나?"
+TREND_TITLE = "추이 (지수)"
+TREND_NOTE = (
+    "진한 선은 대상 지역, 옅은 선은 비교 지역 평균, 노란 띠는 사건 기간입니다. "
+    "화면에서만 보이는 그림이고, 파일은 «보고서 만들기»에서 반출 점검을 거쳐 만듭니다."
+)
+CARD_FILES = "만든 파일"
+FILE_OPEN = "열기"
+FOLDER_OPEN = "폴더 열기"
+FILE_KIND = {
+    "report": "보고서 (Word)",
+    "fig_index": "추이 그림 (지수)",
+    "fig_level": "추이 그림 (수준)",
+    "fig_placebo": "가짜 사건과 견주기 그림",
+    "tbl_yoy": "전년 대비 표",
+    "export_reason": "반출 신청 문안",
+    "run": "실행 기록",
+}
+CARD_LEAVE = "센터를 떠나기 전에"
+LEAVE_NOTE = (
+    "반출 신청을 마쳤다면 이 PC에 남은 결과를 지워 주세요. 오름은 보고서·그림을 이 PC의 오름 폴더(runs)에만 "
+    "만들고, 지우면 남지 않습니다. 다음에는 재방문 코드로 같은 분석을 다시 할 수 있습니다."
+)
+LEAVE_CSV = "센터에서 내려받은 CSV 폴더({path})는 오름이 지우지 않습니다. 탐색기에서 직접 지워 주세요."
+LEAVE_CONFIRM = "반출 신청을 마쳤고, 이번 결과 파일을 지워도 됩니다"
+LEAVE_GO = "이번 결과 지우기"
+LEAVE_DONE = "이번 결과 파일 {n}개를 지웠습니다."
+PAST_RUNS = "지난 결과 ({n})"
+PAST_OPEN = "보고서"
+PAST_PLAN = "계획 열기"
+APP_LOADING = (
+    "오름을 불러오고 있습니다… 처음 실행할 때는 1분 가까이 걸릴 수 있습니다. 창을 닫지 말고 기다려 주세요."
 )

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
+import os
+from datetime import timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -19,8 +21,9 @@ from oreum.data.ingest import (
     profile_csv,
     required_columns,
 )
-from oreum.pipeline import NotReady, analyze, finish
+from oreum.pipeline import NotReady, analyze, finish, remove_run
 from oreum.plan.downloads import download_table, table_rows
+from oreum.report import figures
 from oreum.report import messages as msg
 from oreum.report.render import DOWNGRADE_KO, limits_for, pretrend_level
 from oreum.report.revisit import format_code
@@ -164,6 +167,30 @@ def get_view(rules) -> None:
         st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
 
 
+def _trend_png(a) -> bytes | None:
+    """결과 화면 맨 위 추이 그림 (지수, 대상 vs 비교 지역 평균). 실행마다 한 번만 그립니다.
+
+    효과 판정은 사건 앞 90일 ~ 뒤 30일만 잘라 사건이 잘 보이게 합니다. 화면 안에서만 보여 주고,
+    파일로 남기는 그림은 지금처럼 «보고서 만들기»에서 반출 점검을 거칩니다.
+    """
+    s = a.status
+    if s is None or not s.index_series:
+        return None
+    cached = ss.get("_trend")
+    if cached and cached[0] is a:
+        return cached[1]
+    points, compare = s.index_series, a.compare_index
+    if a.event is not None and a.plan.period == "D":
+        lo, hi = a.event[0] - timedelta(days=90), a.event[1] + timedelta(days=30)
+        points = [p for p in points if lo <= p.date <= hi]
+        compare = [p for p in compare if lo <= p.date <= hi] if compare else None
+    src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
+    png = figures.index_figure(points, msg.TREND_TITLE, src, event=a.event, synthetic=a.synthetic,
+                               compare=compare)  # fmt: skip
+    ss._trend = (a, png)
+    return png
+
+
 def _no_yoy_reason(a) -> str:
     """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음."""
     m = a.manifest
@@ -189,7 +216,57 @@ def _tiles(effect) -> None:
     c3.metric(msg.TILE_REGIONS_Q, f"{len(effect.comparison)}곳", help=msg.ROUTE_TEXT[effect.route])
 
 
-def _verdict_card(effect, rules) -> None:
+def _run_dir(files: list[Path]) -> Path:
+    f = files[0]
+    return f.parent.parent if f.parent.name in ("figures", "tables") else f.parent
+
+
+def _open(path: Path) -> None:
+    """이 PC의 기본 프로그램으로 엽니다 (Word·사진 보기·탐색기). 복사본을 만들지 않습니다."""
+    if hasattr(os, "startfile"):
+        os.startfile(path)
+
+
+def _files_card(files: list[Path]) -> None:
+    """만든 파일 «열기» (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게."""
+    run_dir = _run_dir(files)
+    with ui.card(msg.CARD_FILES):
+        can_open = hasattr(os, "startfile")
+        for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
+            c1, c2 = st.columns([4, 1])
+            c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} · `{f.relative_to(run_dir).as_posix()}`")
+            if can_open and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
+                _open(f)
+        st.caption(msg.FILES_SAVED.format(path=run_dir))
+        if can_open and st.button(msg.FOLDER_OPEN, key="open_dir"):
+            _open(run_dir)
+
+
+def _leave_card(run_dir: Path) -> None:
+    """센터 PC를 떠나기 전 정리 (고도화 4). 오름이 만든 이번 결과만 지우고, CSV 폴더는 알려만 줍니다."""
+    with ui.card(msg.CARD_LEAVE):
+        st.write(msg.LEAVE_NOTE)
+        folder = (ss.get("center_dir") or "").strip().strip('"')
+        if folder:
+            st.caption(msg.LEAVE_CSV.format(path=folder))
+        ok = st.checkbox(msg.LEAVE_CONFIRM, key="leave_ok")
+        if st.button(msg.LEAVE_GO, disabled=not ok):
+            n = remove_run(run_dir)
+            for k in ("render", "render_key", "code", "leave_ok"):
+                ss.pop(k, None)
+            st.toast(msg.LEAVE_DONE.format(n=n))
+            st.rerun()
+
+
+def _trend_card(a) -> None:
+    """추이 그림 카드 «어떻게 움직였나?» — 판정 카드 바로 아래 (결론 → 그림 → 검사 순서)."""
+    if png := _trend_png(a):
+        with ui.card(msg.CARD_TREND):
+            st.image(png, width="stretch")
+            st.caption(msg.TREND_NOTE)
+
+
+def _verdict_card(effect, rules, a) -> None:
     with ui.card(msg.CARD_RESULT):
         ui.verdict(effect.verdict)
         if effect.verdict == "undecidable":
@@ -202,6 +279,7 @@ def _verdict_card(effect, rules) -> None:
             st.caption(msg.UNDECIDABLE_NUMBERS)
         else:
             _tiles(effect)
+    _trend_card(a)
     with ui.card(msg.CARD_CHECKS):
         lines = []
         if effect.pretrend is not None:
@@ -239,7 +317,9 @@ def result_view(rules) -> None:
     for err in a.errors:
         st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
     if a.effect is not None:
-        _verdict_card(a.effect, rules)
+        _verdict_card(a.effect, rules, a)
+    else:
+        _trend_card(a)
     s = a.status
     if s is not None or a.anomaly is not None:
         with ui.card(msg.CARD_STATUS):
@@ -307,20 +387,14 @@ def result_view(rules) -> None:
         if render.gate.passed:
             st.success(msg.GATE_PASSED)
             if render.files:
-                st.caption(
-                    msg.FILES_SAVED.format(
-                        path=render.files[0].parent.parent
-                        if render.files[0].parent.name in ("figures", "tables")
-                        else render.files[0].parent
-                    )
-                )
+                _files_card(render.files)
         else:
             st.error(msg.md(f"{msg.GATE_BLOCKED}: {render.gate.label}"))
         pngs = [p for p in render.files if p.suffix == ".png"]
-        if pngs:
-            st.subheader(msg.FIGURES_TITLE)
-            for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
-                st.image(p.read_bytes(), width="stretch")  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
+        if pngs:  # 추이 그림은 위에 이미 있어 펼치기 안에 (화면이 너무 길어지지 않게)
+            with st.expander(msg.FIGURES_TITLE):
+                for p in pngs:  # 반출 점검을 통과해 저장된 그림만 (gate가 막으면 파일이 없음)
+                    st.image(p.read_bytes(), width="stretch")  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
         st.subheader(msg.REVISIT_TITLE)
         st.code(format_code(ss.code), language=None)
         st.caption(msg.REVISIT_NOTE)
@@ -328,3 +402,5 @@ def result_view(rules) -> None:
             ko = {c.en: c.ko for d in a.plan.dataset_ids for c in get_spec(d).columns}
             items = ", ".join(f"{ko.get(f.column, f.column)} «{f.contains}»" for f in a.plan.filters)
             st.warning(msg.REVISIT_FILTERS.format(items=items))
+        if render.files:
+            _leave_card(_run_dir(render.files))
