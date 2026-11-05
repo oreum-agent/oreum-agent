@@ -26,16 +26,22 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
     direction, commercial, rain_use (rain_source), filters[{column, contains}] (센터 데이터 거르기).
     """
     names = set(refs.emd()["emd_nm"])
+    if form["kind"] != "islandwide" and not form.get("targets"):
+        raise FormError("지역을 한 곳 이상 골라 주세요")
     targets = []
     for t in form.get("targets", []):
         if t["emd_nm"] not in names:
             raise FormError(f"모르는 읍면동 이름입니다: {t['emd_nm']} (제주 행정동 43곳 중에서 골라 주세요)")
+        if t["end"] < t["start"]:
+            raise FormError(f"{t['emd_nm']}: 종료일({t['end']})이 시작일({t['start']})보다 빠릅니다")
         targets.append({"emd_cd": refs.emd_code(t["emd_nm"]), **t})
     if targets:
         start = min(date.fromisoformat(t["start"]) for t in targets)
         end = max(date.fromisoformat(t["end"]) for t in targets)
     elif form.get("period_range"):
         start, end = (date.fromisoformat(form["period_range"][k]) for k in ("start", "end"))
+        if end < start:
+            raise FormError(f"종료일({end})이 시작일({start})보다 빠릅니다")
     else:
         raise FormError("기간이 없습니다. 대상 지역의 시작일·종료일이나 제주 전체 기간을 적어 주세요")
     rain = form.get("rain_use", False)
@@ -54,5 +60,7 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
     }
     try:
         return PlanDraft.model_validate(fields)
-    except ValueError as e:
-        raise FormError(f"계획 형식이 맞지 않습니다: {e}") from e
+    except ValueError as e:  # pydantic 영어 설명 대신 우리 검사 문구만 (2026-11-05 점검)
+        errors = getattr(e, "errors", lambda: [])()
+        why = errors[0]["msg"].removeprefix("Value error, ") if errors else "날짜와 지역을 다시 확인해 주세요"
+        raise FormError(f"계획을 만들 수 없습니다: {why}") from e

@@ -8,6 +8,7 @@ import streamlit as st
 from views import jobs, ui
 
 from oreum.data import bundle, refs
+from oreum.pipeline import hub_gap
 from oreum.plan.check import plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
@@ -186,12 +187,17 @@ def _filter_box(draft, rules) -> None:
         st.write(msg.FILTER_ON.format(col=dims.get(f.column, f.column), word=f.contains))
     with st.expander(msg.FILTER_TITLE):
         st.caption(msg.FILTER_NOTE)
-        col = st.selectbox(msg.FILTER_COLUMN, list(dims), format_func=dims.get, key="filter_col")
+        cols = list(dims)  # 업종(소분류)을 먼저 — 시군구명 같은 칸은 거르기에 거의 안 씀
+        first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "소" in dims[c]), 0)
+        col = st.selectbox(msg.FILTER_COLUMN, cols, index=first, format_func=dims.get, key="filter_col")
         word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=msg.FILTER_WORD_HINT)
         c1, c2 = st.columns(2)
         new = None
-        if c1.button(msg.FILTER_ADD, disabled=not word.strip()):
-            new = [*draft.filters, DimFilter(column=col, contains=word.strip())][-3:]
+        full = len(draft.filters) >= 3  # 넷째를 넣으면 첫째가 말없이 빠지던 것 (2026-11-05 점검)
+        if full:
+            st.caption(msg.FILTER_MAX)
+        if c1.button(msg.FILTER_ADD, disabled=not word.strip() or full):
+            new = [*draft.filters, DimFilter(column=col, contains=word.strip())]
         if draft.filters and c2.button(msg.FILTER_CLEAR):
             new = []
         if new is not None:
@@ -220,8 +226,16 @@ def review_view(rules) -> None:
         )
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
+    network = bool(ss.get("allow_network"))
     for p in check.problems:
+        if p.code == "HUB_QUOTA" and not network:  # 보충을 껐으면 허브를 부르지 않으므로 한도 안내는 헷갈림
+            continue
         (st.error if p.severity == "error" else st.warning)(msg.md(p.detail))
+    block, note = (None, None) if network else hub_gap(draft, check, rules)
+    if block:  # 분석 실행에서야 «덮지 않습니다»로 막히던 것을 여기서 미리 (2026-11-05 점검)
+        st.error(msg.md(f"{block} {msg.HUB_GAP_NETWORK}"))
+    elif note:
+        st.caption(msg.md(note))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
         st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤습니다 · 도구 {ss.loop.tool_calls}번 사용")
@@ -231,8 +245,8 @@ def review_view(rules) -> None:
             ss.pop(k, None)
         ss.step = "ask"
         st.rerun()
-    if not check.ok:
+    if not check.ok or block:
         st.caption(msg.REVIEW_BLOCKED)
-    if c2.button(msg.REVIEW_GO, type="primary", disabled=not check.ok):
+    if c2.button(msg.REVIEW_GO, type="primary", disabled=not check.ok or bool(block)):
         ss.step = "get"
         st.rerun()

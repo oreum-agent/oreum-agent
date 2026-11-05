@@ -25,7 +25,7 @@ from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
-from oreum.report.render import RenderResult, ReportInput, render_report, template_explanation
+from oreum.report.render import RenderResult, ReportInput, limits_for, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
@@ -33,7 +33,7 @@ from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft
 from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
-from oreum.spec import get_spec, spec_hash
+from oreum.spec import get_spec, metric_label, spec_hash
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
 
@@ -117,13 +117,47 @@ def load_panel(
                 f"내장 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
             )
             return panel, _rain_for(plan, short, rng.end)
-        have = f"{cov[0]}~{cov[1]}" if cov else "없음"
-        if hub.note:
-            have += f". {hub.note}"
-        raise NotReady(
-            "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 내장 데이터({have})가 덮지 않습니다"
-        )
+        why = hub.note if allow_network else None  # 보충을 켰는데 못 받은 때만 그 까닭을 덧붙임
+        raise NotReady("HUB_COVERAGE", " ".join(x for x in (gap_text(plan, rules, cov), why) if x))
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), _rain_for(plan, rng.start, rng.end)
+
+
+def gap_text(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> str:
+    """내장 데이터로 분석할 수 없는 이유를 사용자 말로 (무엇이 모자라고, 어떤 날짜면 되는지)."""
+    have = f"{cov[0]}~{cov[1]}" if cov else "없음"
+    if cov is None:
+        return "내장 데이터가 없습니다."
+    last = max(t.end for t in plan.targets) if plan.targets else plan.fetch_range.end
+    if last > cov[1] or (plan.targets and min(t.start for t in plan.targets) < cov[0]):
+        return f"사건·조회 기간이 내장 데이터({have}) 밖입니다."
+    if plan.kind in EFFECT_KINDS:
+        w = rules.windows
+        days = max(w.corr_days, w.pretrend_days, w.baseline_days)
+        return (
+            f"효과를 판정하려면 사건 시작 전 {days}일치 자료가 필요한데 내장 데이터가 {cov[0]}부터라 "
+            f"모자랍니다. 내장 데이터로는 사건 시작이 {cov[0] + timedelta(days=days)} 이후인 경우만 "
+            "판정할 수 있습니다."
+        )
+    if plan.kind == "islandwide":
+        return f"제주 전체 이례성은 예년 같은 기간 자료가 필요한데 내장 데이터({have})로는 모자랍니다."
+    return f"조회 기간이 내장 데이터({have}) 밖입니다."
+
+
+def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None, str | None]:
+    """인터넷 보충 없이 내장 데이터(+받아 둔 캐시)만 쓸 때 (막을 이유, 알릴 안내). 계획 확인 화면용.
+
+    분석 실행에서야 «덮지 않습니다»로 막히지 않도록 같은 판단을 미리 합니다 (2026-11-05 점검).
+    """
+    if get_spec(plan.dataset_ids[0]).source != "hub":
+        return None, None
+    rng, cov = check.fetch_range, bundle.coverage()
+    if cov is not None and cov[0] <= rng.start and rng.end <= cov[1]:
+        return None, None
+    if not fetch_hub(rng.start, rng.end, allow_network=False).days_missing:
+        return None, None
+    if _short_start(plan, rules, cov) is not None:
+        return None, f"내장 데이터({cov[0]}~{cov[1]})에 없는 앞쪽 기간은 빼고 분석합니다."
+    return gap_text(plan, rules, cov), None
 
 
 def _rain_for(plan: PlanDraft, start: date, end: date):
@@ -243,6 +277,15 @@ def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> 
     )
 
 
+def plan_summary(plan: PlanDraft) -> str:
+    """무엇을·어디서·언제 한 줄 (보고서 첫머리)."""
+    ds = get_spec(plan.dataset_ids[0])
+    where = ", ".join(f"{t.emd_nm} {t.start}~{t.end}" for t in plan.targets) or (
+        f"제주 전체 {plan.fetch_range.start}~{plan.fetch_range.end}"
+    )
+    return f"{where} · {ds.name_ko} {metric_label(ds.id, plan.metric_id)}"
+
+
 def _months(a: date, b: date) -> int:
     return (pd.Period(b, "M") - pd.Period(a, "M")).n + 1
 
@@ -280,6 +323,8 @@ def finish(
         event=analysis.event,
         add_level_figure=add_level_figure,
         compare_index=analysis.compare_index,
+        summary=plan_summary(analysis.plan),
+        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes],
     )
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly

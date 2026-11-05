@@ -130,7 +130,8 @@ def test_효과_판정_문장에는_판정_단계와_숫자_종류가_붙는다(
     texts = template_texts(_inp(None, effect=res, grade="O"))
     text, nums = texts[0]
     assert text.startswith(("근거 강함", "근거 약함", "근거 없음"))
-    assert {n.kind for n in nums} >= {"pct", "p"}
+    assert {n.kind for n in nums} >= {"pct", "rank"}
+    assert "p =" not in text  # 통계 용어는 «자세히»에만 (2026-11-05 점검)
     assert not any(n.kind in {"level", "count"} for n in nums)
 
 
@@ -178,3 +179,19 @@ def test_보고서_docx는_모든_스타일에_한글_글꼴을_지정한다(tmp
     for sid in ("Normal", "Heading1", "Heading2", "ListBullet"):
         style = re.search(rf'w:styleId="{sid}".*?</w:style>', xml, re.S).group(0)
         assert f'w:eastAsia="{DOCX_FONT}"' in style and "eastAsiaTheme" not in style, sid
+
+
+def test_보고서에_분석_한_줄과_화면과_같은_한계가_들어간다(monthly_status, tmp_path):
+    """예전엔 질문 칸에 «(폼 입력)»만 있고 화면의 한계 문구가 빠졌음 (2026-11-05 점검)."""
+    from oreum.report import messages as msg
+    from oreum.report.render import limits_for
+
+    lim = [*limits_for("hub:583", "single"), "내장 데이터가 2023-12-19부터라 그 뒤 기간으로 분석했습니다"]
+    res = render_report(
+        _inp(monthly_status, question="(폼 입력)", summary="대정읍 …", limits=lim), R, tmp_path
+    )
+    text = "\n".join(p.text for p in Document(tmp_path / "r_test/report.docx").paragraphs)
+    assert "질문: (폼 입력)" not in text and "분석: 대정읍 …" in text
+    assert msg.LIMIT_POP_ESTIMATE in text and "2023-12-19부터라" in text
+    assert res.gate.passed
+    assert limits_for("center:1-19", "status") == []

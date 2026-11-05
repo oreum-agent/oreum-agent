@@ -79,6 +79,8 @@ class ReportInput:
     add_level_figure: bool = False  # 시연(S-02): 묶음 A에 수준 그림을 더하면 G3로 막히는 장면
     explanation: Explanation | None = None  # LLM 설명 (없으면 템플릿 문장)
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (효과 판정일 때)
+    summary: str = ""  # 무엇을·어디서·언제 한 줄 (질문이 폼·재방문 자리 표시일 때도 보고서가 읽히게)
+    limits: list[str] = field(default_factory=list)  # 화면 «알아 둘 한계»와 같은 줄 (limits_for + 실행 안내)
 
 
 @dataclass
@@ -90,6 +92,17 @@ class RenderResult:
     @property
     def written(self) -> bool:
         return bool(self.files)
+
+
+def limits_for(dataset_id: str, kind: str) -> list[str]:
+    """항상 보여 줄 한계. 유동인구 추정은 허브 유동인구에만, 다른 행사·번진 효과는 효과 판정에만."""
+    from oreum.plan.check import EFFECT_KINDS
+    from oreum.report import messages as msg
+
+    out = [msg.LIMIT_POP_ESTIMATE] if dataset_id == "hub:583" else []
+    if kind in EFFECT_KINDS:
+        out += [msg.LIMIT_OTHER_EVENTS, msg.LIMIT_SPILLOVER]
+    return out
 
 
 def source_label(inp: ReportInput, rules: Rules) -> str:
@@ -110,10 +123,10 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
         else:
             more = "많았습니다" if e.effect_pct >= 0 else "적었습니다"
             rank = e.placebo_z_summary.rank if e.placebo_z_summary else None
-            nums = [Number(value=abs(e.effect_pct), kind="pct"), Number(value=e.p, kind="p")]
+            nums = [Number(value=abs(e.effect_pct), kind="pct")]  # p는 «자세히»에만 (화면 설계 원칙 3)
             text = f"{VERDICT_KO[e.verdict]}: 사건 기간에 비교 지역보다 {abs(e.effect_pct):.1f}% {more}"
             if rank is not None:
-                text += f" (가짜 사건 {e.n_placebo}개와 견주어 {rank}위, p = {e.p:.3f})"
+                text += f" (가짜 사건 {e.n_placebo}개와 견주어 {rank}위)"
                 nums += [Number(value=rank, kind="rank"), Number(value=e.n_placebo, kind="scalar")]
             out.append((text + ".", nums))
     s = inp.status
@@ -124,7 +137,7 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
             out.append((f"전년 같은 기간보다 {pct:.1f}% {way}.", [Number(value=pct, kind="growth")]))
         if s.rank is not None:
             nums = [Number(value=s.rank.value, kind="rank"), Number(value=s.rank.of, kind="scalar")]
-            out.append((f"{s.rank.of}곳 가운데 {s.rank.value}위입니다.", nums))
+            out.append((f"조회 기간 합계로 {s.rank.of}곳 가운데 {s.rank.value}위입니다.", nums))
     a = inp.anomaly
     if a is not None:
         out.append((f"{a.wording} (이례성 z = {a.island_z:.1f}).", [Number(value=a.island_z, kind="z")]))
@@ -233,7 +246,10 @@ def _docx(
     _korean_fonts(doc)
     doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
     doc.add_heading("오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""), level=1)
-    doc.add_paragraph(f"질문: {inp.question}")
+    if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
+        doc.add_paragraph(f"질문: {inp.question}")
+    if inp.summary:
+        doc.add_paragraph(f"분석: {inp.summary}")
     for t in texts:
         doc.add_paragraph(t)
     for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy"):
@@ -279,6 +295,7 @@ def render_report(inp: ReportInput, rules: Rules, runs_dir: Path) -> RenderResul
     src = source_label(inp, rules)
     ex = inp.explanation
     limitations = ex.limitations if ex else (list(inp.effect.limitations) if inp.effect else [])
+    limitations = list(dict.fromkeys([*limitations, *inp.limits]))  # 화면과 같은 한계 (겹치면 한 번)
     texts = [t for t, _ in _texts(inp)]
     out = runs_dir / inp.run_id
     written: list[Path] = []

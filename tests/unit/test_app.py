@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -136,3 +137,71 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert not at.exception
     assert any("«한식» 글자가 든 행만" in m.value for m in at.markdown)
     assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok
+
+
+# ---------------------------------------------------------------- 전체 점검(2026-11-05)에서 고친 것
+
+
+def _form(at, *, kind="single", regions=("대정읍",), start=None, end=None, metric=None):
+    from datetime import date
+
+    if metric:
+        at.selectbox[0].set_value(next(o for o in at.selectbox[0].options if o.startswith(metric)))
+    next(r for r in at.radio if msg.FORM_HOW_OPTIONS["status"] in r.options).set_value(kind)
+    at.multiselect[0].set_value(list(regions))
+    at.date_input[0].set_value(start or date(2024, 11, 28))
+    at.date_input[1].set_value(end or date(2024, 12, 1))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    return at
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+@pytest.mark.parametrize(
+    ("kw", "want"),
+    [
+        ({"regions": ()}, "지역을 한 곳 이상"),
+        ({"start": date(2024, 12, 1), "end": date(2024, 11, 28)},
+         "종료일(2024-11-28)이 시작일(2024-12-01)보다 빠릅니다"),
+    ],
+)  # fmt: skip
+def test_폼_입력_오류는_한국어_한_줄로(kw, want):
+    at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), **kw)
+    errors = " ".join(e.value for e in at.error)
+    assert want in errors and "validation" not in errors and "pydantic" not in errors
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch):
+    """예전엔 계획 확인을 통과하고 분석 실행에서야 «덮지 않습니다»로 막혔음."""
+    from datetime import date
+
+    monkeypatch.setattr("oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": [1]})())
+    at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), start=date(2024, 6, 1), end=date(2024, 8, 31))
+    assert any("이후인 경우만 판정할 수 있습니다" in e.value for e in at.error)
+    assert next(b for b in at.button if b.label == msg.REVIEW_GO).disabled
+    assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
+
+
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계가_없다(tmp_path, monkeypatch):
+    from datetime import date
+
+    from oreum.config import SYNTHETIC_DIR
+
+    monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path / "runs")
+    at = _form(
+        AppTest.from_file(str(MAIN)).run(timeout=30), kind="status", regions=("애월읍",),
+        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동) — pos_amt",
+    )  # fmt: skip
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    (tmp_path / "empty").mkdir()
+    at.text_input(key="center_dir").set_value(str(tmp_path / "empty")).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    assert [e.value for e in at.error] == [msg.GET_FOLDER_NO_CSV]
+    assert not any(b.label == msg.GET_RUN_PARTIAL for b in at.button)
+    at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    captions = " ".join(c.value for c in at.caption)
+    assert msg.LIMIT_POP_ESTIMATE not in captions and msg.LIMIT_SPILLOVER not in captions
+    assert any(m.label.startswith("41곳 중 순위") for m in at.metric)  # 법정동 데이터는 41곳

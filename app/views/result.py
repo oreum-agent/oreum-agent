@@ -22,7 +22,7 @@ from oreum.data.ingest import (
 from oreum.pipeline import NotReady, analyze, finish
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import messages as msg
-from oreum.report.render import DOWNGRADE_KO, pretrend_level
+from oreum.report.render import DOWNGRADE_KO, limits_for, pretrend_level
 from oreum.report.revisit import format_code
 from oreum.spec import get_spec, load_spec
 
@@ -57,6 +57,11 @@ def _center_box(draft, check) -> None:
     m = ss.get("manifest")
     if m is None:
         return
+    if not m.files and not m.unknown_files:  # 빈 폴더에 빨간 줄 18개 대신 한 줄 (2026-11-05 점검)
+        st.error(msg.GET_FOLDER_NO_CSV)
+        return
+    if m.unknown_files:  # 알아보지 못한 파일의 달이 «없습니다»로만 보이지 않게
+        st.warning(msg.GET_UNKNOWN_HINT.format(n=len(m.unknown_files)))
     got = {f.dataset_id for f in m.files}
     for ds_id, months in expected_months(draft, check).items():
         name = get_spec(ds_id).name_ko
@@ -128,7 +133,7 @@ def get_view(rules) -> None:
             _center_box(draft, check)
     st.caption(msg.GET_STEPS)
     m = ss.get("manifest")
-    partial = m is not None and bool(m.missing)
+    partial = m is not None and bool(m.missing) and bool(m.files)
     label = msg.GET_RUN_PARTIAL if partial else msg.GET_RUN
     need_files = bool(check.files.manual) and not synthetic and (m is None or not m.files)
     if need_files:
@@ -157,6 +162,16 @@ def get_view(rules) -> None:
     jobs.run("analyze", msg.JOB_ANALYZE, msg.JOB_ANALYZE_DONE, work)
     if err := ss.pop("analyze_error", None):
         st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
+
+
+def _no_yoy_reason(a) -> str:
+    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음."""
+    m = a.manifest
+    if m is not None and m.missing:
+        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
+    if get_spec(a.plan.dataset_ids[0]).source == "center":
+        return msg.STATUS_NO_YOY_CENTER
+    return msg.STATUS_NO_YOY
 
 
 def _tiles(effect) -> None:
@@ -232,16 +247,16 @@ def result_view(rules) -> None:
                 tiles = []
                 if s.total_growth_pct is not None:
                     tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
-                if s.rank is not None:
-                    tiles.append(("43곳 중 순위", f"{s.rank.value}위"))
+                if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
+                    tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
                 for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
                     col.metric(label, value)
-                if s.total_growth_pct is None and s.rank is None:
-                    st.caption(msg.STATUS_NO_YOY)
+                if s.total_growth_pct is None:
+                    st.caption(_no_yoy_reason(a))
             if a.anomaly is not None:
                 st.write(msg.md(a.anomaly.wording))
     with st.expander(msg.CARD_LIMITS):
-        for line in [*msg.LIMITS_ALWAYS, *a.notes]:
+        for line in [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes]:
             st.caption(msg.md(line))
 
     with ui.card(msg.CARD_REPORT):
