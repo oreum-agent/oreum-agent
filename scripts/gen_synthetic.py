@@ -3,7 +3,7 @@
 - data/synthetic/center/1-19/  외식업 포스 이용 현황(읍면동) 월별 CSV (센터에서 1달씩 받는 모양)
 - data/synthetic/manifest.json  시드·기간·행 수·규모 출처
 
-지역 규모는 동봉 허브 유동인구(data/hub/)의 행정동별 일평균을 빌립니다 (데이터 설계 7장).
+지역 규모는 내장 허브 유동인구(data/hub/)의 행정동별 일평균을 빌립니다 (데이터 설계 7장).
 같은 시드·같은 허브 묶음이면 같은 파일이 나옵니다.
 
 사용 예:
@@ -28,13 +28,13 @@ from oreum.rules import load_rules  # noqa: E402
 
 
 def hub_scales() -> tuple[dict[str, float], str]:
-    """행정동별 방문인구 일평균 (동봉 허브). 동봉본이 없으면 빈 값 → 생성기가 분포에서 뽑음."""
+    """행정동별 방문인구 일평균 (내장 허브). 내장 데이터가 없으면 빈 값 → 생성기가 분포에서 뽑음."""
     cov = bundle.coverage()
     if not cov:
-        return {}, "로그정규 분포 (동봉 허브 없음)"
+        return {}, "로그정규 분포 (내장 허브 없음)"
     pop = bundle.load_pop("pop_visit")
     scales = pop.groupby("emd_cd")["value"].mean().round(2).to_dict()
-    return scales, f"동봉 허브 유동인구 행정동별 일평균 ({cov[0]}~{cov[1]})"
+    return scales, f"내장 허브 유동인구 행정동별 일평균 ({cov[0]}~{cov[1]})"
 
 
 def main() -> None:

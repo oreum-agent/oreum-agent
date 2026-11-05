@@ -34,7 +34,7 @@ def test_센터_반출_불가_데이터는_R등급():
             assert d.grade == expect, d.id
 
 
-def test_허브_유동인구_지표는_동봉_파일과_같다():
+def test_허브_유동인구_지표는_내장_파일과_같다():
     assert get_spec("hub:583").metrics == list(POP_METRICS)
 
 

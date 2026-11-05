@@ -165,7 +165,7 @@ class LoopResult:
 
 
 def _header(today: date, coverage: tuple[date, date] | None, purpose: str | None = None) -> str:
-    hub = f"{coverage[0]} ~ {coverage[1]} (동봉본)" if coverage else "동봉본 없음"
+    hub = f"{coverage[0]} ~ {coverage[1]} (내장 데이터)" if coverage else "내장 데이터 없음"
     card, pos = get_spec("center:1-08").available_from, get_spec("center:1-19").available_from
     return (
         f"오늘: {today} / 허브 유동인구 데이터 기간: {hub} / "

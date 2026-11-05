@@ -41,7 +41,7 @@ def api(monkeypatch):
     return fake
 
 
-def test_동봉본_밖_날짜를_받아_캐시에_쌓는다(api, tmp_path):
+def test_내장_데이터_밖_날짜를_받아_캐시에_쌓는다(api, tmp_path):
     cov = hub.fetch_hub(date(2024, 12, 30), date(2025, 1, 2), allow_network=True, key="k-test",
                         today=date(2026, 11, 4), cache=tmp_path)  # fmt: skip
     assert cov.days_missing == [] and cov.source == "mixed"
@@ -67,7 +67,7 @@ def test_한도를_넘게_필요하면_받지_않는다(api, tmp_path):
 
 def test_인터넷을_끄면_부르지_않는다(api, tmp_path):
     cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 3), allow_network=False, cache=tmp_path)
-    assert api.calls == 0 and len(cov.days_missing) == 3 and "동봉 데이터로만" in cov.note
+    assert api.calls == 0 and len(cov.days_missing) == 3 and "내장 데이터로만" in cov.note
 
 
 def test_403이면_바로_멈추고_키를_남기지_않는다(monkeypatch, tmp_path):
@@ -91,7 +91,7 @@ def test_totCnt가_다르면_그날은_저장하지_않는다(monkeypatch, tmp_p
     assert not (tmp_path / "pop" / "20250101.csv").exists()
 
 
-def test_보충한_날을_동봉본과_합쳐_패널로(api, tmp_path, monkeypatch):
+def test_보충한_날을_내장_데이터와_합쳐_패널로(api, tmp_path, monkeypatch):
     from oreum.data import bundle
 
     hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 2), allow_network=True, key="k-test",

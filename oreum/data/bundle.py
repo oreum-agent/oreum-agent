@@ -1,7 +1,7 @@
-"""허브 동봉 데이터(data/hub/) 만들기·읽기.
+"""허브 내장 데이터(data/hub/) 만들기·읽기.
 
 허브 유동인구(data/583) 원본은 하루 688행(행정동 43 × 성별 2 × 연령대 8, 2021년 이전은 774행)입니다.
-분석에는 행정동·일 합계만 쓰므로 성별·연령을 합쳐 하루 43행으로 줄여 동봉합니다.
+분석에는 행정동·일 합계만 쓰므로 성별·연령을 합쳐 하루 43행으로 줄여 내장합니다.
 표준 패널 칼럼은 노션 «데이터 설계» 5장.
 """
 
@@ -91,10 +91,10 @@ def load_pop(
     bundle_dir: Path = HUB_BUNDLE_DIR,
     extra: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """동봉 유동인구 → 표준 패널 (데이터 설계 5장). count는 추정치라 없음(None).
+    """내장 유동인구 → 표준 패널 (데이터 설계 5장). count는 추정치라 없음(None).
 
     extra는 허브에서 보충한 날(같은 칼럼: date, emd_cd, visit, resident, worker).
-    동봉본과 겹치는 날은 동봉본을 씁니다.
+    내장 데이터와 겹치는 날은 내장 데이터를 씁니다.
     """
     if metric_id not in POP_METRICS:
         raise KeyError(f"모르는 지표: {metric_id}")
@@ -127,7 +127,7 @@ def _rain_raw(bundle_dir: Path) -> pd.DataFrame:
 
 
 def rain_coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:
-    """동봉 강수가 덮는 기간. 없으면 None (판정 상한 «약함»)."""
+    """내장 강수가 덮는 기간. 없으면 None (판정 상한 «약함»)."""
     m = manifest(bundle_dir).get("rain")
     if not m or not (bundle_dir / RAIN_FILE).exists():
         return None
@@ -135,7 +135,7 @@ def rain_coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None
 
 
 def load_rain(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> pd.DataFrame | None:
-    """동봉 강수 → (date, stn_id, rain_mm). 기간을 다 덮지 못하면 None (엔진이 RAIN_MISSING으로 처리)."""
+    """내장 강수 → (date, stn_id, rain_mm). 기간을 다 덮지 못하면 None (엔진이 RAIN_MISSING으로 처리)."""
     cov = rain_coverage(bundle_dir)
     if cov is None or start < cov[0] or end > cov[1]:
         return None
@@ -145,7 +145,7 @@ def load_rain(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> pd.D
 
 
 def coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:
-    """동봉 유동인구가 덮는 기간 (첫날, 마지막 날). 화면의 «데이터 기간» 표시용."""
+    """내장 유동인구가 덮는 기간 (첫날, 마지막 날). 화면의 «데이터 기간» 표시용."""
     m = manifest(bundle_dir).get("pop")
     if not m:
         return None

@@ -16,7 +16,7 @@ TODAY = date(2026, 11, 4)
 FULL_HUB = (
     date(2019, 1, 1),
     date(2026, 7, 31),
-)  # 허브를 다 받았다고 가정 (동봉본이 늘어도 시험이 흔들리지 않게)
+)  # 허브를 다 받았다고 가정 (내장 데이터가 늘어도 시험이 흔들리지 않게)
 CASES = [json.loads(line) for line in (ROOT / "tests" / "golden" / "plan_cases.jsonl").open(encoding="utf-8")]
 FORM_CASES = [c for c in CASES if c["form"]]
 
@@ -63,7 +63,7 @@ def test_방어축제_받을_기간은_사건_전_12개월부터():
     assert res.files.auto == 1 and res.files.manual == 0 and res.hub_calls_needed == 0
 
 
-def test_동봉본_밖은_허브_호출_수를_세고_한도를_넘으면_알린다():
+def test_내장_데이터_밖은_허브_호출_수를_세고_한도를_넘으면_알린다():
     form = FORM_CASES[0]["form"]
     short = (date(2024, 8, 19), date(2024, 12, 31))
     res = check(form, hub_coverage=short)
@@ -134,7 +134,7 @@ def test_거르기는_센터_데이터의_범주_칸만():
     assert "허브 데이터는 거를 칸이 없습니다" in detail
 
 
-def test_강수를_쓰면_동봉_강수_기간을_본다():
+def test_강수를_쓰면_내장_강수_기간을_본다():
     form = {**FORM_CASES[0]["form"], "rain": {"use": True, "source": "kma_asos"}}
     ok = check(form, rain_coverage=(date(2019, 1, 1), date(2026, 11, 3)))
     assert "RAIN_MISSING" not in [p.code for p in ok.problems] and ok.expected.cap == "strong"

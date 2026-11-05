@@ -1,4 +1,4 @@
-"""허브 원본 캐시(data/cache/hub/)를 행정동·일 합계로 줄여 동봉 파일(data/hub/)을 만듭니다.
+"""허브 원본 캐시(data/cache/hub/)를 행정동·일 합계로 줄여 내장 파일(data/hub/)을 만듭니다.
 
 - data/hub/pop_daily.csv.gz  유동인구(data/583) 행정동·일 합계: date, emd_cd, visit, resident, worker
 - data/hub/manifest.json     기간·빠진 날·검사 결과

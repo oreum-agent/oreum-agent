@@ -75,7 +75,7 @@ HUB = [
         "period": "D",
         "available_from": "2019-01",
         "region_level": "emd",
-        "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구", "방문객", "읍면동", "동봉"],
+        "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구", "방문객", "읍면동", "내장"],
         "columns": [
             ("baseDate", "기준일자", "STRING", "date", "YYYYMMDD"),
             ("city", "시군구", "STRING", "dim", None),

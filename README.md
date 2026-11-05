@@ -29,7 +29,7 @@
 | `python/` | Python 3.11.16 독립 실행형 배포판 (python-build-standalone, uv가 설치한 것을 그대로 복사) |
 | `lib/` | 실행 패키지 56개. 버전·해시는 `requirements.lock` 그대로 |
 | `app/`, `oreum/` | 오름 코드 |
-| `data/` | 동봉 허브 데이터, 참조표, 가상 데이터 (센터 데이터 없음) |
+| `data/` | 내장 허브 데이터, 참조표, 가상 데이터 (센터 데이터 없음) |
 | `runs/` | 실행 결과(보고서·그림·run.json). 실행하면 생깁니다 |
 
 외부로 나가는 주소는 AI(`api.anthropic.com`, 키가 있을 때만) 하나입니다. 허브 보충(`open.jejudatahub.net`)은 연결 예정이며, 주소 목록은 노션 «도구(API) 설계» 7.3에 있습니다. Streamlit 사용 통계는 껐습니다.

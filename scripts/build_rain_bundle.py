@@ -1,11 +1,11 @@
-"""기상청 ASOS 일강수를 받아 동봉 파일(data/hub/rain_daily.csv.gz)로 만듭니다.
+"""기상청 ASOS 일강수를 받아 내장 파일(data/hub/rain_daily.csv.gz)로 만듭니다.
 
 - 출처: 기상청 «지상(종관, ASOS) 일자료 조회서비스» (공공데이터포털 Open API, apis.data.go.kr)
 - 관측소: data/ref/observatories.csv (제주·고산·성산·서귀포). 행정동 → 관측소는 emd_to_observatory.csv
 - 키: .env의 DATA_GO_KR_KEY (일반 인증키 Decoding). 키는 화면·오류 문구에 남기지 않습니다.
 - 호출: 관측소 × 연도마다 1회 (한 번에 999행까지). 2019~2026이면 약 32회.
 - 빈 일강수(sumRn = "")는 강수 없음으로 0mm. 받은 날 수가 기간 일수와 다르면 그 묶음은 저장하지 않습니다.
-- 센터 PC에서는 부르지 않습니다 (동봉본 또는 센터 5-02 일일 날씨). 개발 PC에서 한 번 돌려 동봉합니다.
+- 센터 PC에서는 부르지 않습니다 (내장 데이터 또는 센터 5-02 일일 날씨). 개발 PC에서 한 번 돌려 내장합니다.
 
 사용 예:
     uv run python scripts/build_rain_bundle.py --start 2019-01-01 --end 2026-11-03

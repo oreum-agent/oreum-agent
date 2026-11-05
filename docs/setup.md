@@ -72,7 +72,7 @@ notepad .env
 
 | 키 | 어디서 | 없으면 |
 | --- | --- | --- |
-| `JEJU_HUB_KEY` | 제주데이터허브 → 마이페이지 → 프로젝트 키 | 허브 데이터를 새로 받을 수 없음 (동봉본은 쓸 수 있음) |
+| `JEJU_HUB_KEY` | 제주데이터허브 → 마이페이지 → 프로젝트 키 | 허브 데이터를 새로 받을 수 없음 (내장 데이터는 쓸 수 있음) |
 | `ANTHROPIC_API_KEY` | Claude Console → API Keys | 계획은 폼 모드, 설명은 템플릿으로 동작 |
 | `OPENAI_API_KEY` | OpenAI Platform → API keys | 위와 같음. Anthropic·OpenAI 중 하나만 있어도 AI가 켜집니다 |
 

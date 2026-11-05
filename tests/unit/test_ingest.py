@@ -1,4 +1,4 @@
-"""센터 CSV 반입 (profile_csv, center_panel) — 동봉한 가상 포스 파일로 시험합니다."""
+"""센터 CSV 반입 (profile_csv, center_panel) — 내장한 가상 포스 파일로 시험합니다."""
 
 import shutil
 from datetime import date
