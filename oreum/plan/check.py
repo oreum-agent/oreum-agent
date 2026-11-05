@@ -56,7 +56,8 @@ def _newer_version(ds: SpecDataset) -> SpecDataset | None:
 
 
 def _per_emd_only(ds: SpecDataset) -> bool:
-    """읍면동별로만 조회되는 데이터. 센터는 «전체 읍면동 한 파일» 여부가 확인될 때까지 그렇다고 봅니다."""
+    """읍면동별로만 조회되는 데이터. 데이콘 답변(2026-11-05)으로 센터 데이터는 읍면동을 고르지 않으면
+    전체 읍면동이 한 파일로 받아지므로 지금은 해당 없음 (명세 사전 whole_region_one_file=True)."""
     return ds.source == "center" and ds.whole_region_one_file is not True
 
 

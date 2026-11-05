@@ -85,7 +85,7 @@
    "available_from": "2016-09",
    "available_to": "2018-12",
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 지역, 업종, 성별, 연령대별 내국인 카드 이용 현황을 제공합니다. - 기간: 2016년 9월부터 2018년 12월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -117,7 +117,7 @@
    "available_from": "2016-09",
    "available_to": "2017-11",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 주요 관광업종 내국인 인당 이용 금액을 제공합니다. - 기간: 2016년 9월부터 2017년 11월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -143,7 +143,7 @@
    "available_from": "2016-09",
    "available_to": "2018-12",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 주요 관광테마별 내국인 건당, 인당 이용 금액을 제공합니다. - 기간: 2016년 9월부터 2018년 12월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -169,7 +169,7 @@
    "available_from": "2016-09",
    "available_to": "2018-12",
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 지역, 업종별 중국인 카드 이용 현황을 제공합니다. - 기간: 2016년 9월부터 2018년 12월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -199,7 +199,7 @@
    "available_from": "2016-09",
    "available_to": "2017-11",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 관광업종 중국인 인용 이용 금액을 제공합니다. - 기간: 2016년 9월부터 2017년 11월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -225,7 +225,7 @@
    "available_from": "2016-09",
    "available_to": "2018-12",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 지역, 업종별 중국인 카드 이용 현황을 제공합니다. - 기간: 2016년 9월부터 2018년 12월까지 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -251,7 +251,7 @@
    "available_from": "2017-01",
    "available_to": "2025-06",
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 읍면동별 42개 업종별 월별 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 2025년 6월까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -284,7 +284,7 @@
    "available_from": "2025-05",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 읍면동별 42개 업종별 월별 이용건수 및 이용금액을 제공합니다. - 기간: 2025년 5월 ~ 현재까지 월 기준 누적 업데이트 - v01과 v02의 차이(변경된점): 지역구분 컬럼 추가 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -318,7 +318,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 1km 격자단위 42개 업종별 월별 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -351,7 +351,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 500m격자단위 42개 업종별 월별 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -384,7 +384,7 @@
    "available_from": "2017-01",
    "available_to": "2025-06",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 42개 업종별, 요일별 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 2025년 6월까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -416,7 +416,7 @@
    "available_from": "2025-05",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 42개 업종별, 요일별 이용건수 및 이용금액을 제공합니다. - 기간: 2025년 5월 ~ 현재까지 월 기준 누적 업데이트 - v01과 v02의 차이(변경된점): 법정동 컬럼 추가, 지역구분 데이터 변경(기존 6개에서 7개) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -449,7 +449,7 @@
    "available_from": "2017-01",
    "available_to": "2025-06",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 42개 업종별, 시간대별 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 2025년 6월까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -481,7 +481,7 @@
    "available_from": "2025-05",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 42개 업종별, 시간대별 이용건수 및 이용금액을 제공합니다. - 기간: 2025년 5월 ~ 현재까지 월 기준 누적 업데이트 - v01과 v02의 차이(변경된점): 법정동 컬럼 추가, 지역구분 데이터 변경(기존 6개에서 7개) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -514,7 +514,7 @@
    "available_from": "2017-01",
    "available_to": "2025-06",
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 권역별 골프장 이용건수 및 이용금액을 제공합니다. - 기간: 2017년 1월 ~ 2025년 6월까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -547,7 +547,7 @@
    "available_from": "2025-05",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 비씨카드의 권역별 골프장 이용건수 및 이용금액을 제공합니다. - 기간: 2025년 5월 ~ 현재까지 월 기준 누적 업데이트 - v01과 v02의 차이(변경된점): 법정동 컬럼 추가, 지역구분 데이터 변경(기존 6개에서 7개) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -581,7 +581,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["매장", "점포", "업종"],
    "description": "- 비씨카드의 제주도 내 42개 업종별 매장 수를 제공합니다. - 기간: 2017년 1월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -607,7 +607,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식업종별 월별 총매출액, 표본수, 총이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -635,7 +635,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 읍면동별 POS 음식업종별 월별 총매출액, 표본수, 총이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -667,7 +667,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 500m격자단위 POS 음식업종별 월별 총매출액, 표본수, 총이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -696,7 +696,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식업종별 월별 성별, 연령대별, 요일별, 시간대별 이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -728,7 +728,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 읍면동별 POS 음식업종별 월별 성별, 연령대별, 요일별, 시간대별 이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -764,7 +764,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 500m격자단위 POS 음식업종별 월별 성별, 연령대별, 요일별, 시간대별 이용건수를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -797,7 +797,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "bjd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 읍면동별 POS 음식메뉴별 월별 점포당판매액, 점포당판매건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -833,7 +833,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 500m 격자단위 POS 음식메뉴별 월별 점포당판매액, 점포당판매건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -866,7 +866,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식 대분류 메뉴별 월별 총매출액, 표본수, 총이용건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -893,7 +893,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식 중분류 메뉴별 월별 총매출액, 표본수, 총이용건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -922,7 +922,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식 소분류 메뉴별 월별 총매출액, 표본수, 총이용건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -953,7 +953,7 @@
    "available_from": "2018-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["외식업", "식당", "음식점", "포스", "매출", "메뉴"],
    "description": "- 제주도전지역 POS 음식 세분류 메뉴별 월별 총매출액, 표본수, 총이용건수, 판매단가를 제공합니다. - 기간: 2018년 11월 ~ 현재까지 월 기준 누적 업데이트 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -986,7 +986,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 제주특별자치도의 온라인 카드 이용 현황(제주도민)을 제공합니다. - 본 데이터는 2020년 1월부터 월별 기준으로 누적 업데이트 됩니다. - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1022,7 +1022,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["카드", "소비", "매출", "이용금액", "업종", "상권"],
    "description": "- 제주특별자치도의 온라인 카드 이용 현황(제주기업)을 제공합니다. - 본 데이터는 2020년 1월부터 월별 기준으로 누적 업데이트 됩니다. - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1058,7 +1058,7 @@
    "available_from": "2023-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["탐나는전", "지역화폐", "소비", "결제"],
    "description": "- 제주특별자치도의 탐나는전 이용 현황을 제공합니다. - 본 데이터는 2023년 1월 4일부터 월별 기준으로 비정기적으로 누적 업데이트 됩니다. - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1089,7 +1089,7 @@
    "available_from": "2019-12",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 구매 거래처 정보 현황 자료를 제공합니다. - 기간: 2019년 12월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1123,7 +1123,7 @@
    "available_from": "2019-12",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 판매 거래처 정보 현황 자료를 제공합니다. - 기간: 2019년 12월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1157,7 +1157,7 @@
    "available_from": "2020-07",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 정보 현황 자료를 제공합니다. - 기간: 2020년 7월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1202,7 +1202,7 @@
    "available_from": "2020-10",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 신용 정보 자료를 제공합니다. - 기간: 2020년 10월 7일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1231,7 +1231,7 @@
    "available_from": "2019-12",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 결산 재무 정보 자료를 제공합니다. - 기간: 2019년 12월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1264,7 +1264,7 @@
    "available_from": "2019-12",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 분기별 재무 정보 자료를 제공합니다. - 기간: 2019년 12월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1295,7 +1295,7 @@
    "available_from": "2020-07",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 직원 수 현황 자료를 제공합니다. - 기간: 2020년 7월 31일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1323,7 +1323,7 @@
    "available_from": "2021-05",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["기업", "회사", "재무", "거래처"],
    "description": "- 한국기업데이터의 기업 휴폐업 정보를 제공합니다. - 기간: 2021년 5월 07일 기준 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1350,7 +1350,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스 노선 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트되어 변경이력을 확인할 수 있습니다.",
    "columns": [
@@ -1379,7 +1379,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스 노선별 이용 현황을 시간단위로 제공합니다. - (주)티머니 수집 데이터로 티머니카드 태그 기반의 이용 현황입니다. - 본 데이터는 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [
@@ -1408,7 +1408,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "station",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스 정류소 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트되어 변경이력을 확인할 수 있습니다.",
    "columns": [
@@ -1435,7 +1435,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "station",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스 정류소 정보를 제공합니다. - (주)티머니 수집 데이터로 티머니카드 태그 기반의 이용 현황입니다. - 본 데이터는 일일 기준으로 누적 업데이트되어 변경이력을 확인할 수 있습니다.",
    "columns": [
@@ -1464,7 +1464,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스 승객별 이용 현황을 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1501,7 +1501,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["버스", "대중교통", "승차", "하차", "정류소", "노선"],
    "description": "- 제주특별자치도 버스카드 승하차 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1549,7 +1549,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["도로", "교통량", "속도", "차량"],
    "description": "- 제주특별자치도 도로 구간 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1581,7 +1581,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["도로", "교통량", "속도", "차량"],
    "description": "- 제주특별자치도 도로 노드 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1604,7 +1604,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["도로", "교통량", "속도", "차량"],
    "description": "- 제주특별자치도 일일 교통량 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1629,7 +1629,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["도로", "교통량", "속도", "차량"],
    "description": "- 제주특별자치도 일/시간대별 교통량 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트됩니다",
    "columns": [
@@ -1655,7 +1655,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이(고정형) AP 현황을 제공합니다. - 본 데이터는 2019. 12. 31 기준으로 등록된 자료로 비정기적으로 업데이트 됩니다.",
    "columns": [
@@ -1687,7 +1687,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이(고정형) AP 현황을 제공합니다. - 본 데이터는 2019. 12. 31 이전 등록된 자료입니다.",
    "columns": [
@@ -1717,7 +1717,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이(이동형) AP 현황을 제공합니다. - 본 데이터는 2018. 4. 22 기준으로 등록된 자료로 비정기적으로 업데이트 됩니다.",
    "columns": [
@@ -1742,7 +1742,7 @@
    "available_from": "2016-11",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이 이용 현황을 제공합니다. - age 컬럼은 2017.1.5. 기준으로 이전 데이터는 출생년월, 이후는 연령대로 입력됩니다. - 기간 : 2016. 11. 11 ~ 2020. 09. 30",
    "columns": [
@@ -1774,7 +1774,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이 이용 현황을 제공합니다. - 본 데이터는 2020. 10. 01 ~ 현재까지 일일기준 누적 업데이트 됩니다.",
    "columns": [
@@ -1812,7 +1812,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["와이파이", "무선인터넷", "접속"],
    "description": "- 제주특별자치도 와이파이 일별 이용자 현황을 제공합니다. - 본 데이터는 2017. 06. 03 ~ 현재까지 일일기준 누적 업데이트 됩니다.",
    "columns": [
@@ -1840,7 +1840,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 50m 격자단위 일별, 시간대별, 성별, 연령대별 유동인구를 제공합니다. - 기간: 2017. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 현재까지 일일기준 누적 업데이트 (SKT) - 2022.07.01 부터 age 컬럼의 데이터 형식이 다름 (제공처가 KT에서 SKT로 변경) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1869,7 +1869,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 50m 격자단위 일별, 유입국가별, 시간대별 장기체류 외국인 유동인구를 제공합니다. - 기간: 2017. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 2025.04.30 일일기준 누적 업데이트 (SKT) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1897,7 +1897,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "grid",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 50m 격자단위 일별, 유입국가별, 시간대별 단기체류 외국인 유동인구를 제공합니다. - 기간: 2017. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 2025.04.30 일일기준 누적 업데이트 (SKT) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1922,7 +1922,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 일별, 성별, 연령대별 내국인 유동인구를 제공합니다. - 기간: 2017. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 2025.04.30 일일기준 누적 업데이트 (SKT) - 2022.07.01 부터 age 컬럼의 데이터 형식이 다름 (제공처가 KT에서 SKT로 변경) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1952,7 +1952,7 @@
    "available_from": "2025-05",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- SKT의 일별, 성별, 연령대별 내국인 유동인구를 제공합니다. - 기간: 2025. 05. 01 ~ 현재까지 일일기준 누적 업데이트 (SKT) - v01과 v02의 차이(변경된점): 지역구분 컬럼 추가 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -1983,7 +1983,7 @@
    "available_from": "2018-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 일별, 국가별 장기체류 외국인 유동인구를 제공합니다. - 기간: 2018. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 2025.03.31 일일기준 누적 업데이트 (SKT) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -2012,7 +2012,7 @@
    "available_from": "2025-04",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- SKT의 일별, 국가별 장기체류 외국인 유동인구를 제공합니다. - 기간: 2025 .04. 01 ~현재까지 일일기준 누적 업데이트 - v01과 v02의 차이(변경된점): 지역구분 컬럼 추가 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -2042,7 +2042,7 @@
    "available_from": "2017-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- KT, SKT의 일별, 국가별 단기체류 외국인 유동인구를 제공합니다. - 기간: 2017. 01. 01 ~ 2022.06.30 일일기준 누적 업데이트 (KT) - 기간: 2022. 07. 01 ~ 2025.03.31 일일기준 누적 업데이트 (SKT) - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -2068,7 +2068,7 @@
    "available_from": "2025-04",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구"],
    "description": "- SKT의 일별, 국가별 단기체류 외국인 유동인구를 제공합니다. - 기간: 2025 .04. 01 ~현재까지 일일기준 누적 업데이트 - v01과 v02의 차이(변경된점): 지역구분 컬럼 추가 - 본 데이터는 분석, 시각화 등 가공 형태로만 반출 가능합니다.",
    "columns": [
@@ -2095,7 +2095,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "observatory",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["날씨", "강수량", "기온", "관측소"],
    "description": "- 제주특별자치도 날씨 관측소 정보를 제공합니다. - 본 데이터는 농업기술원의 데이터 입니다.",
    "columns": [
@@ -2122,7 +2122,7 @@
    "available_from": null,
    "available_to": null,
    "region_level": "observatory",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["날씨", "강수량", "기온", "관측소"],
    "description": "- 제주특별자치도 일일 날씨 정보를 제공합니다. - 본 데이터는 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [
@@ -2154,7 +2154,7 @@
    "available_from": "2012-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["쓰레기", "폐기물", "배출량", "종량제"],
    "description": "- 제주특별자치도의 종량제 봉투 판매실적 현황을 제공합니다. - 본 데이터는 2012년 1월 1일부터 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [
@@ -2181,7 +2181,7 @@
    "available_from": "2010-01",
    "available_to": null,
    "region_level": "emd",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["쓰레기", "폐기물", "배출량", "종량제"],
    "description": "- 제주특별자치도 제주시의 대형 폐기물 현황을 제공합니다. - 본 데이터는 2010년 1월 1일부터 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [
@@ -2213,7 +2213,7 @@
    "available_from": "2016-01",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["쓰레기", "폐기물", "배출량", "종량제"],
    "description": "- 제주특별자치도 제주시의 음식물쓰레기 배출현황을 제공합니다. - 본 데이터는 2016년 1월 1일부터 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [
@@ -2241,7 +2241,7 @@
    "available_from": "2016-01",
    "available_to": null,
    "region_level": "none",
-   "whole_region_one_file": null,
+   "whole_region_one_file": true,
    "keywords": ["쓰레기", "폐기물", "배출량", "종량제"],
    "description": "- 제주특별자치도 서귀포시의 음식물쓰레기 배출현황을 제공합니다. - 본 데이터는 2016년 1월 1일부터 일일 기준으로 누적 업데이트 됩니다.",
    "columns": [

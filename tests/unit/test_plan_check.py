@@ -72,10 +72,10 @@ def test_내장_데이터_밖은_허브_호출_수를_세고_한도를_넘으면
     assert "HUB_QUOTA" in [p.code for p in res.problems] and res.ok  # 경고일 뿐
 
 
-def test_읍면동별로만_받는_데이터는_파일_수가_43배():
+def test_센터_데이터는_읍면동을_고르지_않고_달마다_한_파일():
+    """데이콘 답변(2026-11-05) 전엔 «43곳 × 13개월 = 559개 파일»로 효과 판정을 막았음."""
     res = check(next(c for c in FORM_CASES if c["id"] == "P-19")["form"])
-    p = next(p for p in res.problems if p.code == "PER_EMD_ONLY")
-    assert "43곳" in p.detail and res.files.manual == 43 * 13
+    assert "PER_EMD_ONLY" not in [p.code for p in res.problems] and res.files.manual == 13
 
 
 def test_센터_데이터가_사건_전_비교_기간을_못_채우면_막는다():
