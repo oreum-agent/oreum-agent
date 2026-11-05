@@ -159,6 +159,21 @@ def get_view(rules) -> None:
         st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
 
 
+def _tiles(effect) -> None:
+    """숫자 타일 3개: 얼마나 달라졌나 · 우연일 가능성 · 무엇과 비교했나."""
+    c1, c2, c3 = st.columns(3)
+    if effect.effect_pct is not None:
+        c1.metric(msg.TILE_EFFECT_Q, f"{effect.effect_pct:+.1f}%", help=msg.TILE_EFFECT)
+    if effect.p is not None:
+        k = max(1, round(effect.p * (effect.n_placebo + 1)))
+        c2.metric(
+            msg.TILE_CHANCE_Q,
+            msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
+            help=msg.TILE_CHANCE,
+        )
+    c3.metric(msg.TILE_REGIONS_Q, f"{len(effect.comparison)}곳", help=msg.ROUTE_TEXT[effect.route])
+
+
 def _verdict_card(effect, rules) -> None:
     with ui.card(msg.CARD_RESULT):
         ui.verdict(effect.verdict)
@@ -168,23 +183,16 @@ def _verdict_card(effect, rules) -> None:
             for r in effect.undecidable_reasons:
                 st.write(f"- {REASON_KO[r]}")
         ui.effect_strip(effect)
-        c1, c2, c3 = st.columns(3)
-        if effect.effect_pct is not None:
-            c1.metric(msg.TILE_EFFECT_Q, f"{effect.effect_pct:+.1f}%", help=msg.TILE_EFFECT)
-        if effect.p is not None:
-            k = max(1, round(effect.p * (effect.n_placebo + 1)))
-            c2.metric(
-                msg.TILE_CHANCE_Q,
-                msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
-                help=msg.TILE_CHANCE,
-            )
-        c3.metric(msg.TILE_REGIONS_Q, f"{len(effect.comparison)}곳", help=msg.ROUTE_TEXT[effect.route])
+        if effect.verdict == "undecidable":  # 판단 불가의 숫자는 «자세히»에만 (크게 보이면 효과로 읽힘)
+            st.caption(msg.UNDECIDABLE_NUMBERS)
+        else:
+            _tiles(effect)
     with ui.card(msg.CARD_CHECKS):
         lines = []
         if effect.pretrend is not None:
             level = pretrend_level(effect, rules)
             text = msg.PRETREND_TEXT[level].replace(" ✓", "").replace(" ✗", "")
-            lines.append(f"{'✓' if level == 'ok' else '⚠'} {msg.CHECK_PRETREND} — {text}")
+            lines.append(f"{'✓' if level == 'ok' else '⚠️'} {msg.CHECK_PRETREND} — {text}")
         rain = effect.rain
         rain_text = (
             msg.RAIN_DONE.format(days=rain.rain_days_removed, effect=rain.effect_pct_no_rain)
@@ -195,10 +203,12 @@ def _verdict_card(effect, rules) -> None:
         lines.append(f"· {msg.CHECK_ROUTE} — {msg.ROUTE_TEXT[effect.route]}")
         for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
             if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
-                lines.append(f"⚠ {DOWNGRADE_KO[code]}")
-        lines += [f"⚠ {line}" for line in effect.limitations]
+                lines.append(f"⚠️ {DOWNGRADE_KO[code]}")
+        lines += [f"⚠️ {line}" for line in effect.limitations]
         st.markdown(msg.md("  \n".join(lines)))
     with st.expander(msg.DETAIL):
+        if effect.effect_pct is not None:
+            st.write(f"{msg.TILE_EFFECT} = {effect.effect_pct:+.1f}%")
         st.write(f"p = {effect.p} · z = {effect.z} · 가짜 사건 N = {effect.n_placebo}")
         st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
         if effect.pretrend is not None:

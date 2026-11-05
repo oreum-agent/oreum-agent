@@ -115,7 +115,13 @@ def form_view(rules, question: str) -> None:
     )
     names = list(refs.emd()["emd_nm"])
     island = kind == "islandwide"
-    regions = [] if island else st.multiselect(msg.FORM_WHERE, names, default=["대정읍"], max_selections=4)
+    regions = (
+        []
+        if island
+        else st.multiselect(
+            msg.FORM_WHERE, names, default=["대정읍"], max_selections=4, placeholder=msg.FORM_WHERE_HINT
+        )
+    )
     st.write(msg.FORM_WHEN)
     c1, c2 = st.columns(2)
     start = c1.date_input("시작일", value=date(2024, 11, 28))
