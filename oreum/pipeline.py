@@ -1,7 +1,7 @@
 """한 번의 실행 흐름: 잠긴 계획 → 패널 → 판정·현황·이례성 → 보고서·실행 기록 (기술 설계 5장).
 
 화면(app/)은 이 모듈만 부릅니다. 패널(데이터 값)은 메모리에만 두고 파일로 저장하지 않습니다.
-데이터는 동봉 허브 데이터, 반입한 센터 CSV(profile_csv), 가상 데이터로 미리 보기 중 하나입니다.
+데이터는 내장 허브 데이터, 반입한 센터 CSV(profile_csv), 가상 데이터로 미리 보기 중 하나입니다.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def load_panel(
         panel.attrs["unmapped"] = unmapped
         return panel, None
     cov = bundle.coverage()
-    if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 동봉본 밖 → 캐시·허브 보충
+    if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 내장 데이터 밖 → 캐시·허브 보충
         hub = fetch_hub(rng.start, rng.end, allow_network=allow_network)
         if not hub.days_missing:
             panel = bundle.load_pop(plan.metric_id, rng.start, rng.end, extra=cached_pop(rng.start, rng.end))
@@ -114,27 +114,27 @@ def load_panel(
         if short is not None:  # 앞쪽만 모자라고 판정에 꼭 필요한 기간은 있음 → 있는 만큼으로 분석
             panel = bundle.load_pop(plan.metric_id, short, rng.end)
             panel.attrs["hub_note"] = (
-                f"동봉 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
+                f"내장 데이터가 {short}부터라 그 뒤 기간으로 분석했습니다 (원래 계획 {rng.start}부터)"
             )
             return panel, _rain_for(plan, short, rng.end)
         have = f"{cov[0]}~{cov[1]}" if cov else "없음"
         if hub.note:
             have += f". {hub.note}"
         raise NotReady(
-            "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 동봉 데이터({have})가 덮지 않습니다"
+            "HUB_COVERAGE", f"분석에 필요한 기간({rng.start}~{rng.end})을 내장 데이터({have})가 덮지 않습니다"
         )
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), _rain_for(plan, rng.start, rng.end)
 
 
 def _rain_for(plan: PlanDraft, start: date, end: date):
-    """일 단위 허브 계획이 강수를 쓰면 동봉 기상청 ASOS 일강수. 기간을 못 덮으면 None (RAIN_MISSING)."""
+    """일 단위 허브 계획이 강수를 쓰면 내장 기상청 ASOS 일강수. 기간을 못 덮으면 None (RAIN_MISSING)."""
     if plan.period != "D" or not plan.rain.use or plan.rain.source != "kma_asos":
         return None
     return bundle.load_rain(start, end)
 
 
 def _short_start(plan: PlanDraft, rules: Rules, cov: tuple[date, date] | None) -> date | None:
-    """동봉본이 계획의 조회 시작보다 늦게 시작하지만 판정에 꼭 필요한 기간은 덮으면 그 시작일.
+    """내장 데이터가 계획의 조회 시작보다 늦게 시작하지만 판정에 꼭 필요한 기간은 덮으면 그 시작일.
 
     꼭 필요한 기간: 효과 판정은 사건 전 비교 지역 고르기·사전 추세 기간(일 단위 182일),
     현황은 조회 기간 자체(전년 대비만 빠짐). 그 밖(도 전체 이례성 등)은 None.

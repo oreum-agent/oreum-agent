@@ -55,12 +55,12 @@ def test_빠진_날짜_찾기():
 
 
 needs_bundle = pytest.mark.skipif(
-    not (HUB_BUNDLE_DIR / bundle.POP_FILE).exists(), reason="동봉 유동인구가 아직 없음"
+    not (HUB_BUNDLE_DIR / bundle.POP_FILE).exists(), reason="내장 유동인구가 아직 없음"
 )
 
 
 @needs_bundle
-def test_동봉_유동인구는_표준_패널로_읽힌다():
+def test_내장_유동인구는_표준_패널로_읽힌다():
     panel = bundle.load_pop("pop_visit")
     assert list(panel.columns) == bundle.PANEL_COLUMNS
     assert set(panel["grade"]) == {"O"} and set(panel["source_id"]) == {"hub:583"}
@@ -93,7 +93,7 @@ def test_2024_방어축제_주말에_대정읍_방문인구가_평일보다_많�
     """실데이터 상식 검사: 축제 토·일(11.30, 12.1)이 직전 평일 평균보다 많아야 한다."""
     start, end = bundle.coverage()
     if not (start <= date(2024, 11, 18) and end >= date(2024, 12, 1)):
-        pytest.skip("동봉 기간에 2024 방어축제가 없음")
+        pytest.skip("내장 기간에 2024 방어축제가 없음")
     p = bundle.load_pop("pop_visit", start=date(2024, 11, 18), end=date(2024, 12, 1))
     d = p[p["emd_nm"] == "대정읍"].set_index("date")["value"]
     weekdays = d[[day for day in d.index if day.weekday() < 5 and day < date(2024, 11, 28)]].mean()
@@ -123,7 +123,7 @@ def test_표준_패널_칼럼은_데이터_설계와_같다():
     assert isinstance(pd.DataFrame(columns=bundle.PANEL_COLUMNS), pd.DataFrame)
 
 
-def test_동봉_강수는_관측소_4곳_매일():
+def test_내장_강수는_관측소_4곳_매일():
     cov = bundle.rain_coverage()
     assert cov is not None and cov[0] <= date(2023, 11, 1) and cov[1] >= date(2024, 12, 31)
     r = bundle.load_rain(date(2024, 11, 28), date(2024, 12, 1))

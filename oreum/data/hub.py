@@ -1,4 +1,4 @@
-"""제주데이터허브 Open API — 날짜별 원본을 캐시(data/cache/hub/)에 쌓고, 동봉본 밖 날짜를 보충합니다.
+"""제주데이터허브 Open API — 날짜별 원본을 캐시(data/cache/hub/)에 쌓고, 내장 데이터 밖 날짜를 보충합니다.
 
 도구(API) 설계 2.3·7.1:
 - 한 번에 최대 100행(limit), 페이지는 number. totCnt와 받은 행 수가 다르면 그날은 저장하지 않음
@@ -208,9 +208,9 @@ def fetch_hub(
     today: date | None = None,
     cache: Path = HUB_CACHE,
 ) -> HubCoverage:
-    """동봉본(+이미 받은 캐시)으로 덮지 못하는 날을 허브 API로 보충합니다 (유동인구).
+    """내장 데이터(+이미 받은 캐시)로 덮지 못하는 날을 허브 API로 보충합니다 (유동인구).
 
-    호출이 오늘 남은 한도보다 많이 필요하면 받지 않고 동봉본으로만 분석하도록 알립니다 (HUB_QUOTA).
+    호출이 오늘 남은 한도보다 많이 필요하면 받지 않고 내장 데이터로만 분석하도록 알립니다 (HUB_QUOTA).
     """
     today = today or date.today()
     last_day = today - timedelta(days=1)
@@ -235,7 +235,7 @@ def fetch_hub(
                 note = f"허브 보충을 멈췄습니다: {e}"
             in_cache = {d for d in want if (cache / "pop" / f"{d:%Y%m%d}.csv").exists()}
     elif todo:
-        note = "인터넷이나 허브 키가 없어 동봉 데이터로만 분석합니다"
+        note = "인터넷이나 허브 키가 없어 내장 데이터로만 분석합니다"
     have = sorted(in_bundle | in_cache)
     missing = [d for d in want if d not in in_bundle and d not in in_cache]
     source = "bundled" if not in_cache - in_bundle else ("api" if not in_bundle else "mixed")

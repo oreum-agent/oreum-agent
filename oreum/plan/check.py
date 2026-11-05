@@ -79,7 +79,7 @@ def _fetch_range(draft: PlanDraft, rules: Rules) -> DateRange:
 
 
 def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | None, today: date) -> int:
-    """동봉본 밖이면서 허브에 자료가 있는 날 × 하루 호출 수.
+    """내장 데이터 밖이면서 허브에 자료가 있는 날 × 하루 호출 수.
 
     자료 기간 밖 날짜는 받을 수 없으니 세지 않습니다.
     """
@@ -101,7 +101,7 @@ def plan_check(
     hub_coverage: tuple[date, date] | None = None,
     rain_coverage: tuple[date, date] | None = None,
 ) -> PlanCheck:
-    """계획 초안 점검. hub_coverage·rain_coverage를 주지 않으면 동봉 허브·강수 묶음의 기간을 씁니다."""
+    """계획 초안 점검. hub_coverage·rain_coverage를 주지 않으면 내장 허브·강수 묶음의 기간을 씁니다."""
     today = today or date.today()
     coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
     rain_cov = rain_coverage if rain_coverage is not None else bundle.rain_coverage()
@@ -189,7 +189,7 @@ def plan_check(
                     max(t.end for t in draft.targets))  # fmt: skip
             if rain_cov is None or need[0] < rain_cov[0] or need[1] > rain_cov[1]:
                 have = f"{rain_cov[0]}~{rain_cov[1]}" if rain_cov else "없음"
-                msg = f"동봉 강수 자료({have})가 이 기간을 덮지 않아 «약함»까지만 낼 수 있습니다"
+                msg = f"내장 강수 자료({have})가 이 기간을 덮지 않아 «약함»까지만 낼 수 있습니다"
                 add("RAIN_MISSING", "warn", "rain", msg)
     if draft.kind == "islandwide":
         add(
@@ -207,8 +207,8 @@ def plan_check(
             gap = f"{coverage[1] + timedelta(days=1) if coverage else rng.start}~{rng.end}"
         have = f"{coverage[0]}~{coverage[1]}" if coverage else "없음"
         msg = (
-            f"동봉 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {calls:,}회 필요해 하루 한도를 "
-            "넘습니다. 동봉 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+            f"내장 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {calls:,}회 필요해 하루 한도를 "
+            "넘습니다. 내장 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
         )
         add("HUB_QUOTA", "warn", "fetch_range", msg)
 

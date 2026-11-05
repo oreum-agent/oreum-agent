@@ -58,7 +58,7 @@ def test_센터_데이터는_아직_반입이_없어_안내한다():
     assert e.value.code == "CENTER_INGEST"
 
 
-def test_동봉본이_기간을_덮지_않으면_안내한다(monkeypatch):
+def test_내장_데이터가_기간을_덮지_않으면_안내한다(monkeypatch):
     monkeypatch.setattr("oreum.pipeline.bundle.coverage", lambda: (date(2024, 8, 19), date(2024, 12, 31)))
     with pytest.raises(NotReady) as e:
         load_panel(*planned(SINGLE), R)
@@ -174,7 +174,7 @@ def test_기록_지우기(tmp_path):
     assert clear_runs(tmp_path / "없음") == 0
 
 
-def test_동봉_허브_판정에_기상청_강수가_붙는다():
+def test_내장_허브_판정에_기상청_강수가_붙는다():
     """방어축제 2024 실데이터: 강수 민감도까지 해서 상한이 풀림 (비 온 날을 빼도 효과가 유지)."""
     d = draft_from_form(SINGLE, "2024.11.28~12.1 대정읍 방어축제 뒤 방문객")
     a = analyze(d, plan_check(d, R), R)

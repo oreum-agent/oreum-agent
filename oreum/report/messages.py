@@ -32,8 +32,8 @@ UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 # 위 띠
 AI_ON = "AI 연결됨 ({name})"
 AI_OFF = "폼 모드 (AI 없음)"
-DATA_PERIOD = "동봉 데이터 기간: {start} ~ {end}"
-DATA_NONE = "동봉 데이터 없음"
+DATA_PERIOD = "내장 데이터 기간: {start} ~ {end}"
+DATA_NONE = "내장 데이터 없음"
 SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
 
 # ① 묻기
@@ -103,7 +103,7 @@ REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없습니다."
 
 # ② 받기
 GET_TITLE = "데이터 받기"
-GET_HUB_OK = "동봉 허브 데이터로 분석합니다 ({start} ~ {end})"
+GET_HUB_OK = "내장 허브 데이터로 분석합니다 ({start} ~ {end})"
 GET_CENTER_FILES = "센터 시스템에서 받을 파일 {n}개 — 받은 CSV를 한 폴더에 모아 경로를 넣어 주세요"
 GET_CENTER_HOW = (
     "이 계획에는 센터 데이터가 필요합니다. 오름은 센터 시스템을 직접 조회할 수 없어서, "
@@ -171,7 +171,7 @@ RAIN_TEXT = {
 }
 DETAIL = "자세히"
 STATUS_TITLE = "현황"
-STATUS_NO_YOY = "동봉 데이터에 전년 같은 기간이 없어 전년 대비 증감률과 순위는 내지 않았습니다."
+STATUS_NO_YOY = "내장 데이터에 전년 같은 기간이 없어 전년 대비 증감률과 순위는 내지 않았습니다."
 FIGURES_TITLE = "그림과 표"
 LIMITS_TITLE = "한계"
 LIMITS_ALWAYS = [
@@ -204,7 +204,7 @@ SIDEBAR_REVISIT_GO = "코드로 계획 불러오기"
 SETTINGS = "설정"
 SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
 SETTING_NETWORK_HELP = (
-    "동봉 데이터 밖 날짜를 제주데이터허브에서 받습니다 (허브 키·하루 한도 필요). 끄면 동봉 데이터만 씁니다."
+    "내장 데이터 밖 날짜를 제주데이터허브에서 받습니다 (허브 키·하루 한도 필요). 끄면 내장 데이터만 씁니다."
 )
 SETTING_AI_KEY = "AI 키"
 SETTING_AI_KEYS = {"anthropic": "Anthropic(Claude) 키", "openai": "OpenAI 키"}
@@ -220,7 +220,7 @@ SETTING_MODEL_OPTION = "{name} (실행 1회 약 {cost})"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
-    "동봉 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."
+    "내장 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."
 )
 ERROR_TITLE = "진행할 수 없습니다"
 

@@ -40,7 +40,7 @@ METRIC_NAMES = {
 FIELD_WEIGHTS = {"name": 3.0, "keywords": 2.0, "columns": 1.0, "description": 0.5}
 # 부분 일치(조각 겹침)는 이 비율 이상일 때만, 완전 일치의 절반 무게로 셉니다.
 PARTIAL_MIN = 0.5
-# 동봉 허브 데이터는 바로 쓸 수 있고, 읍면동·법정동 단위가 오름의 분석 단위라 조금 앞세웁니다.
+# 내장 허브 데이터는 바로 쓸 수 있고, 읍면동·법정동 단위가 오름의 분석 단위라 조금 앞세웁니다.
 SOURCE_PRIOR = {"hub": 0.5, "center": 0.0}
 LEVEL_PRIOR = {"emd": 0.3, "bjd": 0.3, "station": 0.1, "observatory": 0.0, "grid": -0.3, "none": 0.0}
 # 질문에 읍면동 이름이 있으면 지역별로 나뉜 데이터를 더 앞세웁니다 (LEVEL_PRIOR 대신).
