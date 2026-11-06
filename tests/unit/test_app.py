@@ -189,7 +189,7 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     from datetime import date
 
     monkeypatch.setattr("oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": [1]})())
-    at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), start=date(2024, 6, 1), end=date(2024, 8, 31))
+    at = _form(AppTest.from_file(str(MAIN)).run(timeout=30), start=date(2024, 3, 1), end=date(2024, 3, 31))
     assert any("이후인 경우만 판정할 수 있습니다" in e.value for e in at.error)
     assert next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).disabled
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
