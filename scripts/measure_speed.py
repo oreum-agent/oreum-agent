@@ -8,7 +8,8 @@ N번 재고(비용 발생, 기본 모델 rules.yaml llm.model), 주지 않으면
     uv run python scripts/measure_speed.py              # 분석·보고서 5회씩 + 시작 3회 (개발 환경)
     uv run python scripts/measure_speed.py --package dist/oreum-0.1.0   # 시작 시간을 제출 패키지로
     uv run python scripts/measure_speed.py --no-start          # 시작은 빼고
-    uv run python scripts/measure_speed.py --plan 3            # AI 계획 3번 (키 필요, 비용 발생)
+    uv run python scripts/measure_speed.py --plan 30           # AI 계획 30번 (키 필요, 비용 발생)
+    uv run python scripts/measure_speed.py --ai-report 5       # AI 설명 문장 보고서, 사례마다 5번 (비용 발생)
 
 - 분석 = 데이터 읽기 + 효과 판정 + 민감도 + 현황 (화면의 «분석 실행»)
 - 보고서 = 설명 문장 + 보고서·그림 쓰기 (화면의 «보고서 만들기»)
@@ -126,6 +127,38 @@ def measure_runs(repeat: int) -> list[dict]:
     return out
 
 
+def measure_ai_report(repeat: int) -> list[dict]:
+    """AI가 설명 문장을 쓰는 보고서 만들기를 사례마다 repeat번 (비용 발생). 분석은 사례마다 한 번만."""
+    from oreum.llm import make_client, provider_of
+
+    rules = default_rules()
+    client = make_client(provider_of(rules.llm.model))
+    if client is None:
+        raise SystemExit("AI 키가 없어 AI 설명 문장을 잴 수 없습니다 (.env 확인).")
+    out = []
+    with tempfile.TemporaryDirectory() as tmp:
+        runs_dir = Path(tmp)
+        n = 0
+        for name, form in SCENARIOS.items():
+            draft = draft_from_form(form, "(속도 측정)")
+            check = plan_check(draft, rules)
+            manifest = profile_csv(CENTER_FOLDER, draft, check) if check.files.manual else None
+            a = analyze(draft, check, rules, manifest=manifest)
+            for _ in range(repeat):
+                n += 1
+                t0 = time.perf_counter()
+                res, _ = finish(a, rules, runs_dir=runs_dir, run_id=f"ai_{n}", client=client)
+                sec = time.perf_counter() - t0
+                ex = res.explanation
+                calls = ex.llm_calls if ex else []
+                out.append({"name": name, "seconds": sec, "source": ex.source if ex else "template",
+                            "reason": ex.reason if ex else None,
+                            "tokens": sum(c.input_tokens + c.output_tokens for c in calls)})  # fmt: skip
+                r = out[-1]
+                print(f"  {name}: 보고서 {sec:.1f}초, 설명 {r['source']}, 토큰 {r['tokens']}")
+    return out
+
+
 def _wait_port(proc: subprocess.Popen, timeout: float) -> int | None:
     """launch.py가 찍는 «주소: http://127.0.0.1:PORT» 줄에서 포트를 읽습니다."""
     end = time.monotonic() + timeout
@@ -209,11 +242,33 @@ def _os_name() -> str:
 STATUS_KO = {"submitted": "계획 제출", "ask_user": "되묻기", "form_mode": "입력 폼으로 넘김"}
 
 
+def _counts(rows: list[dict], key: str, names: dict[str, str]) -> str:
+    """결과 종류별 횟수 (예: «계획 제출 10번»)."""
+    seen: dict[str, int] = {}
+    for r in rows:
+        seen[r[key]] = seen.get(r[key], 0) + 1
+    return ", ".join(f"{names.get(k, k)} {v}번" for k, v in seen.items())
+
+
+def _over(xs: list[float], target: float) -> str:
+    """목표를 넘은 횟수와, 한 번도 넘지 않았을 때 넘는 비율의 95% 상한(3의 법칙: 3/n)."""
+    over = sum(x > target for x in xs)
+    if over:
+        return f"{len(xs)}번 중 {over}번 넘음"
+    return f"{len(xs)}번 모두 목표 안 (넘는 비율은 95% 신뢰로 {3 / len(xs):.0%} 이하)"
+
+
 def write(
-    results: list[dict], start: list[float], start_note: str, plans: list[float], plan_rows: list[dict]
+    results: list[dict],
+    start: list[float],
+    start_note: str,
+    plans: list[float],
+    plan_rows: list[dict],
+    ai_reports: list[dict],
 ) -> None:
     all_a = [x for r in results for x in r["analyze"]]
     all_r = [x for r in results for x in r["report"]]
+    ai_r = [r["seconds"] for r in ai_reports]
     if plan_rows:
         plan_note = (
             f"- 계획: 실제 AI({default_rules().llm.model})로 질문을 넣고"
@@ -232,19 +287,25 @@ def write(
         "",
         f"`scripts/measure_speed.py`로 잰 값입니다. 측정일 {date.today()}, {_os_name()}, "
         f"{platform.processor() or platform.machine()}, CPU {os.cpu_count()}개. "
-        "분석·보고서는 AI를 끈 채로 쟀습니다(설명 문장은 정해진 문장 틀).",
+        "AI를 쓰는 단계(계획, AI 설명 문장)는 실제 AI로, 나머지는 AI를 끈 채로 쟀습니다.",
         "",
         "| 단계 | 목표 | 실측 (중앙값) | 판정 |",
         "| --- | --- | --- | --- |",
         f"| 시작 | {TARGETS['시작']:.0f}초 | {_fmt(start)} | {_ok(start, TARGETS['시작'])} |",
         f"| 계획 (AI) | {TARGETS['계획']:.0f}초 | {_fmt(plans)} | {_ok(plans, TARGETS['계획'])} |",
         f"| 분석 | {TARGETS['분석']:.0f}초 | {_fmt(all_a)} | {_ok(all_a, TARGETS['분석'])} |",
-        f"| 보고서 | {TARGETS['보고서']:.0f}초 | {_fmt(all_r)} | {_ok(all_r, TARGETS['보고서'])} |",
+        f"| 보고서 (문장 틀) | {TARGETS['보고서']:.0f}초 | {_fmt(all_r)} | {_ok(all_r, TARGETS['보고서'])} |",
+    ]
+    if ai_reports:
+        t = TARGETS["보고서"]
+        lines.append(f"| 보고서 (AI 설명 문장) | {t:.0f}초 | {_fmt(ai_r)} | {_ok(ai_r, t)} |")
+    lines += [
         "",
         f"- 시작: {start_note}",
         plan_note,
         "- 분석: 데이터 읽기 + 효과 판정(가짜 사건 검사 포함) + 민감도 + 현황.",
-        "- 보고서: 설명 문장 + 보고서(docx)·그림(png) 쓰기. AI로 설명 문장을 쓰면 AI 응답 시간이 더해집니다.",
+        "- 보고서: 설명 문장 + 보고서(docx)·그림(png) 쓰기. «문장 틀»은 AI 없이 정해진 문장으로,"
+        " «AI 설명 문장»은 AI가 설명을 쓰고 문장 속 숫자를 결과와 대조하는 시간까지 포함합니다.",
         "",
         "## 사례별",
         "",
@@ -259,15 +320,32 @@ def write(
         cells = [f"{statistics.median(r['stages'][k]):.2f}" for k in (*ANALYZE_STAGES, *REPORT_STAGES)]
         lines.append(f"| {r['name']} | " + " | ".join(cells) + " |")
     if plan_rows:
-        lines += ["", "## 계획 (AI) 회차별", "", "| 질문 | 걸린 시간 | 결과 | 도구 호출 | AI 호출 | 토큰 |",
-                  "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
-        for p in plan_rows:
+        lines += ["", "## 계획 (AI) 질문별", "", f"전체: {_over(plans, TARGETS['계획'])}.", "",
+                  "| 질문 | 걸린 시간 | 결과 | 도구 호출 (중앙값) | 토큰 (중앙값) |",
+                  "| --- | --- | --- | --- | --- |"]  # fmt: skip
+        for q in dict.fromkeys(p["question"] for p in plan_rows):
+            rows = [p for p in plan_rows if p["question"] == q]
             lines.append(
-                f"| {p['question']} | {p['seconds']:.1f}초 | {STATUS_KO.get(p['status'], p['status'])} "
-                f"| {p['tool_calls']}번 | {p['llm_calls']}번 | {p['tokens']:,} |"
+                f"| {q} | {_fmt([p['seconds'] for p in rows])} | {_counts(rows, 'status', STATUS_KO)} "
+                f"| {statistics.median(p['tool_calls'] for p in rows):.0f}번 "
+                f"| {statistics.median(p['tokens'] for p in rows):,.0f} |"
             )
-    rerun = "uv run python scripts/measure_speed.py --package dist/oreum-0.1.0 --plan 3"
-    lines += ["", f"다시 재기: `{rerun}` (`--plan`은 AI 비용 발생)", ""]
+    if ai_reports:
+        src_ko = {"llm": "AI가 씀", "template": "문장 틀로 대체"}
+        lines += ["", "## 보고서 (AI 설명 문장) 사례별", "", f"전체: {_over(ai_r, TARGETS['보고서'])}.",
+                  "", "| 사례 | 걸린 시간 | 설명 문장 | 토큰 (중앙값) |",
+                  "| --- | --- | --- | --- |"]  # fmt: skip
+        for name in dict.fromkeys(r["name"] for r in ai_reports):
+            rows = [r for r in ai_reports if r["name"] == name]
+            lines.append(
+                f"| {name} | {_fmt([r['seconds'] for r in rows])} | {_counts(rows, 'source', src_ko)} "
+                f"| {statistics.median(r['tokens'] for r in rows):,.0f} |"
+            )
+        fallback = sorted({r["reason"] for r in ai_reports if r["source"] != "llm" and r["reason"]})
+        if fallback:
+            lines.append(f"\n문장 틀로 대체된 이유: {', '.join(fallback)}")
+    rerun = "uv run python scripts/measure_speed.py --package dist/oreum-0.1.0 --plan 30 --ai-report 5"
+    lines += ["", f"다시 재기: `{rerun}` (`--plan`·`--ai-report`는 AI 비용 발생)", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"→ {OUT.relative_to(ROOT)}")
 
@@ -279,12 +357,19 @@ def main() -> None:
     ap.add_argument("--package", type=Path, help="시작 시간을 잴 제출 패키지 폴더 (python/, lib/ 포함)")
     ap.add_argument("--no-start", action="store_true", help="시작 시간은 재지 않음")
     ap.add_argument("--plan", type=int, default=0, help="실제 AI로 계획을 N번 잼 (키 필요, 비용 발생)")
+    ap.add_argument(
+        "--ai-report", type=int, default=0, help="AI 설명 문장 보고서를 사례마다 N번 잼 (키 필요, 비용 발생)"
+    )
     args = ap.parse_args()
 
     plan_rows: list[dict] = []
     if args.plan:
         print("계획(AI) 재는 중")
         plan_rows = measure_plan(args.plan)
+    ai_reports: list[dict] = []
+    if args.ai_report:
+        print("보고서(AI 설명 문장) 재는 중")
+        ai_reports = measure_ai_report(args.ai_report)
 
     print("분석·보고서 재는 중")
     results = measure_runs(args.repeat)
@@ -307,7 +392,7 @@ def main() -> None:
         print("시작 시간 재는 중")
         start = measure_start(python, root, args.start_repeat)
     plans = [p["seconds"] for p in plan_rows] if plan_rows else plan_times()
-    write(results, start, note, plans, plan_rows)
+    write(results, start, note, plans, plan_rows, ai_reports)
 
 
 if __name__ == "__main__":
