@@ -104,3 +104,30 @@ def test_출처_문서에_고를_수_있는_AI_모델이_모두_있다():
     text = _notice()
     for mid, m in model_options().items():
         assert f"`{mid}`" in text and m["name"] in text, mid
+
+
+def test_패키지_번호는_0_1씩_오르고_0_9_다음은_1_0():
+    assert bp.next_number([]) == (0, 1)
+    assert bp.label(bp.next_number([(0, 1)])) == "0.2"
+    assert bp.label(bp.next_number([(0, 8), (0, 9)])) == "1.0"
+    assert bp.label(bp.next_number([(1, 0)])) == "1.1"
+
+
+def test_패키지는_최근_3개만_남기고_오래된_zip과_폴더를_지운다(tmp_path):
+    for n in ("0.1", "0.2", "0.3", "0.4", "0.10"):  # 0.10은 규칙 밖 이름이라 건드리지 않음
+        (tmp_path / f"oreum-{n}.zip").write_bytes(b"")
+    (tmp_path / "oreum-0.1").mkdir()
+    (tmp_path / "oreum-0.4").mkdir()
+    assert bp.packages(tmp_path) == [(0, 1), (0, 2), (0, 3), (0, 4)]
+    assert bp.prune(tmp_path) == ["oreum-0.1"]
+    assert bp.packages(tmp_path) == [(0, 2), (0, 3), (0, 4)]
+    assert not (tmp_path / "oreum-0.1").exists() and (tmp_path / "oreum-0.4").exists()
+    assert (tmp_path / "oreum-0.10.zip").exists()
+    assert bp.prune(tmp_path) == []  # 3개 이하면 그대로
+
+
+def test_0_9_다음_1_0이_가장_최근으로_정렬된다(tmp_path):
+    for n in ("0.8", "0.9", "1.0", "1.1"):
+        (tmp_path / f"oreum-{n}.zip").write_bytes(b"")
+    assert bp.prune(tmp_path) == ["oreum-0.8"]
+    assert bp.label(bp.next_number(bp.packages(tmp_path))) == "1.2"
