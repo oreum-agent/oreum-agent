@@ -344,6 +344,12 @@ def write(
         fallback = sorted({r["reason"] for r in ai_reports if r["source"] != "llm" and r["reason"]})
         if fallback:
             lines.append(f"\n문장 틀로 대체된 이유: {', '.join(fallback)}")
+        lines += [
+            "",
+            "AI가 쓴 문장 속 숫자가 결과와 맞지 않으면 한 번 다시 쓰게 해서(틀린 숫자를 막기 위한 설계),"
+            " 그 회차는 AI를 두 번 불러 시간과 토큰이 두 배 안팎으로 늘어납니다."
+            " 목표 10초를 넘는 경우는 주로 이때이며, 정확도를 위해 그대로 둡니다 (2026-11-06 결정).",
+        ]
     rerun = "uv run python scripts/measure_speed.py --package dist/oreum-0.1.0 --plan 30 --ai-report 5"
     lines += ["", f"다시 재기: `{rerun}` (`--plan`·`--ai-report`는 AI 비용 발생)", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
