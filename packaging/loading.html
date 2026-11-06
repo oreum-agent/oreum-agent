@@ -30,17 +30,27 @@
   <p class="slow" id="slow">2분이 넘게 걸리면 검은 창에 오류가 있는지 확인하고, start.bat을 다시 실행해 주세요.</p>
 </div>
 <script>
-  // 오름 서버(127.0.0.1:8501)가 뜨면 그림 하나를 받아 올 수 있음 → 그때 오름으로 넘어감
-  const APP = "http://127.0.0.1:8501/";
+  // 오름 서버가 뜨면 오름만 가진 그림(app/static/oreum-ping.png)을 받아 올 수 있음 → 그 포트로 넘어감.
+  // 포트는 8501부터 8510까지 차례로 봄 (app/launch.py가 그중 비어 있는 포트로 엶). 다른 프로그램이 8501을
+  // 쓰고 있어도 그 그림이 없으니 넘어가지 않음.
+  const PORTS = [8501, 8502, 8503, 8504, 8505, 8506, 8507, 8508, 8509, 8510];
   const started = Date.now();
-  function check() {
-    const img = new Image();
-    img.onload = () => location.replace(APP);
-    img.onerror = () => {
-      if (Date.now() - started > 120000) document.getElementById("slow").style.display = "block";
-      setTimeout(check, 1000);
-    };
-    img.src = APP + "favicon.png?t=" + Date.now();
+  function probe(port) {
+    return new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => ok(port);
+      img.onerror = () => ok(null);
+      img.src = "http://127.0.0.1:" + port + "/app/static/oreum-ping.png?t=" + Date.now();
+    });
+  }
+  async function check() {
+    const found = (await Promise.all(PORTS.map(probe))).find((p) => p !== null);
+    if (found) {
+      location.replace("http://127.0.0.1:" + found + "/");
+      return;
+    }
+    if (Date.now() - started > 120000) document.getElementById("slow").style.display = "block";
+    setTimeout(check, 1000);
   }
   check();
 </script>

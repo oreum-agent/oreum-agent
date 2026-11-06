@@ -71,7 +71,16 @@ def _past_runs() -> None:
             if can_open and c1.button(msg.PAST_OPEN, key=f"past_doc_{i}"):
                 os.startfile(r.report)
             if c2.button(msg.PAST_PLAN, key=f"past_plan_{i}"):
-                for k in ("analysis", "render", "render_key", "code", "manifest", "loop", "session"):
+                for k in (
+                    "analysis",
+                    "render",
+                    "render_key",
+                    "code",
+                    "manifest",
+                    "loop",
+                    "session",
+                    "plan_seconds",
+                ):
                     ss.pop(k, None)
                 ss.draft, ss.check, ss.step = r.plan, plan_check(r.plan, rules), "review"
                 st.rerun()
@@ -99,6 +108,7 @@ def sidebar() -> None:
                 st.error(str(e))
             else:
                 draft = draft_from_revisit(plan)
+                ss.pop("plan_seconds", None)  # 불러온 계획이라 AI 계획 시간이 없음
                 ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
                 ss.bundle_pref = plan.bundle
                 st.toast(msg.REVISIT_LOADED)

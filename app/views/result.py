@@ -444,6 +444,7 @@ def result_view(rules) -> None:
                 llm_calls=loop.llm_calls if loop else None,
                 add_level_figure=job["add_level"],
                 client=ss.get("client"),
+                timings={"plan": ss.plan_seconds} if ss.get("plan_seconds") else None,
             )
         except Exception as e:  # 영어 오류 화면 대신 한국어 한 줄
             ss.report_error = msg.ERROR_UNEXPECTED.format(what="보고서 만들기", name=type(e).__name__)

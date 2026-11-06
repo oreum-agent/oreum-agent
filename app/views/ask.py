@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date, timedelta
 
 import streamlit as st
@@ -98,10 +99,13 @@ def _after_loop(res) -> None:
 def _plan_job(job, box) -> None:
     """AI 계획 루프 한 번 (처음 질문 또는 되묻기 답). 여러 번 눌러도 AI 호출은 한 번입니다."""
     box.write(msg.JOB_PLAN_NOTE)
+    t0 = time.perf_counter()
     if job["answer"] is None:
         _after_loop(ss.session.start(job["question"], job["purpose"]))
     else:
         _after_loop(ss.session.answer(job["answer"]))
+    # 실행 기록용 계획 세우기 시간 (되묻기에 답하며 여러 번 돌면 더함, 사용자가 답을 고르는 시간은 빼고)
+    ss.plan_seconds = round(ss.get("plan_seconds", 0) + time.perf_counter() - t0, 2)
 
 
 def _intro() -> None:
@@ -374,7 +378,7 @@ def review_view(rules) -> None:
     c1, c2 = st.columns([1, 1])
     if c1.button(msg.REVIEW_AGAIN):  # 지금 계획 값을 폼에 채워 돌아감 (예전엔 처음부터 다시 입력)
         _fill_from_draft(draft)
-        for k in ("draft", "check", "loop", "session"):
+        for k in ("draft", "check", "loop", "session", "plan_seconds"):
             ss.pop(k, None)
         ss.form_mode, ss.step = True, "ask"
         st.rerun()
