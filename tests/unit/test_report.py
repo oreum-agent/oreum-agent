@@ -213,3 +213,21 @@ def test_보고서에_분석_한_줄과_화면과_같은_한계가_들어간다(
     assert msg.LIMIT_POP_ESTIMATE in text and "2023-12-19부터라" in text
     assert res.gate.passed
     assert limits_for("center:1-19", "status") == []
+
+
+def test_보고서에_설명을_쓴_AI와_판정에_AI를_쓰지_않았음을_적는다(monthly_status, tmp_path):
+    """NFR-18 사용 AI 명시: AI가 설명을 썼으면 모델 이름, 아니면 «정해진 문장 틀»."""
+    from oreum.llm.explain import Explanation
+    from oreum.report import messages as msg
+    from oreum.report.render import explain_source_text
+    from oreum.schema.run import LlmCall
+
+    render_report(_inp(monthly_status), R, tmp_path)
+    text = "\n".join(p.text for p in Document(tmp_path / "r_test/report.docx").paragraphs)
+    assert msg.EXPLAIN_BY_TEMPLATE in text and msg.JUDGE_NO_AI in text
+
+    call = LlmCall(stage="explain", model="claude-haiku-5-5", prompt_version="explain.v1",
+                   input_tokens=10, output_tokens=5)  # fmt: skip
+    ex = Explanation(answer="가", detail="", limitations=[], numbers=[], source="llm", llm_calls=[call])
+    assert explain_source_text(ex) == msg.EXPLAIN_BY_AI.format(model="Claude Haiku 5.5")
+    assert explain_source_text(None) == msg.EXPLAIN_BY_TEMPLATE

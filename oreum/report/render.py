@@ -113,6 +113,19 @@ def source_label(inp: ReportInput, rules: Rules) -> str:
     return f"제주데이터허브, {inp.dataset_name}({start}~{end})"
 
 
+def explain_source_text(ex: Explanation | None) -> str:
+    """설명 문장을 누가 썼는지 (NFR-18 사용 AI 명시). AI면 모델 이름까지, 아니면 문장 틀."""
+    from oreum.llm import model_options
+    from oreum.report import messages as msg
+
+    if ex is None or ex.source != "llm":
+        return msg.EXPLAIN_BY_TEMPLATE
+    calls = [c for c in ex.llm_calls if c.stage == "explain"]
+    model = calls[-1].model if calls else ""
+    name = model_options().get(model, {}).get("name", model) or "AI"
+    return msg.EXPLAIN_BY_AI.format(model=name)
+
+
 def chance_k(e) -> int | None:
     """«가짜 사건까지 N+1번 중 k번꼴»의 k. 화면 타일·설명 문장·보고서가 같은 값을 씁니다."""
     if e.p is not None:
@@ -269,6 +282,10 @@ def _docx(
         doc.add_heading("한계", level=2)
         for line in limitations:
             doc.add_paragraph(line, style="List Bullet")
+    from oreum.report import messages as msg
+
+    doc.add_paragraph(explain_source_text(inp.explanation))
+    doc.add_paragraph(msg.JUDGE_NO_AI)
     doc.add_paragraph(f"출처: {src}")
     doc.add_paragraph(f"재방문 코드: {format_code(inp.revisit_code)}")
     buf = io.BytesIO()

@@ -25,7 +25,7 @@ from oreum.pipeline import NotReady, analyze, finish, remove_run, revisit_plan, 
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
-from oreum.report.render import DOWNGRADE_KO, chance_k, limits_for, pretrend_level
+from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, limits_for, pretrend_level
 from oreum.report.revisit import encode, format_code
 from oreum.spec import get_spec, load_spec
 
@@ -314,7 +314,7 @@ def _explain_card() -> None:
             st.markdown(f"**{msg.md(ex.answer)}**")
             if ex.detail:
                 st.write(msg.md(ex.detail))
-            st.caption(msg.EXPLAIN_SOURCE[ex.source])
+            st.caption(f"{explain_source_text(ex)}  \n{msg.JUDGE_NO_AI}")
 
 
 def _verdict_card(effect, rules, a) -> None:

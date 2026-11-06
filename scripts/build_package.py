@@ -3,7 +3,7 @@
 - python/  : uv가 설치한 독립 실행형 CPython 3.11 (설치 없이 폴더째 실행)을 복사
 - lib/     : requirements.lock의 패키지를 uv 캐시에서 오프라인(--offline)으로 설치
 - 앱       : app/, oreum/, data/(hub·ref·synthetic), spec_dict.json, rules.yaml, .streamlit/,
-             README.md, 사용설명서.md
+             README.md, 사용설명서.md, 출처와_라이선스.md
 - start.bat: 더블클릭으로 실행 (관리자 권한·인터넷 불필요)
 
 넣지 않는 것: .env(키), data/cache/, runs/, refdata/(센터 명세 원본), tests/, 개발 도구.
@@ -30,7 +30,7 @@ from oreum import __version__  # noqa: E402
 
 INCLUDE = [
     "app", "oreum", "data/hub", "data/ref", "data/synthetic", "spec_dict.json", "rules.yaml",
-    ".streamlit/config.toml", "README.md", "사용설명서.md", "requirements.lock",
+    ".streamlit/config.toml", "README.md", "사용설명서.md", "출처와_라이선스.md", "requirements.lock",
 ]  # fmt: skip
 FORBIDDEN = re.compile(r"(^|/)(\.env|runs|cache|refdata|tests|\.git|\.venv)(/|$)")
 SKIP = re.compile(r"(__pycache__|\.pyc$|\.gitkeep$)")
