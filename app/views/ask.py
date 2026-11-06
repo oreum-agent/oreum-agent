@@ -155,9 +155,9 @@ def ask_view(rules) -> None:
         loop = ss.get("loop")
         agent_log()
         if loop is not None and loop.status == "ask_user" and not busy:
-            st.info(msg.md(loop.ask.question))
+            st.info(msg.plain(loop.ask.question))  # AI가 쓴 글 → 글자 그대로
             for i, opt in enumerate(loop.ask.options):
-                if st.button(opt, key=f"opt_{i}"):
+                if st.button(msg.plain(opt), key=f"opt_{i}"):
                     jobs.start("plan", answer=opt)
             other = st.text_input(msg.ASK_OTHER, key="ask_other")
             if st.button("보내기") and other.strip():
@@ -282,7 +282,7 @@ def agent_log() -> None:
     if loop is not None and loop.log:
         with st.expander(msg.AGENT_LOG):
             for line in loop.log:
-                st.caption(msg.md(line))
+                st.caption(msg.plain(line))  # AI가 넣은 검색어가 섞임
 
 
 def _filter_box(draft, rules) -> None:

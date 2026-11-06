@@ -118,9 +118,7 @@ def test_OpenAI로_설명_문장():
         placebo_z_summary=PlaceboSummary(max_abs=2.6, rank=1), pretrend=Pretrend(p=0.41, passed=True),
         rain=RainCheck(status="no_rain_days"), verdict="strong", seed=1,
     )  # fmt: skip
-    body = json.dumps(
-        {"answer": "근거 강함: 비교 지역보다 18.2% 더 늘었습니다.", "detail": "", "limitations": []}
-    )
+    body = json.dumps({"answer": "{verdict}: 비교 지역보다 {effect} {direction}습니다.", "detail": ""})
     client = FakeOpenAI(resp(text=body))
     ex = explain(client, RO, build_payload("질문", effect), Explanation("t", "", [], [], "template"))
     assert ex.source == "llm" and "18.2%" in ex.answer
