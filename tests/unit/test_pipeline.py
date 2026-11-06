@@ -60,6 +60,9 @@ def test_센터_데이터는_아직_반입이_없어_안내한다():
 
 def test_내장_데이터가_기간을_덮지_않으면_안내한다(monkeypatch):
     monkeypatch.setattr("oreum.pipeline.bundle.coverage", lambda: (date(2024, 8, 19), date(2024, 12, 31)))
+    monkeypatch.setattr(
+        "oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": [1]})()
+    )  # 캐시에 없음
     with pytest.raises(NotReady) as e:
         load_panel(*planned(SINGLE), R)
     # 무엇이 모자라고 어떤 날짜부터면 되는지 (2026-11-05 점검: 예전엔 기간만 늘어놓음)
@@ -70,6 +73,9 @@ def test_내장_데이터가_기간을_덮지_않으면_안내한다(monkeypatch
 def test_앞쪽만_모자라면_있는_기간으로_판정한다(monkeypatch):
     """사건 전 182일(비교 지역·사전 추세)만 있으면 계획의 12개월을 다 채우지 못해도 분석합니다."""
     monkeypatch.setattr("oreum.pipeline.bundle.coverage", lambda: (date(2024, 5, 1), date(2024, 12, 31)))
+    monkeypatch.setattr(
+        "oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": [1]})()
+    )  # 캐시에 없음
     loaded = {}
 
     def load_pop(metric_id, start, end, extra=None):
