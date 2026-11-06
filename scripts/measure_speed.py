@@ -6,7 +6,7 @@ N번 재고(비용 발생, 기본 모델 rules.yaml llm.model), 주지 않으면
 (runs/*/run.json의 timings.plan)이 있을 때 그 값을 모아 적습니다.
 
     uv run python scripts/measure_speed.py              # 분석·보고서 5회씩 + 시작 3회 (개발 환경)
-    uv run python scripts/measure_speed.py --package dist/oreum-0.1.0   # 시작 시간을 제출 패키지로
+    uv run python scripts/measure_speed.py --package dist/oreum-<번호>   # 시작 시간을 제출 패키지로
     uv run python scripts/measure_speed.py --no-start          # 시작은 빼고
     uv run python scripts/measure_speed.py --plan 30           # AI 계획 30번 (키 필요, 비용 발생)
     uv run python scripts/measure_speed.py --ai-report 5       # AI 설명 문장 보고서, 사례마다 5번 (비용 발생)
@@ -350,7 +350,7 @@ def write(
             " 그 회차는 AI를 두 번 불러 시간과 토큰이 두 배 안팎으로 늘어납니다."
             " 목표 10초를 넘는 경우는 주로 이때이며, 정확도를 위해 그대로 둡니다 (2026-11-06 결정).",
         ]
-    rerun = "uv run python scripts/measure_speed.py --package dist/oreum-0.1.0 --plan 30 --ai-report 5"
+    rerun = "uv run python scripts/measure_speed.py --package dist/oreum-<번호> --plan 30 --ai-report 5"
     lines += ["", f"다시 재기: `{rerun}` (`--plan`·`--ai-report`는 AI 비용 발생)", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"→ {OUT.relative_to(ROOT)}")

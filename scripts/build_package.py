@@ -9,8 +9,12 @@
 넣지 않는 것: .env(키), data/cache/, runs/, refdata/(센터 명세 원본), tests/, 개발 도구.
 마지막에 키 모양 문자열과 금지 파일이 없는지 검사하고, 걸리면 zip을 만들지 않습니다.
 
+패키지 번호 (2026-11-06 규칙): 앱 버전(oreum.__version__)과 따로, 묶을 때마다 dist/의 가장 큰 번호에서
+0.1씩 올립니다 (0.1 → 0.2 → … → 0.9 → 1.0 → 1.1). 이름은 oreum-<번호>.zip, 안의 폴더도 oreum-<번호>/.
+dist/에는 zip을 최근 3개까지만 두고, 넘으면 가장 오래된 번호의 zip과 그 폴더를 지웁니다.
+
 사용 예:
-    uv run python scripts/build_package.py            # dist/oreum-<버전>/ 과 dist/oreum-<버전>.zip
+    uv run python scripts/build_package.py            # dist/oreum-<번호>/ 과 dist/oreum-<번호>.zip
     uv run python scripts/build_package.py --list     # 앱 부분에 들어갈 파일 목록만
 """
 
@@ -26,7 +30,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from oreum import __version__  # noqa: E402
+KEEP = 3  # dist/에 남길 zip 수
+PACKAGE = re.compile(r"^oreum-(\d+)\.(\d)\.zip$")
 
 INCLUDE = [
     "app", "oreum", "data/hub", "data/ref", "data/synthetic", "spec_dict.json", "rules.yaml",
@@ -108,6 +113,36 @@ def precompile(python: Path, dirs: list[Path]) -> None:
     )  # fmt: skip
 
 
+def packages(out: Path) -> list[tuple[int, int]]:
+    """dist/에 있는 패키지 번호 (작은 것부터). oreum-0.3.zip → (0, 3)."""
+    found = [PACKAGE.match(p.name) for p in out.glob("oreum-*.zip")]
+    return sorted((int(m.group(1)), int(m.group(2))) for m in found if m)
+
+
+def next_number(existing: list[tuple[int, int]]) -> tuple[int, int]:
+    """다음 번호: 0.1씩 올리고 0.9 다음은 1.0. 처음이면 0.1."""
+    if not existing:
+        return (0, 1)
+    major, minor = existing[-1]
+    return (major + 1, 0) if minor == 9 else (major, minor + 1)
+
+
+def label(number: tuple[int, int]) -> str:
+    return f"{number[0]}.{number[1]}"
+
+
+def prune(out: Path, keep: int = KEEP) -> list[str]:
+    """zip을 최근 keep개만 남기고, 더 오래된 번호의 zip과 그 폴더를 지웁니다. 지운 이름 목록."""
+    removed = []
+    for number in packages(out)[:-keep]:  # 3개 이하면 빈 목록
+        name = f"oreum-{label(number)}"
+        (out / f"{name}.zip").unlink(missing_ok=True)
+        if (out / name).is_dir():
+            shutil.rmtree(out / name)
+        removed.append(name)
+    return removed
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--list", action="store_true", help="앱 부분 파일 목록만 출력")
@@ -123,7 +158,8 @@ def main() -> None:
     if problems:
         sys.exit("패키지를 만들지 않습니다:\n" + "\n".join(problems))
 
-    name = f"oreum-{__version__}"
+    args.out.mkdir(parents=True, exist_ok=True)
+    name = f"oreum-{label(next_number(packages(args.out)))}"
     root = args.out / name
     if root.exists():
         shutil.rmtree(root)
@@ -142,6 +178,8 @@ def main() -> None:
     zip_path = shutil.make_archive(str(args.out / name), "zip", root_dir=args.out, base_dir=name)
     size = Path(zip_path).stat().st_size / 1e6
     print(f"→ {Path(zip_path).relative_to(ROOT)} ({size:.0f}MB)")
+    for old in prune(args.out):
+        print(f"오래된 패키지 지움: {old} (최근 {KEEP}개만 남김)")
 
 
 if __name__ == "__main__":

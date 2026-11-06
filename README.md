@@ -40,8 +40,10 @@
 
 ```powershell
 uv export --format requirements-txt --no-dev --no-emit-project -o requirements.lock   # 의존성을 바꿨을 때만
-uv run python scripts/build_package.py                                                  # dist/oreum-<버전>.zip
+uv run python scripts/build_package.py                                                  # dist/oreum-<번호>.zip
 ```
+
+패키지 번호는 앱 버전과 따로, 묶을 때마다 `dist/`의 가장 큰 번호에서 0.1씩 올라갑니다 (0.1 → 0.2 → … → 0.9 → 1.0). `dist/`에는 zip을 최근 3개까지만 두고, 넘으면 가장 오래된 번호의 zip과 그 폴더를 스크립트가 지웁니다.
 
 `.env`(키), `data/cache/`, `runs/`, `refdata/`, `tests/`는 넣지 않고, 키 모양 문자열이 있으면 zip을 만들지 않습니다. 기획서 부록의 설치 프로그램 목록은 «Python 3.11.16 (zip에 포함)»과 `requirements.lock` 전문입니다.
 
