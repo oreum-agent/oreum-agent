@@ -210,10 +210,12 @@ REVISIT_FILTERS = (
 )
 NEW_QUESTION = "새 질문"
 MAKE_REPORT = "보고서 만들기"
-EXPLAIN_SOURCE = {
-    "llm": "AI가 쓴 설명입니다 (숫자는 결과와 대조했습니다).",
-    "template": "정해진 문장 틀로 쓴 설명입니다.",
-}
+# 사용 AI 명시 (NFR-18): 화면 설명 카드 아래와 보고서 끝에 같은 문장
+EXPLAIN_BY_AI = "설명 문장을 쓴 AI: {model} (문장 속 숫자는 분석 결과와 대조했습니다)"
+EXPLAIN_BY_TEMPLATE = "설명 문장: 정해진 문장 틀로 썼습니다 (AI를 쓰지 않음)"
+JUDGE_NO_AI = (
+    "판정 숫자와 등급은 정해진 통계 규칙(rules.yaml)으로 계산했고, AI는 이 계산에 관여하지 않습니다."
+)
 ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 반출 점검에 걸립니다)"
 
 # 사이드바·설정

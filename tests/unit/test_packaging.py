@@ -13,7 +13,8 @@ spec.loader.exec_module(bp)
 def test_앱_부분에_필요한_파일이_있고_금지_파일은_없다():
     files = {f.as_posix() for f in bp.app_files()}
     for need in ("app/main.py", "oreum/pipeline.py", "rules.yaml", "spec_dict.json", "requirements.lock",
-                 ".streamlit/config.toml", "data/hub/pop_daily.csv.gz", "data/ref/emd.csv"):  # fmt: skip
+                 ".streamlit/config.toml", "data/hub/pop_daily.csv.gz", "data/ref/emd.csv",
+                 "출처와_라이선스.md"):  # fmt: skip
         assert need in files, need
     assert not [f for f in files if bp.FORBIDDEN.search(f)]
     assert not [f for f in files if "__pycache__" in f]
@@ -71,3 +72,35 @@ def test_불러오는_중_화면과_실행기는_같은_포트와_오름_그림�
     ports = [int(x) for x in re.search(r"const PORTS = \[([\d, ]+)\]", html).group(1).split(",")]
     assert ports == list(PORTS)
     assert "/app/static/oreum-ping.png" in html and (ROOT / "app" / "static" / "oreum-ping.png").exists()
+
+
+def _notice() -> str:
+    return (ROOT / "출처와_라이선스.md").read_text(encoding="utf-8")
+
+
+def test_출처_문서의_패키지_표가_lock과_같다():
+    """NFR-18: 제출 zip에 묶이는 패키지가 모두 버전·라이선스와 함께 적혀 있어야 합니다.
+    어긋나면 uv run python scripts/build_notice.py로 다시 만듭니다."""
+    import re
+
+    lock = dict(
+        (m.group(1).lower(), m.group(2))
+        for line in (ROOT / "requirements.lock").read_text(encoding="utf-8").splitlines()
+        if (m := re.match(r"^([A-Za-z0-9_.-]+)==([^\s;\\]+)", line))
+    )
+    block = _notice().split("<!-- packages:start -->")[1].split("<!-- packages:end -->")[0]
+    rows = {}
+    for line in block.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) == 3 and cells[0] not in ("패키지", "---"):
+            rows[cells[0]] = (cells[1], cells[2])
+    assert {k: v[0] for k, v in rows.items()} == lock
+    assert all(lic for _, lic in rows.values())
+
+
+def test_출처_문서에_고를_수_있는_AI_모델이_모두_있다():
+    from oreum.llm import model_options
+
+    text = _notice()
+    for mid, m in model_options().items():
+        assert f"`{mid}`" in text and m["name"] in text, mid
