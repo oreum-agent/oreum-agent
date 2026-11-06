@@ -1,12 +1,14 @@
 """NFR-04 응답 속도 실측: 시작·분석·보고서 단계 시간을 재서 docs/속도_실측.md에 씁니다.
 
 목표 (요구사항 NFR-04): 시작 10초 · 계획 20초 · 분석 30초 · 보고서 10초.
-AI는 끈 채로 잽니다(비용 없음). 계획 단계는 AI를 불러야 해서 여기서는 재지 않고, 실제 앱에서 AI로 계획을 세운
-실행 기록(runs/*/run.json의 timings.plan)이 있으면 그 값을 모아 함께 적습니다.
+분석·보고서는 AI를 끈 채로 잽니다(비용 없음). 계획 단계는 AI를 불러야 해서 --plan N을 줄 때만 실제 AI로
+N번 재고(비용 발생, 기본 모델 rules.yaml llm.model), 주지 않으면 실제 앱의 실행 기록
+(runs/*/run.json의 timings.plan)이 있을 때 그 값을 모아 적습니다.
 
     uv run python scripts/measure_speed.py              # 분석·보고서 5회씩 + 시작 3회 (개발 환경)
     uv run python scripts/measure_speed.py --package dist/oreum-0.1.0   # 시작 시간을 제출 패키지로
     uv run python scripts/measure_speed.py --no-start          # 시작은 빼고
+    uv run python scripts/measure_speed.py --plan 3            # AI 계획 3번 (키 필요, 비용 발생)
 
 - 분석 = 데이터 읽기 + 효과 판정 + 민감도 + 현황 (화면의 «분석 실행»)
 - 보고서 = 설명 문장 + 보고서·그림 쓰기 (화면의 «보고서 만들기»)
@@ -62,6 +64,34 @@ SCENARIOS = {
     },
 }  # fmt: skip
 CENTER_FOLDER = ROOT / "data" / "synthetic" / "center" / "1-19"
+# AI 계획 측정 질문 (추천 사례와 같은 내용을 사용자가 말로 묻는 모양)
+PLAN_QUESTIONS = [
+    "2024년 최남단 방어축제가 대정읍 방문객을 늘렸나요?",
+    "애월읍 외식업 매출이 2026년 상반기에 어땠나요?",
+    "2024년 추석 연휴에 애월읍 방문객이 평소보다 많았나요?",
+]
+
+
+def measure_plan(n: int) -> list[dict]:
+    """실제 AI로 계획 루프를 n번 돌려 첫 응답(계획 제출·되묻기·폼으로 넘김)까지 걸린 시간을 잽니다."""
+    from oreum.llm import make_client, provider_of
+    from oreum.plan.loop import PlanSession
+
+    rules = default_rules()
+    client = make_client(provider_of(rules.llm.model))
+    if client is None:
+        raise SystemExit("AI 키가 없어 계획 단계를 잴 수 없습니다 (.env 확인).")
+    out = []
+    for i in range(n):
+        q = PLAN_QUESTIONS[i % len(PLAN_QUESTIONS)]
+        t0 = time.perf_counter()
+        res = PlanSession(client, rules).start(q)
+        sec = time.perf_counter() - t0
+        tokens = sum(c.input_tokens + c.output_tokens for c in res.llm_calls)
+        out.append({"question": q, "seconds": sec, "status": res.status, "tool_calls": res.tool_calls,
+                    "llm_calls": len(res.llm_calls), "tokens": tokens})  # fmt: skip
+        print(f"  계획 {i + 1}회: {sec:.1f}초, {res.status}, 도구 {res.tool_calls}번, 토큰 {tokens}")
+    return out
 
 
 def run_once(form: dict, runs_dir: Path, i: int) -> tuple[float, float, dict[str, float]]:
@@ -176,15 +206,33 @@ def _os_name() -> str:
     return f"{platform.system()} {platform.release()}"
 
 
-def write(results: list[dict], start: list[float], start_note: str, plans: list[float]) -> None:
+STATUS_KO = {"submitted": "계획 제출", "ask_user": "되묻기", "form_mode": "입력 폼으로 넘김"}
+
+
+def write(
+    results: list[dict], start: list[float], start_note: str, plans: list[float], plan_rows: list[dict]
+) -> None:
     all_a = [x for r in results for x in r["analyze"]]
     all_r = [x for r in results for x in r["report"]]
+    if plan_rows:
+        plan_note = (
+            f"- 계획: 실제 AI({default_rules().llm.model})로 질문을 넣고"
+            " 첫 응답(계획 제출·되묻기·입력 폼으로 넘김)이 나올 때까지."
+            " 되묻기에 사용자가 답하는 시간은 들어가지 않습니다."
+            " AI 없이 입력 폼으로 가면 이 단계가 없습니다."
+        )
+    else:
+        plan_note = (
+            "- 계획: 실제 앱에서 AI로 계획을 세운 실행 기록"
+            "(`runs/*/run.json`의 `timings.plan`)을 모은 값입니다."
+            " AI 없이 입력 폼으로 가면 이 단계가 없습니다."
+        )
     lines = [
         "# 응답 속도 실측 (NFR-04)",
         "",
         f"`scripts/measure_speed.py`로 잰 값입니다. 측정일 {date.today()}, {_os_name()}, "
         f"{platform.processor() or platform.machine()}, CPU {os.cpu_count()}개. "
-        "AI는 끈 채로 쟀습니다(설명 문장은 정해진 문장 틀).",
+        "분석·보고서는 AI를 끈 채로 쟀습니다(설명 문장은 정해진 문장 틀).",
         "",
         "| 단계 | 목표 | 실측 (중앙값) | 판정 |",
         "| --- | --- | --- | --- |",
@@ -194,8 +242,7 @@ def write(results: list[dict], start: list[float], start_note: str, plans: list[
         f"| 보고서 | {TARGETS['보고서']:.0f}초 | {_fmt(all_r)} | {_ok(all_r, TARGETS['보고서'])} |",
         "",
         f"- 시작: {start_note}",
-        "- 계획: AI가 질문을 읽고 계획 초안을 내기까지. 실제 앱에서 AI로 계획을 세운 실행 기록"
-        "(`runs/*/run.json`의 `timings.plan`)을 모은 값입니다. AI 없이 입력 폼으로 가면 이 단계가 없습니다.",
+        plan_note,
         "- 분석: 데이터 읽기 + 효과 판정(가짜 사건 검사 포함) + 민감도 + 현황.",
         "- 보고서: 설명 문장 + 보고서(docx)·그림(png) 쓰기. AI로 설명 문장을 쓰면 AI 응답 시간이 더해집니다.",
         "",
@@ -211,7 +258,16 @@ def write(results: list[dict], start: list[float], start_note: str, plans: list[
     for r in results:
         cells = [f"{statistics.median(r['stages'][k]):.2f}" for k in (*ANALYZE_STAGES, *REPORT_STAGES)]
         lines.append(f"| {r['name']} | " + " | ".join(cells) + " |")
-    lines += ["", "다시 재기: `uv run python scripts/measure_speed.py --package dist/oreum-0.1.0`", ""]
+    if plan_rows:
+        lines += ["", "## 계획 (AI) 회차별", "", "| 질문 | 걸린 시간 | 결과 | 도구 호출 | AI 호출 | 토큰 |",
+                  "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
+        for p in plan_rows:
+            lines.append(
+                f"| {p['question']} | {p['seconds']:.1f}초 | {STATUS_KO.get(p['status'], p['status'])} "
+                f"| {p['tool_calls']}번 | {p['llm_calls']}번 | {p['tokens']:,} |"
+            )
+    rerun = "uv run python scripts/measure_speed.py --package dist/oreum-0.1.0 --plan 3"
+    lines += ["", f"다시 재기: `{rerun}` (`--plan`은 AI 비용 발생)", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"→ {OUT.relative_to(ROOT)}")
 
@@ -222,7 +278,13 @@ def main() -> None:
     ap.add_argument("--start-repeat", type=int, default=3, help="시작 시간 반복 횟수")
     ap.add_argument("--package", type=Path, help="시작 시간을 잴 제출 패키지 폴더 (python/, lib/ 포함)")
     ap.add_argument("--no-start", action="store_true", help="시작 시간은 재지 않음")
+    ap.add_argument("--plan", type=int, default=0, help="실제 AI로 계획을 N번 잼 (키 필요, 비용 발생)")
     args = ap.parse_args()
+
+    plan_rows: list[dict] = []
+    if args.plan:
+        print("계획(AI) 재는 중")
+        plan_rows = measure_plan(args.plan)
 
     print("분석·보고서 재는 중")
     results = measure_runs(args.repeat)
@@ -244,7 +306,8 @@ def main() -> None:
         )
         print("시작 시간 재는 중")
         start = measure_start(python, root, args.start_repeat)
-    write(results, start, note, plan_times())
+    plans = [p["seconds"] for p in plan_rows] if plan_rows else plan_times()
+    write(results, start, note, plans, plan_rows)
 
 
 if __name__ == "__main__":
