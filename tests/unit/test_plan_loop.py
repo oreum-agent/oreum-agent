@@ -213,3 +213,28 @@ def test_Agent_기록과_활용_목적():
     assert "고칠 것 있음" in res.log[1] and "DATE_OUT_OF_RANGE" in res.log[1]
     assert res.log[2].startswith("계획 제출: 통과")
     assert "활용 목적: 논문·사업계획서" in client.requests[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    ("change", "ok"),
+    [
+        ({}, True),
+        ({"targets": [{"emd_nm": "없는동", "start": "2024-11-28", "end": "2024-12-01"}]}, False),
+        ({"targets": [{"emd_nm": "서귀포시", "start": "2024-11-28", "end": "2024-12-01"}]}, False),
+        ({"dataset_ids": ["hub:999"]}, False),
+        ({"dataset_ids": ["hub:612"]}, False),  # 허브 버스 데이터: 아직 읍면동끼리 못 견줌 (NOT_REGIONAL)
+        ({"metric_id": "secret_value"}, False),
+        ({"targets": [{"emd_nm": "대정읍", "start": "2024/11/28", "end": "2024-12-01"}]}, False),
+    ],
+)
+def test_계획_도구_칸은_목록_밖_값을_받지_않는다(change, ok):
+    """strict 도구 스키마에 읍면동·데이터·지표를 목록으로, 날짜를 날짜 모양으로 박아
+    AI가 없는 지역·데이터를 낼 수 없게 함 (2026-11-06 LLM 출구 막기)."""
+    import jsonschema
+
+    from oreum.plan.loop import EMD_NAMES
+
+    plan = {**PLAN, "filters": [], **change}
+    checker = jsonschema.Draft202012Validator(PLAN_SCHEMA, format_checker=jsonschema.FormatChecker())
+    assert checker.is_valid(plan) is ok
+    assert len(EMD_NAMES) == 43

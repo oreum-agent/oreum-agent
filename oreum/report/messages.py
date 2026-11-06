@@ -3,6 +3,8 @@
 통계 용어(p, z, 이중차분)는 화면 본문에 쓰지 않고 «자세히» 안에만 둡니다.
 """
 
+import re
+
 APP_TITLE = "오름"
 APP_SUBTITLE = "제주 사업·행사 효과 판독"
 STEPS = ("① 묻기", "② 받기", "③ 받아 가기")
@@ -14,6 +16,18 @@ def md(text: str) -> str:
     한 문장에 «~»가 두 번 있으면 그 사이가 취소선으로 바뀌기 때문입니다.
     """
     return str(text).replace("~", r"\~")
+
+
+_MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+\-.!|~<>=:])")
+
+
+def plain(text: str) -> str:
+    """AI가 쓴 문장을 화면에 글자 그대로 내기 위한 처리 (2026-11-06 LLM 출구 막기).
+
+    마크다운·HTML 기호를 모두 \\로 무력화해 링크·이미지(외부 주소 요청)·제목·표·HTML이 그려지지 않게
+    합니다. 설명 카드, 되묻기 질문·선택지 버튼, Agent 기록처럼 AI가 쓴 글이 섞이는 곳에 씁니다.
+    """
+    return _MARKDOWN.sub(r"\\\1", str(text)).replace("\n", "  \n")
 
 
 INTRO_TITLE = "오름은 이렇게 씁니다"

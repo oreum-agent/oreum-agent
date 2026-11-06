@@ -311,9 +311,9 @@ def _explain_card() -> None:
     ex = render.explanation if render is not None else None
     if ex is not None and ex.answer:
         with ui.card(msg.CARD_EXPLAIN):
-            st.markdown(f"**{msg.md(ex.answer)}**")
+            st.markdown(f"**{msg.plain(ex.answer)}**")  # AI 문장은 글자 그대로
             if ex.detail:
-                st.write(msg.md(ex.detail))
+                st.markdown(msg.plain(ex.detail))
             st.caption(f"{explain_source_text(ex)}  \n{msg.JUDGE_NO_AI}")
 
 

@@ -30,12 +30,30 @@ from oreum.schema.run import LlmCall
 from oreum.spec import get_spec, search_spec
 
 DATE_HINT = "YYYY-MM-DD"
+
+
+def _choices() -> tuple[list[str], list[str], list[str]]:
+    """스키마에 박을 선택지 (읍면동 43곳, 분석할 수 있는 데이터, 그 지표).
+
+    strict 도구라 AI가 목록 밖 값을 출력할 수 없습니다 — 없는 지역·데이터 환각을 구조로 막음 (2026-11-06).
+    """
+    from oreum.data import refs
+    from oreum.plan.check import analyzable
+    from oreum.spec import load_spec
+
+    datasets = [d for d in load_spec() if d.metrics and analyzable(d)]
+    metrics = sorted({m for d in datasets for m in d.metrics})
+    return sorted(refs.emd()["emd_nm"]), [d.id for d in datasets], metrics
+
+
+EMD_NAMES, DATASET_IDS, METRIC_IDS = _choices()
+_DATE = {"type": "string", "format": "date"}
 _TARGET = {
     "type": "object",
     "properties": {
-        "emd_nm": {"type": "string", "description": "행정동(읍면동) 이름, 예: 대정읍, 노형동"},
-        "start": {"type": "string", "description": f"시작일 {DATE_HINT} (현황이면 조회 시작일)"},
-        "end": {"type": "string", "description": f"종료일 {DATE_HINT}"},
+        "emd_nm": {"type": "string", "enum": EMD_NAMES, "description": "행정동(읍면동) 이름"},
+        "start": {**_DATE, "description": f"시작일 {DATE_HINT} (현황이면 조회 시작일)"},
+        "end": {**_DATE, "description": f"종료일 {DATE_HINT}"},
     },
     "required": ["emd_nm", "start", "end"],
     "additionalProperties": False,
@@ -44,8 +62,16 @@ PLAN_SCHEMA = {
     "type": "object",
     "properties": {
         "kind": {"type": "string", "enum": ["single", "multi", "staggered", "status", "islandwide"]},
-        "metric_id": {"type": "string", "description": "search_spec 결과의 metrics 중 하나"},
-        "dataset_ids": {"type": "array", "items": {"type": "string"}, "description": "예: hub:583"},
+        "metric_id": {
+            "type": "string",
+            "enum": METRIC_IDS,
+            "description": "search_spec 결과의 metrics 중 하나",
+        },
+        "dataset_ids": {
+            "type": "array",
+            "items": {"type": "string", "enum": DATASET_IDS},
+            "description": "예: hub:583",
+        },
         "period": {"type": "string", "enum": ["D", "M"], "description": "데이터의 기간 단위"},
         "targets": {
             "type": "array",
@@ -56,7 +82,7 @@ PLAN_SCHEMA = {
             "anyOf": [
                 {
                     "type": "object",
-                    "properties": {"start": {"type": "string"}, "end": {"type": "string"}},
+                    "properties": {"start": _DATE, "end": _DATE},
                     "required": ["start", "end"],
                     "additionalProperties": False,
                 },
