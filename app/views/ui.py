@@ -24,11 +24,15 @@ DOT = {"strong": "#1D9E75", "weak": "#BA7517", "none": "#888780", "undecidable":
 
 CSS = """
 <style>
+/* 글자 크기 단계 (2026-11-06 디자인 점검): 앱 이름 1.5 > 화면 제목 1.2 > 결론 1.15 > 카드 제목 1.02 > 본문 */
 .block-container {max-width: 1080px; padding-top: 2.2rem;}
+/* 좁은 화면: 사이드바 단추에 머리말이 가리지 않게 */
+@media (max-width: 640px) {.block-container {padding-top: 4.2rem;}}
 h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
+[data-testid="stMain"] h3 {font-size: 1.2rem !important;}
 [data-testid="stMetric"] {background: #F6F7F5; border-radius: 0.5rem; padding: 0.8rem 1rem;}
 [data-testid="stMetricLabel"] p {color: #5F635F; font-size: 0.85rem;}
-[data-testid="stMetricValue"] {font-size: 1.45rem; font-weight: 600;}
+[data-testid="stMetricValue"] {font-size: 1.3rem; font-weight: 600;}
 [data-testid="stMetricValue"] div {white-space: normal; overflow: visible; line-height: 1.25;}
 .stButton button[kind="tertiary"] {border: 1px solid #E3E5E1; border-radius: 999px; padding: 2px 14px;
                                     background: #F6F7F5; font-size: 0.85rem; min-height: 0;}
@@ -38,21 +42,24 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .or-head {display: flex; align-items: center; gap: 12px; margin-bottom: 0.4rem;}
 .or-logo {width: 40px; height: 40px; border-radius: 10px; background: #0F6E56;
           display: flex; align-items: center; justify-content: center;}
-.or-title {font-size: 1.35rem; font-weight: 600; line-height: 1.2; margin: 0;}
+.or-title {font-size: 1.5rem; font-weight: 600; line-height: 1.2; margin: 0;}
 .or-sub {font-size: 0.85rem; color: #5F635F; margin: 0;}
 .or-steps {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
            margin: 0.6rem 0 0.2rem;}
 .or-step i {display: block; height: 4px; border-radius: 2px; background: #E3E5E1;}
-.or-step span {display: block; font-size: 0.8rem; color: #8A8E89; margin-top: 6px;}
+.or-step span {display: block; font-size: 0.8rem; color: #6B6F6A; margin-top: 6px;}
 .or-step.done i {background: #9FE1CB;} .or-step.done span {color: #5F635F;}
 .or-step.now i {background: #0F6E56;} .or-step.now span {color: #0F6E56; font-weight: 600;}
 .or-card-title {font-size: 1.02rem; font-weight: 600; margin: 0 0 0.3rem;}
 .or-badge {display: inline-block; font-size: 0.85rem; font-weight: 600; padding: 3px 12px;
            border-radius: 999px; margin-right: 10px;}
 .or-verdict {display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0.2rem 0 0.6rem;}
-.or-verdict b {font-size: 1.25rem; font-weight: 600;}
+.or-verdict b {font-size: 1.15rem; font-weight: 600; line-height: 1.4;}
 [data-testid="InputInstructions"] {display: none;}
 .or-hint {font-size: 0.85rem; color: #5F635F; margin-right: 2px;}
+.st-key-or_hero {background: #F2F7F5; border-radius: 0.75rem; padding: 1.1rem 1.25rem;}
+.st-key-or_hero [data-testid="stMetric"] {background: #FFFFFF;}
+.st-key-or_quiet {padding: 0.2rem 0.1rem;}
 .or-progress {height: 6px; border-radius: 3px; background: #E3E5E1; overflow: hidden; margin: 4px 0 8px;}
 .or-progress i {display: block; height: 100%; background: #0F6E56;}
 </style>
@@ -89,21 +96,27 @@ def steps(now: int) -> None:
 
 
 @contextmanager
-def card(title: str | None = None):
-    """테두리 카드. 제목은 질문형으로 («얼마나 늘었나?»)."""
-    with st.container(border=True):
+def card(title: str | None = None, *, hero: bool = False, quiet: bool = False):
+    """테두리 카드. 제목은 질문형으로 («얼마나 늘었나?»).
+
+    hero: 화면의 결론 (판정 카드). 테두리 대신 옅은 강조색 바탕으로 한 단계 위에 둠.
+    quiet: 보조 정보 (재방문 코드 등). 테두리 없이 가볍게.
+    모든 카드가 같은 무게로 보이던 것을 나눔 (2026-11-06 디자인 점검).
+    """
+    key = "or_hero" if hero else "or_quiet" if quiet else None
+    with st.container(border=not (hero or quiet), key=key):
         if title:
             st.markdown(f'<p class="or-card-title">{escape(title)}</p>', unsafe_allow_html=True)
         yield
 
 
-def verdict(verdict_key: str) -> None:
-    """판정 배지 + 결론 한 줄."""
+def verdict(verdict_key: str, headline: str | None = None) -> None:
+    """판정 배지 + 결론 한 줄. headline이 있으면 배지와 같은 말 대신 결론 문장(«…% 많았습니다»)을 씀."""
     fg, bg = VERDICT_COLOR[verdict_key]
     st.markdown(
         f'<div class="or-verdict"><span class="or-badge" style="color:{fg};background:{bg}">'
         f"{escape(msg.VERDICT_SHORT[verdict_key])}</span>"
-        f"<b>{escape(msg.VERDICT_BADGE[verdict_key][1])}</b></div>",
+        f"<b>{escape(headline or msg.VERDICT_BADGE[verdict_key][1])}</b></div>",
         unsafe_allow_html=True,
     )
 
@@ -138,8 +151,8 @@ def effect_strip(effect) -> None:
         f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" '
         f'aria-label="{escape(msg.STRIP_ARIA)}">'
         f'<line x1="12" x2="{w - 12}" y1="30" y2="30" stroke="#E3E5E1"/>'
-        f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="10" y2="50" stroke="#8A8E89" stroke-dasharray="3 3"/>'
-        f'<text x="{zero:.1f}" y="62" font-size="11" fill="#8A8E89" text-anchor="middle">'
+        f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="10" y2="50" stroke="#6B6F6A" stroke-dasharray="3 3"/>'
+        f'<text x="{zero:.1f}" y="62" font-size="11" fill="#6B6F6A" text-anchor="middle">'
         f"{escape(msg.STRIP_ZERO)}</text>{dots}{real}</svg>"
     )
     n = effect.n_placebo

@@ -45,8 +45,10 @@ UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 
 # 위 띠
 AI_ON = "AI 연결됨 ({name})"
-AI_OFF = "AI 연결 안 됨 · 입력 폼으로 진행"
-AI_NO_KEY = "{key} 없음 · {name} 모델을 쓰려면 설정 «AI·허브 키»에서 키를 넣어 주세요 (지금은 입력 폼)"
+AI_OFF = "AI에 연결되지 않아 입력 폼으로 진행합니다."
+AI_NO_KEY = (
+    "{key}가 없어 입력 폼으로 진행합니다. {name} 모델을 쓰려면 설정 «AI·허브 키»에서 키를 넣어 주세요."
+)
 DATA_PERIOD = "내장 데이터 기간: {start} ~ {end}"
 DATA_NONE = "내장 데이터 없음"
 SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
@@ -66,7 +68,7 @@ AGENT_LOG = "Agent 기록"
 ASK_FORM_FALLBACK = "AI가 계획을 마치지 못해 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
 ASK_OTHER = "직접 입력"
 FORM_TITLE = "입력 폼"
-FORM_METRIC = "무엇을 볼까요? (데이터 · 지표)"
+FORM_METRIC = "무엇을 볼까요? (데이터와 지표)"
 FORM_WHERE = "어느 지역인가요? (읍면동, 최대 4곳)"
 FORM_ISLAND = "제주 전체"
 FORM_WHEN = "**기간은?** 행사·사업 기간 (현황만 볼 때는 보고 싶은 기간)"
@@ -103,13 +105,13 @@ KIND_SHORT = {
     "status": "현황",
     "islandwide": "제주 전체 이례성",
 }
-REVISIT_PREVIEW = "{kind} · {data} · {start}부터 {length}{unit}"
+REVISIT_PREVIEW = "{kind}, {data}, {start}부터 {length}{unit}"
 KIND_TEXT = {
-    "single": "효과 판정 — 한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
-    "multi": "효과 판정 — 여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다",
-    "staggered": "효과 판정 — 지역마다 시작한 때가 달라, 시작한 순서대로 비교합니다",
-    "status": "현황 — 추이와 전년 대비, 다른 읍면동과 견준 순위를 봅니다",
-    "islandwide": "이례성 — 제주 전체가 예년 같은 기간과 얼마나 달랐는지 봅니다 (원인은 말하지 않습니다)",
+    "single": "한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다 (효과 판정)",
+    "multi": "여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다 (효과 판정)",
+    "staggered": "지역마다 시작한 때가 달라, 시작한 순서대로 비교합니다 (효과 판정)",
+    "status": "추이와 전년 대비, 다른 읍면동과 견준 순위를 봅니다 (현황)",
+    "islandwide": "제주 전체가 예년 같은 기간과 얼마나 달랐는지 봅니다. 원인은 말하지 않습니다 (이례성)",
 }
 CAP_TEXT = {
     "strong": "최대 «근거 강함»까지 나올 수 있습니다",
@@ -128,7 +130,7 @@ REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없습니다."
 # ② 받기
 GET_TITLE = "데이터 받기"
 GET_HUB_OK = "내장 허브 데이터로 분석합니다 ({start} ~ {end})"
-GET_CENTER_FILES = "센터 시스템에서 받을 파일 {n}개 — 받은 CSV를 한 폴더에 모아 경로를 넣어 주세요"
+GET_CENTER_FILES = "센터 시스템에서 받을 파일은 {n}개입니다. 받은 CSV를 한 폴더에 모아 경로를 넣어 주세요."
 GET_CENTER_HOW = (
     "1. 이 PC의 **데이터 조회 시스템**에서 아래 조회표대로 CSV를 내려받습니다. "
     "한 번에 한 달씩, 읍면동·업종 칸은 고르지 말고 전체로 받습니다.\n"
@@ -144,7 +146,7 @@ GET_FOLDER_HELP = (
     "경로 찾기: 파일 탐색기에서 CSV 폴더를 연 뒤 위쪽 주소창을 누르면 경로가 글자로 바뀝니다. "
     "그대로 복사(Ctrl+C)해 여기에 붙여 넣으세요(Ctrl+V)."
 )
-GET_TABLE_TITLE = "조회표 — 받을 CSV {n}개 (받음 {done}개)"
+GET_TABLE_TITLE = "조회표: 받을 CSV {n}개 (받음 {done}개)"
 GET_TABLE_SAVE = "조회표 저장 (CSV)"
 GET_NEED_FILES = "센터 CSV 폴더를 넣고 «폴더 확인»을 누르면 분석할 수 있습니다."
 GET_FOLDER = "센터 CSV 폴더"
@@ -180,25 +182,39 @@ VERDICT_BADGE = {
     "undecidable": ("○○○", "이 데이터로는 판단할 수 없습니다"),
 }
 TILE_EFFECT = "비교 지역보다 더 달라진 폭"
+# 판정 카드의 결론 문장 (배지와 같은 말을 되풀이하던 «달라졌다고 볼 근거가 강합니다» 대신, 2026-11-06)
+VERDICT_HEADLINE = "사건 기간에 비교 지역보다 {pct:.1f}% {way}습니다."
+VERDICT_HEADLINE_NONE = "사건 기간에 비교 지역보다 {pct:.1f}% {way}지만, 평소에도 이만큼은 흔들립니다."
+TILE_REGIONS_MORE = "{first} 외 {more}곳"
 TILE_CHANCE = "우연일 가능성"
 TILE_CHANCE_VALUE = "{n}번 중 {k}번꼴"
 TILE_REGIONS = "비교한 지역"
-CHECK_PRETREND = "행사 전 흐름"
-PRETREND_TEXT = {  # 사전 추세 검사를 쉬운 말로 (p는 «자세히» 안에만)
-    "ok": "비교 지역과 비슷함 ✓",
-    "border": "약간 다름 — 판정을 한 단계 낮춤",
-    "fail": "다름 ✗ — 행사 효과인지 판단할 수 없음",
-}
-CHECK_RAIN = "비 온 날을 빼고 다시 계산"
-CHECK_ROUTE = "비교 방법"
 ROUTE_TEXT = {
     "spatial": "다른 지역과 비교",
     "multi": "다른 지역 묶음과 비교",
     "temporal": "같은 지역의 과거와 비교",
     "staggered": "시작 순서대로 비교",
 }
-RAIN_DONE = "했음 — 비 온 날 {days}일 빼고 {effect:+.1f}%"
-RAIN_SAME = " (크기는 달라도 방향이 같아 판정은 그대로)"
+# «믿어도 되나?» 카드의 문장 (예전 «항목 — 값» 꼴 대신, 2026-11-06 디자인 점검)
+CHECK_LINE_PRETREND = {
+    "ok": "행사 전 흐름이 비교 지역과 비슷했습니다.",
+    "border": "행사 전 흐름이 비교 지역과 조금 달라 판정을 한 단계 낮췄습니다.",
+    "fail": "행사 전 흐름이 비교 지역과 달라 행사 효과인지 판단할 수 없습니다.",
+}
+CHECK_LINE_RAIN_DONE = "비 온 날 {days}일을 빼고 다시 계산하면 {effect:+.1f}%입니다."
+CHECK_LINE_RAIN_SAME = " 크기는 달라도 방향이 같아 판정은 그대로입니다."
+CHECK_LINE_RAIN = {
+    "missing": "강수 자료가 없어 비 온 날을 빼고 다시 계산하지 못했습니다.",
+    "not_applicable": "월 단위 자료라 비 온 날을 빼는 계산은 하지 않았습니다.",
+    "no_rain_days": "사건 기간에 비가 오지 않아 비 온 날을 뺄 필요가 없었습니다.",
+    "all_rain_days": "사건 기간 내내 비가 와 비 온 날을 빼고 계산할 수 없었습니다.",
+}
+CHECK_LINE_ROUTE = {
+    "spatial": "비교는 다른 지역들과 했습니다.",
+    "multi": "비교는 다른 지역 묶음과 했습니다.",
+    "temporal": "비교 지역이 모자라 같은 지역의 과거와 비교했습니다.",
+    "staggered": "지역마다 시작한 순서대로 비교했습니다.",
+}
 RAIN_TEXT = {
     "done": "했음",
     "missing": "강수 자료 없음",
@@ -214,7 +230,7 @@ LIMITS_TITLE = "한계"
 BUNDLE_TOGGLE = "내보낼 묶음"
 BUNDLE_OPTIONS = {"A": "A 상대 (지수·증감률)", "B": "B 수준 (값 그림)"}
 BUNDLE_NOTE = "둘을 함께 내보내면 원래 값이 복원되어 하나만 고릅니다."
-GATE_PASSED = "사전 점검 통과 — 반출 승인은 센터가 합니다"
+GATE_PASSED = "사전 점검을 통과했습니다. 반출 승인은 센터가 합니다."
 GATE_BLOCKED = "반출 점검에 걸려 파일을 만들지 않았습니다"
 FILES_SAVED = "저장한 곳: {path}"
 REVISIT_TITLE = "재방문 코드"
@@ -235,7 +251,7 @@ ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 �
 # 사이드바·설정
 SIDEBAR_REVISIT = "재방문 코드 입력"
 SIDEBAR_REVISIT_GO = "불러오기"
-SETTING_MODEL_NO_KEY = " · 키 없음"
+SETTING_MODEL_NO_KEY = " (키 없음)"
 SETTINGS = "설정"
 SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
 SETTING_NETWORK_HELP = (
@@ -254,7 +270,7 @@ SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
 SETTING_AI_KEY_DONE = "키를 이 PC의 오름 폴더(.env)에 저장했습니다. 화면에는 앞 4자리만 보입니다."
 SETTING_MODEL = "AI 모델"
-SETTING_MODEL_OPTION = "{name} · 1회 {cost}"
+SETTING_MODEL_OPTION = "{name}, 1회 {cost}"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
@@ -291,10 +307,8 @@ REPORT_ALREADY_PLAIN = "이 계획으로 만든 보고서가 아래에 있습니
 VERDICT_SHORT = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
 STRIP_ARIA = "가짜 사건들 사이에서 실제 사건의 위치"
 STRIP_ZERO = "차이 없음"
-STRIP_NOTE = (
-    "회색 점은 행사가 없던 때를 행사로 쳐 본 가짜 사건 {n}개, 색 점은 실제 사건입니다. "
-    "실제 사건만큼 튀는 경우는 {total}번 중 {k}번꼴입니다."
-)
+STRIP_NOTE = "회색 점은 행사가 없던 때를 행사로 쳐 본 가짜 사건 {n}개, 색 점은 실제 사건입니다."
+# («N번 중 k번꼴»은 바로 아래 «우연일 가능성은?» 타일에 있어 여기서는 뺌, 2026-11-06 디자인 점검)
 CARD_ASK = "무엇이 궁금한가요?"
 CARD_PLAN = "이렇게 분석합니다"
 CARD_PLAN_WHAT = "무엇을"
@@ -387,7 +401,7 @@ FORM_WHERE_BY_KIND = {
     "staggered": "어느 지역인가요? (읍면동 2~4곳)",
     "status": "어느 지역인가요? (읍면동, 최대 4곳)",
 }
-FORM_NEED_NET = " — 인터넷 보충 필요 (내장 데이터에 예년 자료 없음)"
+FORM_NEED_NET = " (인터넷 보충 필요: 내장 데이터에 예년 자료 없음)"
 FORM_RANGE = "내장 데이터 {start} ~ {end} 안에서 고를 수 있습니다."
 FORM_RANGE_EFFECT = " 효과 판정은 사건 시작이 {effect_from} 이후여야 합니다 (사건 전 {days}일과 견줌)."
 FORM_MONTHLY = "월 단위 데이터입니다. 고른 날짜가 든 달 전체로 봅니다."

@@ -25,7 +25,7 @@ from oreum.schema.results import IndexPoint, LevelPoint, PctPoint
 FONTS = ["Malgun Gothic", "NanumGothic", "AppleGothic", "Noto Sans CJK KR", "DejaVu Sans"]
 SIZE = (8, 4)
 DPI = 120
-ACCENT = "#2f6f5e"
+ACCENT = "#0F6E56"  # 화면 강조색과 같게 (app/views/ui.py ACCENT, 2026-11-06)
 MUTED = "#b8c4c0"
 EVENT = "#f3c969"
 
@@ -116,7 +116,7 @@ def level_figure(
     for i, p in enumerate(points):
         basis = p.count if p.count is not None else p.value  # 건수가 없으면 값 자체로 (유동인구)
         if basis < min_cell:
-            ax.text(i, 0, small_label, rotation=90, fontsize=8, color="#777777", ha="center", va="bottom")
+            ax.text(i, 0, small_label, rotation=90, fontsize=8, color="#6B6F6A", ha="center", va="bottom")
             continue
         ax.bar(i, p.value, color=ACCENT, width=0.7)
         drawn.append(int(basis))
