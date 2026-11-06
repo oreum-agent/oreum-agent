@@ -91,12 +91,15 @@ def test_앞쪽만_모자라면_있는_기간으로_판정한다(monkeypatch):
 
 def test_보고서와_실행_기록을_쓴다(tmp_path):
     a = analyze(*planned(SINGLE), R, synthetic=True)
-    result, code = finish(a, R, runs_dir=tmp_path, run_id="r1")
+    result, code = finish(a, R, runs_dir=tmp_path, run_id="r1", timings={"plan": 1.5})
     assert result.gate.passed
     names = {p.name for p in result.files}
     assert {"report.docx", "run.json", "fig_index.png"} <= names
     record = json.loads((tmp_path / "r1" / "run.json").read_text(encoding="utf-8"))
     assert record["rules_hash"] == R.hash and record["effect"]["verdict"] == a.effect.verdict
+    # 단계별 걸린 시간 (요구사항 FR-25, 2026-11-06 전엔 칸만 있고 비어 있었음)
+    assert {"load", "effect", "status", "explain", "render"} <= set(record["timings"])
+    assert all(v >= 0 for v in record["timings"].values())
     assert decode(code).targets == ("50130250",)
     plan = record["plan"]  # 어떤 계획으로 돌렸는지 (2026-11-04 전엔 비어 있었음)
     assert plan["locked"] and plan["kind"] == "single" and plan["targets"][0]["emd_nm"] == "대정읍"

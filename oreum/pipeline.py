@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -66,6 +67,24 @@ class Analysis:
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (지수 그림에 함께 그림)
     manifest: IngestManifest | None = None  # 반입한 센터 CSV 기록 (실행 기록용, 행 값 없음)
     robust: list[Variant] = field(default_factory=list)  # 다르게 해 봐도 같은가 (민감도)
+    timings: dict[str, float] = field(default_factory=dict)  # 단계별 걸린 초 (실행 기록·기획서 실측용)
+
+
+class _Clock:
+    """단계별 걸린 시간(초, 소수 둘째 자리)을 모읍니다. «with clock("effect"): …»."""
+
+    def __init__(self, into: dict[str, float]):
+        self.into = into
+
+    def __call__(self, name: str) -> _Clock:
+        self.name = name
+        return self
+
+    def __enter__(self) -> None:
+        self.t0 = time.perf_counter()
+
+    def __exit__(self, *exc) -> None:
+        self.into[self.name] = round(self.into.get(self.name, 0) + time.perf_counter() - self.t0, 2)
 
 
 def _codes(plan: PlanDraft) -> list[str]:
@@ -206,9 +225,12 @@ def analyze(
 ) -> Analysis:
     """판정·현황·이례성 계산. 효과를 계산할 수 없어도 현황은 냅니다 (빈손 없음)."""
     ds = get_spec(plan.dataset_ids[0])
-    panel, rain = load_panel(
-        plan, check, rules, synthetic=synthetic, manifest=manifest, allow_network=allow_network
-    )
+    timings: dict[str, float] = {}
+    clock = _Clock(timings)
+    with clock("load"):
+        panel, rain = load_panel(
+            plan, check, rules, synthetic=synthetic, manifest=manifest, allow_network=allow_network
+        )
     synthetic = synthetic or bool(panel["synthetic"].all())
     dates = pd.to_datetime(panel["date"])
     out = Analysis(
@@ -220,6 +242,7 @@ def analyze(
         data_start=dates.min().date(),
         data_end=dates.max().date(),
         manifest=manifest,
+        timings=timings,
     )
     codes = _codes(plan)
     if panel.attrs.get("hub_note"):
@@ -240,24 +263,28 @@ def analyze(
         try:
             if plan.kind == "staggered":
                 cohorts = [Event((t.emd_cd,), t.start, t.end, plan.direction) for t in plan.targets]
-                out.effect = estimate_staggered(panel, cohorts, rules, rain)
+                with clock("effect"):
+                    out.effect = estimate_staggered(panel, cohorts, rules, rain)
             else:
                 t0 = plan.targets[0]
                 ev = Event(tuple(codes), t0.start, t0.end, plan.direction)
-                out.effect = falsify(panel, estimate_effect(panel, ev, rules), rules, rain)
+                with clock("effect"):
+                    out.effect = falsify(panel, estimate_effect(panel, ev, rules), rules, rain)
                 if plan.period == "D":  # 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기 (판정 규칙은 그대로)
-                    out.robust = robustness(panel, ev, out.effect, rules, rain)
+                    with clock("robust"):
+                        out.robust = robustness(panel, ev, out.effect, rules, rain)
         except EffectInputError as e:
             out.errors.append(str(e))
     start, end = (check.fetch_range.start, check.fetch_range.end)
     if plan.kind in ("status", "islandwide"):
         start, end = plan.fetch_range.start, plan.fetch_range.end
-    out.status = compute_status(panel, codes, start, end)
-    if out.effect is not None and out.effect.comparison:
-        compare = [c.emd_cd for c in out.effect.comparison]
-        out.compare_index = compute_status(panel, compare, start, end).index_series
-    if plan.kind == "islandwide":
-        out.anomaly = compute_anomaly(panel, start, end, rules)
+    with clock("status"):
+        out.status = compute_status(panel, codes, start, end)
+        if out.effect is not None and out.effect.comparison:
+            compare = [c.emd_cd for c in out.effect.comparison]
+            out.compare_index = compute_status(panel, compare, start, end).index_series
+        if plan.kind == "islandwide":
+            out.anomaly = compute_anomaly(panel, start, end, rules)
     return out
 
 
@@ -331,11 +358,15 @@ def finish(
     run_id: str | None = None,
     add_level_figure: bool = False,
     client=None,
+    timings: dict[str, float] | None = None,
 ) -> tuple[RenderResult, str]:
     """보고서를 쓰고(반출 점검을 통과할 때만) 실행 기록 run.json을 남깁니다.
 
+    timings: 화면이 잰 단계 시간 (예: 계획 세우기 «plan»). 분석·보고서 단계 시간과 합쳐 run.json에 남깁니다.
     돌려주는 값: (보고서 결과, 재방문 코드).
     """
+    timings = {**(timings or {}), **analysis.timings}
+    clock = _Clock(timings)
     runs_dir = runs_dir or RUNS_DIR  # 부를 때 읽음 (시험이 RUNS_DIR을 바꾸면 실제 runs에 쓰지 않게)
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
@@ -362,9 +393,11 @@ def finish(
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly
     )
-    inp.explanation = explain(client, rules, payload, template_explanation(inp))
+    with clock("explain"):
+        inp.explanation = explain(client, rules, payload, template_explanation(inp))
     llm_calls = [*(llm_calls or []), *inp.explanation.llm_calls]
-    result = render_report(inp, rules, runs_dir)
+    with clock("render"):
+        result = render_report(inp, rules, runs_dir)
     result.explanation = inp.explanation
     if result.written:
         status = analysis.status
@@ -392,6 +425,7 @@ def finish(
             anomaly=analysis.anomaly,
             gate=result.gate,
             llm_calls=llm_calls or [],
+            timings=timings,
             errors=analysis.errors,
         )
         path = runs_dir / run_id / "run.json"

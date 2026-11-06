@@ -33,7 +33,7 @@ def test_start_bat은_CRLF이고_패키지_안의_python으로_실행한다():
     raw = (ROOT / "packaging" / "start.bat").read_bytes()
     assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b"")
     text = raw.decode("utf-8")
-    assert r'"python\python.exe" -m streamlit run app\main.py' in text
+    assert r'"python\python.exe" app\launch.py' in text  # 빈 포트를 골라 streamlit을 띄움 (2026-11-06)
     assert "PYTHONPATH=%~dp0lib;%~dp0" in text and "chcp 65001" in text
 
 
@@ -42,3 +42,32 @@ def test_lock은_uv_lock과_같은_버전이다():
     for pkg in ("streamlit==", "pandas==", "anthropic==", "matplotlib==", "python-docx=="):
         assert pkg in lock
     assert "pytest" not in lock and "ruff" not in lock  # 개발 도구는 빼고
+
+
+def test_실행기는_쓰이는_포트를_건너뛴다():
+    """예전엔 8501을 다른 프로그램이 쓰면 오름이 뜨지 않았음 (요구사항 NFR-03)."""
+    import socket
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from launch import free_port
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        taken = busy.getsockname()[1]
+        assert free_port(range(taken, taken + 1)) is None
+        got = free_port(range(taken, taken + 50))
+        assert got is not None and got != taken
+
+
+def test_불러오는_중_화면과_실행기는_같은_포트와_오름_그림을_본다():
+    import re
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from launch import PORTS
+
+    html = (ROOT / "packaging" / "loading.html").read_text(encoding="utf-8")
+    ports = [int(x) for x in re.search(r"const PORTS = \[([\d, ]+)\]", html).group(1).split(",")]
+    assert ports == list(PORTS)
+    assert "/app/static/oreum-ping.png" in html and (ROOT / "app" / "static" / "oreum-ping.png").exists()
