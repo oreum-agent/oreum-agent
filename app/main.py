@@ -52,7 +52,7 @@ def header() -> None:
         ai = msg.AI_NO_KEY.format(name=name, key=msg.SETTING_AI_KEYS[provider_of(model)])
     else:
         ai = msg.AI_OFF
-    ui.header(f"{period} · {ai}")
+    ui.header(f"{period}  \n{ai}")
     ui.steps(STEP_INDEX[ss.step])
 
 
@@ -63,7 +63,7 @@ def _past_runs() -> None:
         return
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
         for i, r in enumerate(runs):
-            st.markdown(f"**{r.outcome}** · {r.created_at:%m-%d %H:%M}  \n{msg.md(r.title)}")
+            st.markdown(f"**{r.outcome}** ({r.created_at:%m-%d %H:%M})  \n{msg.md(r.title)}")
             if r.code:
                 st.caption(msg.PAST_CODE.format(code=format_code(r.code)))
             c1, c2 = st.columns(2)
@@ -121,7 +121,7 @@ def sidebar() -> None:
         keys["hub"] = ("JEJU_HUB_KEY", msg.SETTING_HUB_KEY)  # 센터가 자기 허브 키를 넣음
         with st.expander(msg.SETTING_KEYS):  # 키 칸 3개를 접어 둠 (센터 담당자가 처음 한 번 넣음)
             for provider, (name, label) in keys.items():
-                st.caption(f"{label} · " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
+                st.caption(f"{label}: " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
                 key = st.text_input(
                     label, type="password", key=f"key_{provider}", label_visibility="collapsed"
                 )
@@ -163,4 +163,4 @@ elif ss.step == "get":
 else:
     result_view(rules)
 st.divider()
-st.caption(f"{msg.FOOTER_DATA_STAYS} · 앱 {__version__} · 규칙 v{rules.version} ({rules.hash})")
+st.caption(f"{msg.FOOTER_DATA_STAYS}  \n앱 {__version__}, 규칙 v{rules.version} ({rules.hash})")

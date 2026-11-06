@@ -33,7 +33,10 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
     assert not at.exception and at.session_state.step == "result"
     shown = " ".join(m.value for m in at.markdown)
-    assert any(text in shown for _, text in msg.VERDICT_BADGE.values())
+    assert any(short in shown for short in msg.VERDICT_SHORT.values())
+    # 결론 줄은 배지와 같은 말 대신 «…% 많았습니다» (판단 불가만 배지 문구) — 2026-11-06 디자인 점검
+    headline = [h.split("{")[0] for h in (msg.VERDICT_HEADLINE, msg.VERDICT_HEADLINE_NONE)]
+    assert any(h in shown for h in headline) or msg.VERDICT_BADGE["undecidable"][1] in shown
 
 
 @pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
@@ -44,7 +47,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
 
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
@@ -80,7 +83,7 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
             df = df.rename(columns={"sale_amt": "매출"})
         df.to_csv(tmp_path / f.name, index=False, encoding="utf-8")
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
@@ -133,7 +136,7 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     from datetime import date
 
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동) · 총매출액" in o)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
@@ -206,7 +209,7 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path / "runs")
     at = _form(
         AppTest.from_file(str(MAIN)).run(timeout=30), kind="status", regions=("애월읍",),
-        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동) · 총매출액",
+        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동): 총매출액",
     )  # fmt: skip
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     (tmp_path / "empty").mkdir()

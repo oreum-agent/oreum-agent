@@ -27,3 +27,21 @@ def test_모델명을_코드에_직접_쓰지_않는다():
     pattern = re.compile(r"claude-(haiku|sonnet|opus|fable)-\d")
     bad = [str(p.relative_to(ROOT)) for p in APP_CODE if pattern.search(_read(p))]
     assert not bad, f"모델명은 rules.yaml에서만 읽습니다: {bad}"
+
+
+def test_화면_문구는_가운뎃점이나_대시로_항목을_잇지_않는다():
+    """frontend-design 점검(2026-11-06): «A · B · C», «항목 — 값» 꼴은 만들어진 화면 티가 나서 문장으로 씀.
+    «AI·허브»처럼 띄어쓰기 없는 가운뎃점은 낱말 묶음이라 괜찮음."""
+    import ast
+
+    from oreum.config import ROOT
+
+    src = (ROOT / "oreum" / "report" / "messages.py").read_text(encoding="utf-8")
+    bad = [
+        (n.lineno, n.value)
+        for n in ast.walk(ast.parse(src))
+        if isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and (" \u00b7 " in n.value or " \u2014 " in n.value)
+    ]
+    assert bad == []

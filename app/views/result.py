@@ -233,7 +233,14 @@ def _tiles(effect) -> None:
             msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
             help=msg.TILE_CHANCE,
         )
-    c3.metric(msg.TILE_REGIONS_Q, f"{len(effect.comparison)}곳", help=msg.ROUTE_TEXT[effect.route])
+    names = [c.emd_nm for c in effect.comparison]
+    if names:  # «5곳»만으로는 무엇과 견줬는지 알 수 없어 이름으로 (2026-11-06 디자인 점검)
+        shown = (
+            names[0] if len(names) == 1 else msg.TILE_REGIONS_MORE.format(first=names[0], more=len(names) - 1)
+        )
+        c3.metric(msg.TILE_REGIONS_Q, shown, help=", ".join(names))
+    else:
+        c3.metric(msg.TILE_REGIONS_Q, msg.ROUTE_TEXT[effect.route])
 
 
 def _run_dir(files: list[Path]) -> Path:
@@ -254,7 +261,7 @@ def _files_card(files: list[Path]) -> None:
         can_open = hasattr(os, "startfile")
         for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
             c1, c2 = st.columns([4, 1])
-            c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} · `{f.relative_to(run_dir).as_posix()}`")
+            c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} (`{f.relative_to(run_dir).as_posix()}`)")
             if can_open and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
                 _open(f)
         st.caption(msg.FILES_SAVED.format(path=run_dir))
@@ -317,9 +324,18 @@ def _explain_card() -> None:
             st.caption(f"{explain_source_text(ex)}  \n{msg.JUDGE_NO_AI}")
 
 
+def _headline(effect) -> str | None:
+    """판정 카드의 결론 문장. 판단 불가는 숫자를 크게 보이지 않으므로 None (배지 문구 그대로)."""
+    if effect.verdict == "undecidable" or effect.effect_pct is None:
+        return None
+    way = "많았" if effect.effect_pct >= 0 else "적었"
+    text = msg.VERDICT_HEADLINE_NONE if effect.verdict == "none" else msg.VERDICT_HEADLINE
+    return text.format(pct=abs(effect.effect_pct), way=way)
+
+
 def _verdict_card(effect, rules, a) -> None:
-    with ui.card(msg.CARD_RESULT):
-        ui.verdict(effect.verdict)
+    with ui.card(msg.CARD_RESULT, hero=True):
+        ui.verdict(effect.verdict, _headline(effect))
         if effect.verdict == "undecidable":
             from oreum.report.render import REASON_KO
 
@@ -336,23 +352,23 @@ def _verdict_card(effect, rules, a) -> None:
         lines = []
         if effect.pretrend is not None:
             level = pretrend_level(effect, rules)
-            text = msg.PRETREND_TEXT[level].replace(" ✓", "").replace(" ✗", "")
-            lines.append(f"{'✓' if level == 'ok' else '⚠️'} {msg.CHECK_PRETREND} — {text}")
+            lines.append(f"{'✓' if level == 'ok' else '⚠️'} {msg.CHECK_LINE_PRETREND[level]}")
         rain = effect.rain
-        rain_text = (
-            msg.RAIN_DONE.format(days=rain.rain_days_removed, effect=rain.effect_pct_no_rain)
-            if rain.status == "done" and rain.effect_pct_no_rain is not None
-            else msg.RAIN_TEXT[rain.status]
-        )
+        if rain.status == "done" and rain.effect_pct_no_rain is not None:
+            rain_text = msg.CHECK_LINE_RAIN_DONE.format(
+                days=rain.rain_days_removed, effect=rain.effect_pct_no_rain
+            )
+        else:
+            rain_text = msg.CHECK_LINE_RAIN.get(rain.status, msg.RAIN_TEXT.get(rain.status, ""))
         same_way = (
             rain.status == "done" and rain.effect_pct_no_rain is not None and effect.effect_pct is not None
             and (rain.effect_pct_no_rain >= 0) == (effect.effect_pct >= 0)
             and not {"RAIN_SHRINK", "RAIN_SIGN_FLIP"} & set(effect.downgrades)
         )  # fmt: skip
         if same_way and effect.verdict != "undecidable":  # 숫자 차이가 커도 판정은 같음을 함께 (B11)
-            rain_text += msg.RAIN_SAME
-        lines.append(f"{'✓' if rain.status == 'done' else '·'} {msg.CHECK_RAIN} — {rain_text}")
-        lines.append(f"· {msg.CHECK_ROUTE} — {msg.ROUTE_TEXT[effect.route]}")
+            rain_text += msg.CHECK_LINE_RAIN_SAME
+        lines.append(f"{'✓' if rain.status == 'done' else '·'} {rain_text}")
+        lines.append(f"· {msg.CHECK_LINE_ROUTE[effect.route]}")
         for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
             if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
                 lines.append(f"⚠️ {DOWNGRADE_KO[code]}")
@@ -362,7 +378,7 @@ def _verdict_card(effect, rules, a) -> None:
     with st.expander(msg.DETAIL):
         if effect.effect_pct is not None:
             st.write(f"{msg.TILE_EFFECT} = {effect.effect_pct:+.1f}%")
-        st.write(f"p = {effect.p} · z = {effect.z} · 가짜 사건 N = {effect.n_placebo}")
+        st.write(f"p = {effect.p}, z = {effect.z}, 가짜 사건 N = {effect.n_placebo}")
         st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
         if effect.pretrend is not None:
             st.write(f"사전 추세 p = {effect.pretrend.p}")
@@ -469,7 +485,7 @@ def result_view(rules) -> None:
                     st.image(p.read_bytes(), width="stretch")  # 경로 대신 내용 (다른 PC에서 경로가 안 보임)
     # 재방문 코드는 보고서를 만들기 전에도 보여 줌 (C20). 만든 뒤에는 그 보고서에 적힌 코드
     code = ss.code if render is not None and ss.get("code") else encode(revisit_plan(a.plan, rules, choice))
-    with ui.card(msg.REVISIT_TITLE):
+    with ui.card(msg.REVISIT_TITLE, quiet=True):
         st.code(format_code(code), language=None)
         st.caption(msg.REVISIT_NOTE)
         if a.plan.filters:

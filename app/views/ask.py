@@ -43,7 +43,7 @@ def _metric_labels() -> dict[str, tuple]:
         if name.endswith(("_v01", "_v02")):  # 내부 버전 이름 대신 자료 기간 (끝난 v01, 이어지는 v02)
             name = f"{name[:-4]} ({d.available_from or '?'}~{d.available_to or ''})"
         for m in d.metrics:
-            out[f"{tag} {name} · {metric_label(d.id, m)}"] = (d, m)
+            out[f"{tag} {name}: {metric_label(d.id, m)}"] = (d, m)
     return out
 
 
@@ -343,7 +343,7 @@ def review_view(rules) -> None:
     with ui.card(msg.CARD_PLAN):
         # 질문을 적지 않았으면 «(폼 입력)» 대신 계획 한 줄
         shown = plan_summary(draft) if draft.question.startswith("(") else draft.question
-        st.caption(msg.md(f"«{shown}» · {msg.KIND_TEXT[draft.kind]}"))
+        st.caption(msg.md(f"«{shown}»  \n{msg.KIND_TEXT[draft.kind]}"))
         names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
         where = ", ".join(t.emd_nm for t in draft.targets) or msg.FORM_ISLAND
         c1, c2, c3 = st.columns(3)
@@ -354,7 +354,8 @@ def review_view(rules) -> None:
         c3.markdown(msg.md(f"**{when}**  \n{_when(draft)}"))
         data = msg.DATA_CENTER.format(n=check.files.manual) if check.files.manual else msg.DATA_READY
         rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
-        st.caption(msg.md(f"{data} · {msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])}  \n{rng}"))
+        cap = msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])
+        st.caption(msg.md(f"{data}  \n{cap}  \n{rng}"))
     if draft.period == "M" and draft.targets:  # 하루 단위로 고른 날짜가 달로 뭉개짐을 미리 알림
         a, b = min(t.start for t in draft.targets), max(t.end for t in draft.targets)
         if a.day != 1 or (b + timedelta(days=1)).day != 1:
@@ -374,7 +375,7 @@ def review_view(rules) -> None:
         st.caption(msg.md(note))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
-        st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤습니다 · 도구 {ss.loop.tool_calls}번 사용")
+        st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤고, 도구를 {ss.loop.tool_calls}번 썼습니다.")
     c1, c2 = st.columns([1, 1])
     if c1.button(msg.REVIEW_AGAIN):  # 지금 계획 값을 폼에 채워 돌아감 (예전엔 처음부터 다시 입력)
         _fill_from_draft(draft)
