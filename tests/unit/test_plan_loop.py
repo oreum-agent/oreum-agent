@@ -130,6 +130,44 @@ def test_시간이_넘으면_폼_모드():
     assert res.reason == "LIMIT_TIME"
 
 
+def _ask(i):
+    return reply(use("ask_user", {"question": f"되묻기 {i}", "options": ["예", "아니오"]}, i))
+
+
+def test_사용자가_답을_고민한_시간은_시간_한도에_넣지_않는다():
+    """전에는 첫 질문부터 시계가 돌아 되묻기에 천천히 답하면 바로 폼으로 넘어갔음 (2026-11-07)."""
+    now = [0.0]
+    client = FakeClient(_ask(0), _ask(1), reply(use("submit_plan", PLAN)))
+    s = session(client, clock=lambda: now[0])
+    assert s.start("카페 창업에 대해서").status == "ask_user"
+    now[0] += 50  # 사용자가 읽고 직접 입력
+    assert s.answer("애월").status == "ask_user"
+    now[0] += 50  # 누적 100초 > max_seconds 60
+    res = s.answer("작년")
+    assert res.status == "submitted" and res.ask is None
+
+
+def test_도구_호출_한도는_사용자_답_한_번_사이마다_센다():
+    search = [reply(use("search_spec", {"query": "카페", "source": "any"}, i)) for i in range(5)]
+    rounds = [*search, _ask(0), *search, _ask(1), *search, reply(use("submit_plan", PLAN))]
+    s = session(FakeClient(*rounds))
+    s.start("카페 창업에 대해서")
+    s.answer("애월")
+    res = s.answer("매출")
+    assert res.status == "submitted" and res.tool_calls == 18  # 기록은 전체 수, 한도(12)는 차례마다
+
+
+def test_되묻기가_8번을_넘으면_폼_모드():
+    from oreum.plan.loop import MAX_ASKS
+
+    s = session(FakeClient(*[_ask(i) for i in range(MAX_ASKS + 1)]))
+    res = s.start("카페 창업에 대해서")
+    for k in range(MAX_ASKS):
+        assert res.status == "ask_user"
+        res = s.answer(f"답 {k}")
+    assert res.status == "form_mode" and res.reason == "LIMIT_ASKS"
+
+
 @pytest.mark.parametrize(
     ("responses", "reason"),
     [

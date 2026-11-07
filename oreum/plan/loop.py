@@ -1,8 +1,10 @@
 """LLM 계획 루프 — 질문 → 분석 계획 (도구(API) 설계 3장, 프롬프트 설계 2·3장).
 
 LLM에는 도구 4개(search_spec, plan_check, ask_user, submit_plan)만 줍니다. 루프 제어는 파이썬이 합니다.
-- 수정은 rules.plan.max_revisions회, 도구 호출은 max_tool_calls회, 전체 시간은 max_seconds초까지.
-  넘으면 마지막 초안과 문제 목록을 들고 폼 모드로 넘어갑니다.
+- 수정은 rules.plan.max_revisions회, 도구 호출은 max_tool_calls회, 시간은 max_seconds초까지.
+  셋 다 «사용자 답 한 번 사이»마다 셉니다. 사용자가 되묻기를 읽고 답하는 시간은 넣지 않습니다
+  (전에는 첫 질문부터 쌓여서 몇 번 답하면 갑자기 폼으로 넘어갔음, 2026-11-07).
+  되묻기는 MAX_ASKS번까지. 넘으면 마지막 초안과 문제 목록을 들고 폼 모드로 넘어갑니다.
 - submit_plan의 입력은 plan_check를 한 번 더 돌려 ok일 때만 받습니다.
 - 질문 속 날짜·지역 이름 밖 숫자는 [수치]로 가려 보냅니다.
 - 키가 없거나, API 오류·거절·토큰 초과면 폼 모드 (판정은 LLM과 무관하므로 결과가 같습니다).
@@ -156,8 +158,9 @@ SCHEMAS = {
 NUDGE = "계획은 submit_plan으로 제출하고, 확정할 수 없는 것이 있으면 ask_user로 물어 주세요."
 FormReason = Literal[
     "LLM_UNAVAILABLE", "LLM_AUTH", "LLM_REFUSAL", "LLM_MAX_TOKENS",
-    "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "NO_SUBMIT",
+    "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "LIMIT_ASKS", "NO_SUBMIT",
 ]  # fmt: skip
+MAX_ASKS = 8  # 되묻기 상한 (질문 하나에). 판정 규칙이 아니라 대화가 끝없이 이어지지 않게 하는 안전장치
 
 
 def tool_defs(version: str = "v1") -> list[dict]:
@@ -226,13 +229,16 @@ class PlanSession:
         )
         self._deadline = 0.0
         self._nudged = False
+        self._asks = 0  # 이 질문에서 되묻은 횟수
+        self._round_tools = 0  # 사용자 답 한 번 사이의 도구 호출 수 (한도는 이것으로)
+        self._round_revs = 0  # 이번 차례가 시작될 때의 revisions 수
 
     # ---------------------------------------------------------------- 진입점
 
     def start(self, question: str, purpose: str | None = None) -> LoopResult:
         """purpose: 활용 목적 (논문·사업계획서 / 현황자료 / 영리). 첫 메시지 머리말에 적습니다."""
         self.question = mask_numbers(question)
-        self._deadline = self.clock() + self.rules.plan.max_seconds
+        self._new_round()
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
         llm = self.rules.llm
@@ -256,7 +262,14 @@ class PlanSession:
         self._pending = None
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
         self.conv.add_results([*results, (ask_id, answer, False)])
+        self._new_round()  # 사용자가 답하는 데 쓴 시간·앞 차례의 도구 호출은 한도에 넣지 않음
         return self._run()
+
+    def _new_round(self) -> None:
+        self._deadline = self.clock() + self.rules.plan.max_seconds
+        self._round_tools = 0
+        self._round_revs = len(self.result.revisions)
+        self._nudged = False
 
     # ---------------------------------------------------------------- 루프
 
@@ -302,19 +315,23 @@ class PlanSession:
             results: list[tuple[str, str, bool]] = []
             ask: tuple[str, AskUser] | None = None
             for block in uses:
-                self.result.tool_calls += 1
-                if self.result.tool_calls > plan_cfg.max_tool_calls:
+                self.result.tool_calls += 1  # 실행 기록용 전체 수
+                self._round_tools += 1
+                if self._round_tools > plan_cfg.max_tool_calls:
                     return self._form("LIMIT_TOOLS")
                 if block.name == "ask_user":
+                    self._asks += 1
+                    if self._asks > MAX_ASKS:
+                        return self._form("LIMIT_ASKS")
                     ask = (block.id, AskUser(block.input["question"], list(block.input["options"])))
                     self.result.log.append(f"되묻기: {ask[1].question}")
                     continue
                 content, is_error, done = self._tool(block.name, block.input)
                 if done:
-                    self.result.status, self.result.reason = "submitted", None
+                    self.result.status, self.result.reason, self.result.ask = "submitted", None, None
                     return self.result
                 results.append((block.id, content, is_error))
-                if len(self.result.revisions) > plan_cfg.max_revisions:
+                if len(self.result.revisions) - self._round_revs > plan_cfg.max_revisions:
                     return self._form("LIMIT_REVISIONS")
             if ask is not None:
                 self._pending = (results, ask[0])
