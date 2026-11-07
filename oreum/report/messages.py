@@ -160,6 +160,10 @@ GET_MONTH_MAYBE = (
 GET_MONTH_MISSING = "{month} 파일이 없습니다. 같은 조건으로 받아 폴더에 넣고 «폴더 확인»을 다시 눌러 주세요."
 GET_NO_FILES = "이 데이터의 파일을 찾지 못했습니다."
 GET_UNKNOWN_FILE = "어떤 데이터인지 알아보지 못한 파일: {name}"
+GET_UNKNOWN_GONE = (
+    "{name} 파일을 열 수 없습니다. 폴더 확인 뒤에 파일을 옮기거나 지운 것 같습니다. "
+    "«폴더 확인»을 다시 눌러 주세요."
+)
 GET_ENCODING_GUESSED = "일부 파일은 인코딩을 추측해서 읽었습니다 (cp949)."
 GET_SCHEMA_CHANGED = (
     "{name}에 명세에 없는 칼럼이 있습니다. 센터 데이터가 갱신되었을 수 있습니다 (분석은 진행할 수 있습니다)."
