@@ -86,6 +86,17 @@ def _past_runs() -> None:
                 st.rerun()
 
 
+def _save_key(provider: str, name: str) -> None:
+    """«키 저장» 콜백. 스크립트보다 먼저 돌아서 이번 화면부터 새 키가 반영됩니다. 칸은 비웁니다."""
+    value = (ss.get(f"key_{provider}") or "").strip()
+    if not value:
+        ss.key_empty = provider
+        return
+    write_env(name, value)
+    ss[f"key_{provider}"] = ""
+    ss.key_saved = provider
+
+
 def sidebar() -> None:
     with st.sidebar:
         if st.button(msg.NEW_QUESTION):
@@ -122,15 +133,20 @@ def sidebar() -> None:
         with st.expander(msg.SETTING_KEYS):  # 키 칸 3개를 접어 둠 (센터 담당자가 처음 한 번 넣음)
             for provider, (name, label) in keys.items():
                 st.caption(f"{label}: " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
-                key = st.text_input(
-                    label, type="password", key=f"key_{provider}", label_visibility="collapsed"
+                st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
+                # 저장은 on_click으로: 화면을 그리기 전에 저장해야 «저장된 키»·머리글·모델 목록이 바로 바뀜
+                st.button(
+                    msg.SETTING_AI_KEY_SAVE,
+                    key=f"save_{provider}",
+                    on_click=_save_key,
+                    args=(provider, name),
                 )
-                if st.button(msg.SETTING_AI_KEY_SAVE, key=f"save_{provider}"):
-                    if key.strip():
-                        write_env(name, key.strip())
-                        st.success(msg.SETTING_AI_KEY_DONE)
-                    else:
-                        st.warning(msg.SETTING_KEY_EMPTY)
+                if ss.get("key_saved") == provider:
+                    st.success(msg.SETTING_AI_KEY_DONE)
+                elif ss.get("key_empty") == provider:
+                    st.warning(msg.SETTING_KEY_EMPTY)
+            ss.pop("key_saved", None)
+            ss.pop("key_empty", None)
         options = model_options()
         models = list(options)
         default = default_model(default_rules().llm.model)
