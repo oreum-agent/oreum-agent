@@ -256,6 +256,36 @@ def test_키를_저장하면_저장된_키가_바로_바뀐다(tmp_path, monkeyp
     assert not at.sidebar.success and "abcd…" in hub()
 
 
+def test_되묻기에_직접_답하면_다음_되묻기에서_칸이_비어_있다(monkeypatch):
+    """전에는 «애월로 보여줘»를 보낸 뒤 다음 되묻기 칸에 그 글이 그대로 남았음 (2026-11-07 사용자 제보)."""
+    from types import SimpleNamespace as NS
+
+    def ask(q, i):
+        tool = NS(
+            type="tool_use", id=f"tu_ask_{i}", name="ask_user", input={"question": q, "options": ["예"]}
+        )
+        return NS(content=[tool], stop_reason="tool_use", usage=NS(input_tokens=1, output_tokens=1))
+
+    class Fake:  # AI 대신 되묻기만 두 번 하는 가짜 (API 호출·비용 없음)
+        def __init__(self):
+            self.messages, self.replies = self, [ask("어느 곳인가요?", 0), ask("언제인가요?", 1)]
+
+        def create(self, **_):
+            return self.replies.pop(0)
+
+    fake = Fake()
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: fake)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.text_area(key="question").set_value("축제 효과 보여줘")
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert any("어느 곳인가요?" in i.value for i in at.info)
+    at.text_input(key="ask_other").set_value("애월로 보여줘")
+    next(b for b in at.button if b.label == "보내기").click().run(timeout=30)
+    assert not at.exception
+    assert any("언제인가요?" in i.value for i in at.info)
+    assert at.text_input(key="ask_other").value == ""
+
+
 # ---------------------------------------------------------------- 화면 점검(2026-11-05 저녁)에서 고친 것
 
 

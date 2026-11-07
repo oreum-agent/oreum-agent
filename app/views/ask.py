@@ -99,6 +99,9 @@ def _after_loop(res) -> None:
 def _plan_job(job, box) -> None:
     """AI 계획 루프 한 번 (처음 질문 또는 되묻기 답). 여러 번 눌러도 AI 호출은 한 번입니다."""
     box.write(msg.JOB_PLAN_NOTE)
+    # 되묻기 «직접 입력» 칸을 비움: 다음 되묻기에 앞 답이 남아 있었음 (2026-11-07 사용자 제보).
+    # 계획을 세우는 동안엔 칸이 그려지지 않아서 여기서 지워도 됨
+    ss.pop("ask_other", None)
     t0 = time.perf_counter()
     if job["answer"] is None:
         _after_loop(ss.session.start(job["question"], job["purpose"]))
