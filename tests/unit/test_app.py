@@ -232,6 +232,30 @@ def test_설정에_허브_키_칸이_있다():
     assert any(t.key == "key_hub" for t in at.sidebar.text_input)
 
 
+def test_키를_저장하면_저장된_키가_바로_바뀐다(tmp_path, monkeypatch):
+    """전에는 «저장된 키: (없음)»이 새로고침해야 바뀌었음 (2026-11-07 사용자 제보)."""
+    import oreum.config as config
+
+    env = tmp_path / ".env"  # 진짜 .env는 건드리지 않음
+    read, write = config.read_env, config.write_env
+    monkeypatch.setattr(config, "read_env", lambda name, env_path=env: read(name, env_path))
+    monkeypatch.setattr(config, "write_env", lambda name, value, env_path=env: write(name, value, env_path))
+    monkeypatch.delenv("JEJU_HUB_KEY", raising=False)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    hub = lambda: next(c.value for c in at.sidebar.caption if msg.SETTING_HUB_KEY in c.value)  # noqa: E731
+    assert "(없음)" in hub()
+    at.sidebar.button(key="save_hub").click().run(timeout=30)  # 빈 칸이면 안내만
+    assert any(msg.SETTING_KEY_EMPTY in w.value for w in at.sidebar.warning)
+    at.sidebar.text_input(key="key_hub").set_value("abcd-test-value")
+    at.sidebar.button(key="save_hub").click().run(timeout=30)
+    assert not at.exception
+    assert "abcd…" in hub()  # 같은 화면에서 바로
+    assert any(msg.SETTING_AI_KEY_DONE in s.value for s in at.sidebar.success)
+    assert at.sidebar.text_input(key="key_hub").value == ""  # 붙여 넣은 키는 칸에서 지움
+    at.run(timeout=30)  # 다른 걸 누르면 저장 안내는 사라지고 키 표시는 남음
+    assert not at.sidebar.success and "abcd…" in hub()
+
+
 # ---------------------------------------------------------------- 화면 점검(2026-11-05 저녁)에서 고친 것
 
 
