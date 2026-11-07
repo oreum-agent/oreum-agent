@@ -67,7 +67,7 @@ def download_table(
                     ManualItem(
                         seq=len(manual) + 1, dataset_id=ds_id, name_ko=d.name_ko, month=month,
                         conditions={"지역": region, "기간": f"{int(month[:4])}년 {int(month[5:])}월",
-                                    "칼럼": "전체 (업종 등은 고르지 않음 — 거르기는 오름이 합니다)"},
+                                    "칼럼": "전체 (업종 등은 고르지 않음 — 업종 좁히기는 오름이 합니다)"},
                         received=ds_id in got and (ds_id, month) not in missing,
                     )
                 )  # fmt: skip

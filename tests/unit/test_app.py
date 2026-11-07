@@ -406,3 +406,33 @@ def test_기록_지우기는_확인을_눌러야_열린다():
     at = _start()
     go = next(b for b in at.sidebar.button if b.label == msg.CLEAR_RUNS_GO)
     assert go.disabled
+
+
+def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monkeypatch):
+    """«카페 창업»에 AI가 «카페»만 보는 조건을 넣었는데 «거르기»라 «카페 빼기»로 읽혔음 (2026-11-07 제보)."""
+    from types import SimpleNamespace as NS
+
+    plan = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+            "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": False,
+            "filters": [{"column": "biz_mid_nm", "contains": "카페"}]}  # fmt: skip
+
+    class Fake:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **_):
+            tool = NS(type="tool_use", id="p1", name="submit_plan", input=plan)
+            return NS(content=[tool], stop_reason="tool_use", usage=NS(input_tokens=1, output_tokens=1))
+
+    fake = Fake()
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: fake)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.text_area(key="question").set_value("카페를 창업하고 싶어")
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    assert any("«카페»만 봅니다" in m.value for m in at.markdown)
+    assert any(msg.FILTER_BY_AI in c.value for c in at.caption)
+    next(b for b in at.button if b.label == msg.FILTER_CLEAR).click().run(timeout=30)
+    assert not at.session_state.draft.filters
+    assert not any(msg.FILTER_BY_AI in c.value for c in at.caption)
