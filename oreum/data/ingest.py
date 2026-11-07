@@ -234,7 +234,7 @@ def center_panel(
     df = pd.concat(frames, ignore_index=True)
     for f in filters or []:
         if f.column not in df.columns:
-            raise IngestError(f"{ds.name_ko} 파일에 거를 칸({f.column})이 없습니다")
+            raise IngestError(f"{ds.name_ko} 파일에 좁힐 칸({f.column})이 없습니다")
         df = df[df[f.column].fillna("").str.contains(f.contains.strip(), regex=False)]
         if df.empty:
             ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)

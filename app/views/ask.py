@@ -291,7 +291,7 @@ def agent_log() -> None:
 
 
 def _filter_box(draft, rules) -> None:
-    """센터 데이터를 업종 등으로 거르기 (계획 확인 화면).
+    """센터 데이터를 업종 등으로 좁히기 (계획 확인 화면).
 
     칸은 명세에서, 검색어는 사용자가 직접 적습니다 (파일 값은 보여 주지 않음).
     """
@@ -306,6 +306,11 @@ def _filter_box(draft, rules) -> None:
         return
     for f in draft.filters:
         st.write(msg.FILTER_ON.format(col=dims.get(f.column, f.column), word=f.contains))
+    # AI가 넣은 조건이면 알림: «카페 창업» 질문에 사용자가 넣지 않은 «카페»가 붙어 오해됐음 (2026-11-07)
+    loop = ss.get("loop")
+    by_ai = loop.draft.filters if loop is not None and loop.draft is not None else []
+    if any(f in by_ai for f in draft.filters):
+        st.caption(msg.FILTER_BY_AI)
     with st.expander(msg.FILTER_TITLE):
         st.caption(msg.FILTER_NOTE)
         cols = list(dims)  # 업종(소분류)을 먼저 — 시군구명 같은 칸은 거르기에 거의 안 씀
