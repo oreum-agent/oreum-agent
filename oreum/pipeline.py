@@ -10,6 +10,7 @@ import json
 import shutil
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -28,12 +29,13 @@ from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
+from oreum.report.messages import HUB_GAP_NETWORK
 from oreum.report.render import RenderResult, ReportInput, limits_for, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
 from oreum.schema.ingest import IngestManifest
-from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft
+from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft, Problem
 from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
 from oreum.spec import get_spec, metric_label, spec_hash
@@ -186,6 +188,29 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     if _short_start(plan, rules, cov) is not None:
         return None, f"내장 데이터({cov[0]}~{cov[1]})에 없는 앞쪽 기간은 빼고 분석합니다."
     return gap_text(plan, rules, cov), None
+
+
+def offline_check(rules: Rules) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
+    """인터넷 보충이 꺼져 있을 때 계획 루프의 plan_check 뒤에 붙이는 점검 (HUB_OFFLINE, error).
+
+    전에는 이 판단(hub_gap)을 계획 확인 화면에서야 해서, AI가 내장 데이터로 분석할 수 없는 계획을
+    그대로 제출하고 사용자는 대화를 마친 뒤에야 빨간 막힘을 봤음. 실제 내장 기간으로 골든셋을 돌리니
+    바로 제출해야 할 20문항 중 7문항이 이렇게 막혔음 (2026-11-07). 이제 AI가 점검에서 보고 묻습니다.
+    """
+
+    def check_offline(draft: PlanDraft, check: PlanCheck) -> PlanCheck:
+        block, _ = hub_gap(draft, check, rules)
+        if not block:
+            return check
+        cov = bundle.coverage()
+        problem = Problem(
+            code="HUB_OFFLINE", severity="error", field="fetch_range", detail=f"{block} {HUB_GAP_NETWORK}",
+            suggest=[f"내장 데이터 기간({cov[0]}~{cov[1]}) 안의 날짜로 바꿀지 사용자에게 묻기" if cov else "",
+                     "설정에서 «인터넷으로 허브 데이터 보충»을 켜도록 안내"],
+        )  # fmt: skip
+        return check.model_copy(update={"ok": False, "problems": [*check.problems, problem]})
+
+    return check_offline
 
 
 def _rain_for(plan: PlanDraft, start: date, end: date):
