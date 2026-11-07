@@ -61,6 +61,7 @@ def _center_box(draft, check) -> None:
             st.error(msg.GET_FOLDER_MISSING)
             return
         ss.manifest = profile_csv(path, draft, check)
+        ss.center_checked = str(path)  # 확인한 폴더. 뒤에 입력칸을 고쳐도 모르는 파일은 여기서 엶
         st.rerun()  # 위쪽 조회표를 받은 상태로 다시 그림
     m = ss.get("manifest")
     if m is None:
@@ -97,8 +98,14 @@ def _center_box(draft, check) -> None:
 
 def _map_box(name: str, draft, check) -> None:
     """모르는 파일: 데이터를 고르고 필수 칼럼을 파일 헤더와 연결 (화면 설계 4.2). 값은 보여 주지 않습니다."""
-    folder = Path(ss.center_dir.strip().strip('"'))
-    header = file_header(folder / name)
+    # 입력칸이 아니라 «폴더 확인»한 폴더에서 엶. 확인 뒤 경로를 고치거나 파일을 옮기면
+    # 앱 전체가 FileNotFoundError로 멈췄음 (2026-11-07 사용자 제보)
+    folder = Path(ss.get("center_checked") or ss.center_dir.strip().strip('"'))
+    try:
+        header = file_header(folder / name)
+    except OSError:
+        st.warning(msg.GET_UNKNOWN_GONE.format(name=name))
+        return
     with st.expander(f"{msg.GET_UNKNOWN_FILE.format(name=name)} — {msg.GET_MAP_TITLE}"):
         centers = [d for d in draft.dataset_ids if get_spec(d).source == "center"]
         others = [d.id for d in load_spec() if d.source == "center" and d.id not in centers]

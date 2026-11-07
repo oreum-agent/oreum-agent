@@ -101,6 +101,43 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     assert any("18개월 중 18개월 확인" in s.value for s in at.success)
 
 
+@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
+def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_않는다(tmp_path):
+    """전에는 FileNotFoundError로 앱 전체가 멈췄음 (2026-11-07 사용자 제보, oreum-0.2)."""
+    import pandas as pd
+
+    from oreum.config import SYNTHETIC_DIR
+
+    src = tmp_path / "csv"
+    src.mkdir()
+    for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*.csv"):
+        df = pd.read_csv(f, dtype=str, encoding="utf-8")
+        if "202601" in f.name:
+            df = df.rename(columns={"sale_amt": "매출"})
+        df.to_csv(src / f.name, index=False, encoding="utf-8")
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    at.text_input(key="center_dir").set_value(str(src)).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    name = next(f.name for f in src.glob("*202601*.csv"))
+    # ① 확인 뒤 경로 칸만 다른 폴더로 고침 → 확인한 폴더에서 계속 엶
+    at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
+    assert not at.exception
+    assert any(t.key == f"map_ds_{name}" for t in at.selectbox)
+    # ② 확인 뒤 그 파일을 지움 → 멈추지 않고 다시 확인하라는 안내
+    (src / name).unlink()
+    at.run(timeout=30)
+    assert not at.exception
+    assert any(msg.GET_UNKNOWN_GONE.format(name=name) in w.value for w in at.warning)
+
+
 def test_재방문_코드로_계획을_불러온다():
     from datetime import date
 
