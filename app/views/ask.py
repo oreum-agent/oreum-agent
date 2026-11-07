@@ -9,7 +9,7 @@ import streamlit as st
 from views import jobs, ui
 
 from oreum.data import bundle, refs
-from oreum.pipeline import hub_gap, plan_summary, pre_event_days
+from oreum.pipeline import hub_gap, offline_check, plan_summary, pre_event_days
 from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
@@ -153,7 +153,9 @@ def ask_view(rules) -> None:
             if not question.strip():
                 st.warning(msg.ASK_EMPTY)
             else:
-                ss.session = PlanSession(client, rules)
+                # 인터넷 보충이 꺼져 있으면 내장 데이터로 분석할 수 없는 계획을 AI가 점검에서 보고 묻게
+                offline = None if ss.get("allow_network") else offline_check(rules)
+                ss.session = PlanSession(client, rules, extra_check=offline)
                 jobs.start("plan", answer=None, question=question, purpose=ss.get("purpose"))
         loop = ss.get("loop")
         agent_log()

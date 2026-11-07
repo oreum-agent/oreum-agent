@@ -174,7 +174,7 @@ def test_되묻기가_8번을_넘으면_폼_모드():
         ([RuntimeError("연결 끊김")], "LLM_UNAVAILABLE"),
         ([reply(stop="refusal")], "LLM_REFUSAL"),
         ([reply(stop="max_tokens")], "LLM_MAX_TOKENS"),
-        ([reply(NS(type="text", text="좋아요"), stop="end_turn")] * 2, "NO_SUBMIT"),
+        ([reply(NS(type="text", text="좋아요"), stop="end_turn")] * 3, "NO_SUBMIT"),  # 재촉 2번 뒤
     ],
 )
 def test_실패하면_폼_모드(responses, reason):
@@ -276,3 +276,19 @@ def test_계획_도구_칸은_목록_밖_값을_받지_않는다(change, ok):
     checker = jsonschema.Draft202012Validator(PLAN_SCHEMA, format_checker=jsonschema.FormatChecker())
     assert checker.is_valid(plan) is ok
     assert len(EMD_NAMES) == 43
+
+
+def test_덧붙인_점검이_막으면_제출하지_못하고_되묻는다():
+    """인터넷 보충이 꺼져 있으면 내장 데이터로 분석할 수 없는 계획을 점검에서 막음 (2026-11-07)."""
+    from oreum.schema.plan import Problem
+
+    def offline(draft, check):
+        p = Problem(code="HUB_OFFLINE", severity="error", field="fetch_range", detail="내장 데이터 밖")
+        return check.model_copy(update={"ok": False, "problems": [*check.problems, p]})
+
+    client = FakeClient(reply(use("submit_plan", PLAN)), _ask(0))
+    res = session(client, extra_check=offline).start("2024 방어축제")
+    assert (
+        res.status == "ask_user"
+        and "HUB_OFFLINE" in client.requests[1]["messages"][-1]["content"][0]["content"]
+    )

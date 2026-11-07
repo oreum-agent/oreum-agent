@@ -220,3 +220,22 @@ def test_finish는_부를_때의_RUNS_DIR에_쓴다(tmp_path, monkeypatch):
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
     result, _ = finish(analyze(*planned(SINGLE), R, synthetic=True), R, run_id="t")
     assert result.files and all(tmp_path in p.parents for p in result.files)
+
+
+def test_인터넷_보충이_꺼지면_내장_기간_밖_계획은_HUB_OFFLINE():
+    """계획 확인 화면에서야 막히던 것을 AI 계획 점검에서 미리 (2026-11-07 골든셋 실제 기간 실행)."""
+    from datetime import date
+
+    from oreum.data import bundle
+    from oreum.pipeline import offline_check
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from oreum.rules import default_rules
+
+    rules = default_rules()
+    form = {"kind": "status", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+            "targets": [{"emd_nm": "노형동", "start": "2025-01-01", "end": "2025-12-31"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    d = draft_from_form(form, "q")
+    c = offline_check(rules)(d, plan_check(d, rules, today=date(2026, 11, 7), hub_coverage=bundle.coverage()))
+    assert not c.ok and any(p.code == "HUB_OFFLINE" and p.severity == "error" for p in c.problems)

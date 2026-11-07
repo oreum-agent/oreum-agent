@@ -155,7 +155,13 @@ SCHEMAS = {
     },
     "submit_plan": PLAN_SCHEMA,
 }
-NUDGE = "계획은 submit_plan으로 제출하고, 확정할 수 없는 것이 있으면 ask_user로 물어 주세요."
+NUDGE = (
+    "도구 없이 쓴 글은 사용자에게 보이지 않습니다. 계획은 submit_plan으로 제출하고, "
+    "확정할 수 없는 것이 있거나 사용자에게 알릴 것이 있으면 ask_user로 물어 주세요."
+)
+MAX_NUDGES = (
+    2  # 도구 없이 글로만 답할 때 재촉 횟수. 넘으면 폼 (전에는 1번이라 «카페 창업»에서 바로 폼으로 갔음)
+)
 FormReason = Literal[
     "LLM_UNAVAILABLE", "LLM_AUTH", "LLM_REFUSAL", "LLM_MAX_TOKENS",
     "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "LIMIT_ASKS", "NO_SUBMIT",
@@ -215,8 +221,11 @@ class PlanSession:
         hub_coverage: tuple[date, date] | None = None,
         clock: Callable[[], float] = time.monotonic,
         provider: Provider | None = None,
+        extra_check: Callable[[PlanDraft, PlanCheck], PlanCheck] | None = None,
     ) -> None:
+        """extra_check: plan_check 뒤에 덧붙이는 점검 (인터넷 보충이 꺼졌을 때 pipeline.offline_check)."""
         self.client, self.rules, self.clock = client, rules, clock
+        self.extra_check = extra_check
         self.provider = provider or provider_of(rules.llm.model)
         self.today = today or date.today()
         self.coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
@@ -228,7 +237,7 @@ class PlanSession:
             None  # ask_user 답을 기다리는 (다른 결과, id)
         )
         self._deadline = 0.0
-        self._nudged = False
+        self._nudges = 0
         self._asks = 0  # 이 질문에서 되묻은 횟수
         self._round_tools = 0  # 사용자 답 한 번 사이의 도구 호출 수 (한도는 이것으로)
         self._round_revs = 0  # 이번 차례가 시작될 때의 revisions 수
@@ -269,7 +278,7 @@ class PlanSession:
         self._deadline = self.clock() + self.rules.plan.max_seconds
         self._round_tools = 0
         self._round_revs = len(self.result.revisions)
-        self._nudged = False
+        self._nudges = 0
 
     # ---------------------------------------------------------------- 루프
 
@@ -306,9 +315,9 @@ class PlanSession:
                 return self._form("LLM_MAX_TOKENS")
             uses = step.uses
             if not uses:
-                if self._nudged:
+                if self._nudges >= MAX_NUDGES:
                     return self._form("NO_SUBMIT")
-                self._nudged = True
+                self._nudges += 1
                 self.conv.add_user(NUDGE)
                 continue
 
@@ -354,6 +363,8 @@ class PlanSession:
             self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False
         check = plan_check(draft, self.rules, today=self.today, hub_coverage=self.coverage)
+        if self.extra_check is not None:
+            check = self.extra_check(draft, check)
         self.result.draft, self.result.check = draft, check
         found = ", ".join(p.code for p in check.problems) or "문제 없음"
         verb = "계획 제출" if name == "submit_plan" else "계획 점검"
