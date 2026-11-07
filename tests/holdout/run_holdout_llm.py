@@ -51,7 +51,19 @@ SLOT_WORDS = {
 }
 SLOT_WORDS["연도"] = SLOT_WORDS["기간"] = SLOT_WORDS["날짜"]
 METRIC_WORDS = ("방문", "거주", "근무", "카드", "외식", "매출", "소비", "포스", "탐나는전", "외국인")
-CANNOT_WORDS = ("예측", "추천", "할 수 없", "하지 않", "어렵", "볼 수 없", "다루지", "없습니다", "대신")
+CANNOT_WORDS = (
+    "예측",
+    "추천",
+    "할 수 없",
+    "하지 않",
+    "어렵",
+    "볼 수 없",
+    "다루지",
+    "없습니다",
+    "대신",
+    "드릴 수 없",
+    "수 없어요",
+)  # 뒤 둘: 2026-11-08 «알려드릴 수 없고» 같은 답을 놓쳐 더함
 OFFLINE_WORDS = ("인터넷", "보충", "내장")
 
 
@@ -138,6 +150,9 @@ def judge(case: dict, res, blocked: bool) -> str | None:
     if exp == "ask":
         slot = case["missing"][0]
         return None if asks_slot(slot, q, opts) else f"«{slot}»을 묻지 않음: {q[:60]}"
+    # 인사·잡담: 할 수 있는 것을 안내하면 맞음 (2026-11-08 시험셋 2 S-38에서 채점 오류 발견)
+    if case.get("chat"):
+        return None if "오름" in q and len(opts) >= 2 else f"할 수 있는 것을 안내하지 않음: {q[:60]}"
     return None if any(w in q + " ".join(opts) for w in CANNOT_WORDS) else f"할 수 없다고 하지 않음: {q[:60]}"
 
 
