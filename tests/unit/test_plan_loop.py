@@ -47,6 +47,9 @@ class FakeClient:
 
 
 def session(client, **kw):
+    """루프 동작(되묻기·한도·고치기)을 보는 시험이라 사용자 말 점검은 기본으로 끔 (짜인 가짜 AI의 계획이
+    질문과 맞지 않음). 그 점검은 아래 «사용자가 말한 것과 견주기» 시험이 켜서 봅니다."""
+    kw.setdefault("said_check", False)
     return PlanSession(client, R, today=TODAY, hub_coverage=FULL_HUB, **kw)
 
 
@@ -310,3 +313,73 @@ def test_머리말에_인터넷_보충이_꺼졌는지_적는다():
 def test_머리말의_센터_카드_기간은_v01_시작부터():
     head = _header(date(2026, 11, 7), (date(2023, 11, 1), date(2024, 12, 31)))
     assert "센터 카드(읍면동): 2017-01 ~" in head
+
+
+# ---------------------------------------------------------------- 사용자가 말한 것과 견주기 (2026-11-08)
+
+
+def _ask_use(q="맞나요?", opts=("예", "아니요"), i=0):
+    return use("ask_user", {"question": q, "options": list(opts)}, i)
+
+
+def _said(client, **kw):
+    return session(client, said_check=True, **kw)
+
+
+def _last_result(client) -> str:
+    return client.requests[-1]["messages"][-1]["content"][0]["content"]
+
+
+def test_말한_달과_다르게_세우면_AI에게_고칠_것으로_돌려준다():
+    """실제 AI 기록 D-14: «2024년 9월»이라 답했는데 4월로 세움 → 이제 AI가 점검에서 보고 고침."""
+    wrong = {
+        **PLAN,
+        "kind": "single",
+        "targets": [{"emd_nm": "중앙동", "start": "2024-04-01", "end": "2024-04-30"}],
+    }
+    right = {**wrong, "targets": [{"emd_nm": "중앙동", "start": "2024-09-01", "end": "2024-09-30"}]}
+    client = FakeClient(reply(use("plan_check", wrong)), reply(use("plan_check", right, 1)),
+                        reply(use("submit_plan", right, 2)))  # fmt: skip
+    res = _said(client).start("중앙동 2024년 9월 한 달 축제 방문객")
+    assert res.status == "submitted" and res.draft.targets[0].start == date(2024, 9, 1)
+    assert "SAID_DATE" in client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "SAID_DATE" in res.revisions[0].problem
+
+
+def test_말하지_않은_지역과_행사_날짜는_묻게_하고_답하면_다시_막지_않는다():
+    """D-17: «아무거나»에 대정읍 방어축제를 지어냄 → 점검이 막아 AI가 묻고, «응»이라 답하면 그대로 제출."""
+    client = FakeClient(
+        reply(use("plan_check", PLAN)),
+        reply(_ask_use("대정읍 방어축제(2024-11-28~12-01)로 볼까요?", ("응", "다른 행사"), 1)),
+        reply(use("submit_plan", PLAN, 2)),
+    )
+    s = _said(client)
+    res = s.start("행사 효과 알려줘")
+    first = client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "SAID_REGION" in first and "SAID_DAYS" in first and res.status == "ask_user"
+    res = s.answer("응")  # 지역·날짜 이름이 답에 없어도 같은 문제로 다시 막지 않음
+    assert res.status == "submitted"
+
+
+def test_질문에_다_있으면_사용자_말_점검은_조용하다():
+    client = FakeClient(reply(use("plan_check", PLAN)), reply(use("submit_plan", PLAN, 1)))
+    res = _said(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객")
+    assert res.status == "submitted" and not res.revisions
+    assert not any(p.code.startswith("SAID") for p in res.check.problems)
+
+
+def test_같은_문제를_계속_무시해도_한_번만_막아_되풀이하지_않는다():
+    wrong = {**PLAN, "targets": [{"emd_nm": "중앙동", "start": "2024-04-01", "end": "2024-04-30"}]}
+    client = FakeClient(reply(use("plan_check", wrong)), reply(use("submit_plan", wrong, 1)))
+    res = _said(client).start("중앙동 2024년 9월 한 달 축제 방문객")
+    assert res.status == "submitted"  # 두 번째는 막지 않음 (화면 안내가 사용자에게 알림)
+
+
+def test_되묻기_답도_사용자_말로_친다():
+    """«방어축제 효과»에 AI가 날짜를 묻고, 사용자가 날짜와 지역을 답하면 그 답으로 견줌."""
+    client = FakeClient(reply(_ask_use("언제 어디였나요?")), reply(use("plan_check", PLAN, 1)),
+                        reply(use("submit_plan", PLAN, 2)))  # fmt: skip
+    s = _said(client)
+    assert s.start("방어축제 효과 있었어?").status == "ask_user"
+    res = s.answer("대정읍에서 2024년 11월 28일부터 12월 1일까지")
+    assert res.status == "submitted" and not res.revisions
