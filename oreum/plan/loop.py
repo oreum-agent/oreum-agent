@@ -240,6 +240,7 @@ class PlanSession:
         self.extra_check = extra_check
         self.said_check = said_check
         self.said: list[str] = []  # 사용자가 쓴 글 (가린 질문 + 되묻기 답)
+        self.asked: list[str] = []  # 사용자가 답한 AI 되묻기 질문 (그 속 지역·날짜는 확인된 것)
         self._said_raised: set[str] = set()
         self.provider = provider or provider_of(rules.llm.model)
         self.today = today or date.today()
@@ -262,7 +263,7 @@ class PlanSession:
     def start(self, question: str, purpose: str | None = None) -> LoopResult:
         """purpose: 활용 목적 (논문·사업계획서 / 현황자료 / 영리). 첫 메시지 머리말에 적습니다."""
         self.question = mask_numbers(question)
-        self.said = [self.question]
+        self.said, self.asked = [self.question], []
         self._new_round()
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
@@ -286,6 +287,8 @@ class PlanSession:
             raise RuntimeError("기다리는 질문이 없습니다")
         results, ask_id = self._pending
         self._pending = None
+        if self.result.ask is not None:
+            self.asked.append(self.result.ask.question)
         self.said.append(mask_numbers(text))
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
         self.conv.add_results([*results, (ask_id, answer, False)])
@@ -384,7 +387,7 @@ class PlanSession:
         if self.extra_check is not None:
             check = self.extra_check(draft, check)
         if self.said_check:
-            extra = said_problems(draft, " ".join(self.said), self._said_raised)
+            extra = said_problems(draft, " ".join(self.said), self._said_raised, " ".join(self.asked))
             if extra:
                 self._said_raised |= {x.code for x in extra}
                 check = check.model_copy(update={"ok": False, "problems": [*check.problems, *extra]})

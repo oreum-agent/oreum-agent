@@ -429,3 +429,18 @@ def test_어떤_질문과_계획에도_오류_없이_문구가_온전하다():
                 assert not any(x in n.text for x in ("{", "}", "(으)", "을(를)", "은(는)", "None", "[]")), (
                     n.text
                 )
+
+
+def test_답한_되묻기_속_지역과_날짜는_확인된_것으로_본다():
+    d = _draft(kind="single", targets=(("대정읍", "2024-11-28", "2024-12-01"),))
+    said, asked = (
+        "방어축제 효과 있었어? 2024년 응 맞아",
+        "2024년 대정읍 방어축제가 11월 28일~12월 1일 맞나요?",
+    )
+    assert any("질문에 없던 지역" in t for t in _texts(d, said))  # 되묻기를 모르면 안내가 뜸
+    got = [n.text for n in plan_notes(d, said, asked)]
+    assert not any("질문에 없던 지역" in t or "AI가 정했어요" in t for t in got)
+    # 날짜 불일치는 사용자 글로만: AI가 물은 2023년은 사용자가 말한 해로 치지 않음
+    d2 = _draft(kind="single", targets=(("대정읍", "2023-11-24", "2023-11-26"),))
+    got = [n.text for n in plan_notes(d2, "방어축제 2024년 효과", "2023년 방어축제였나요?")]
+    assert any("계획 날짜와 달라요" in t for t in got)

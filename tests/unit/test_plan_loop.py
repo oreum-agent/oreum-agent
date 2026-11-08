@@ -383,3 +383,32 @@ def test_되묻기_답도_사용자_말로_친다():
     assert s.start("방어축제 효과 있었어?").status == "ask_user"
     res = s.answer("대정읍에서 2024년 11월 28일부터 12월 1일까지")
     assert res.status == "submitted" and not res.revisions
+
+
+def test_AI가_이미_물어_답을_받은_지역은_다시_묻게_하지_않는다():
+    """대화 골든 D-13: «2024년 대정읍 방어축제 기간이 11/28~12/1이 맞나요?»에 날짜로 답했는데,
+    대정읍을 사용자가 말하지 않았다고 점검이 막아 «대정읍이 맞나요?»를 한 번 더 물었음."""
+    client = FakeClient(
+        reply(_ask_use("어느 해인가요?", ("2024년", "2023년"))),
+        reply(
+            _ask_use("2024년 대정읍 방어축제 기간이 11월 28일~12월 1일이 맞나요?", ("맞아요", "아니요"), 1)
+        ),
+        reply(use("plan_check", PLAN, 2)),
+        reply(use("submit_plan", PLAN, 3)),
+    )
+    s = _said(client)
+    assert s.start("방어축제 효과 있었어?").status == "ask_user"
+    assert s.answer("2024년").status == "ask_user"
+    res = s.answer("11월 28일부터 12월 1일")
+    assert res.status == "submitted" and not res.revisions
+
+
+def test_고르지_않은_선택지의_지역은_확인된_것으로_보지_않는다():
+    client = FakeClient(
+        reply(_ask_use("어디였나요?", ("대정읍", "한림읍"))),
+        reply(use("plan_check", PLAN, 1)),  # 사용자는 «한림이었어»라 답했는데 대정읍으로 세움
+    )
+    s = _said(client)
+    s.start("2024.11.28~12.1 방어축제 효과 있었어?")
+    res = s.answer("한림이었어")
+    assert any(p.code == "SAID_REGION" for p in res.check.problems)

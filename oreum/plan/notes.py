@@ -240,9 +240,13 @@ def _full_months(draft: PlanDraft) -> bool:
     return all(t.start.day == 1 and (t.end + timedelta(days=1)).day == 1 for t in draft.targets)
 
 
-def said_issues(draft: PlanDraft, said: str) -> list[tuple[str, str]]:
+def said_issues(draft: PlanDraft, said: str, asked: str = "") -> list[tuple[str, str]]:
     """사용자가 말한 것과 계획이 어긋나거나, 말하지 않은 지역·행사 날짜를 AI가 정한 것.
-    [(코드, 사용자에게 보일 문장)]. 코드: SAID_DATE(말한 날짜와 다름), SAID_REGION, SAID_DAYS."""
+    [(코드, 사용자에게 보일 문장)]. 코드: SAID_DATE(말한 날짜와 다름), SAID_REGION, SAID_DAYS.
+
+    asked: 사용자가 답한 AI 되묻기의 질문 글. «대정읍 방어축제가 11/28~12/1 맞나요?»에 답했으면
+    그 지역·날짜는 확인된 것으로 봅니다 (대화 골든 D-13: 이미 물은 대정읍을 또 물었음). 선택지는 넣지 않음
+    (고르지 않은 선택지까지 확인한 것이 되므로). 말한 날짜와 다른지는 사용자 글로만 봅니다."""
     from oreum.report import messages as msg
 
     out: list[tuple[str, str]] = []
@@ -253,7 +257,8 @@ def said_issues(draft: PlanDraft, said: str) -> list[tuple[str, str]]:
     ):
         said_txt = ", ".join([*(f"{y}년" for y in sorted(years)), *(f"{m}월" for m in sorted(months))])
         out.append(("SAID_DATE", msg.NOTE_DATE_MISMATCH.format(said=said_txt)))
-    guessed = [t.emd_nm for t in draft.targets if _stem(t.emd_nm) not in said]
+    known = f"{said} {asked}"
+    guessed = [t.emd_nm for t in draft.targets if _stem(t.emd_nm) not in known]
     if guessed:
         out.append(("SAID_REGION", msg.NOTE_REGION_GUESS.format(names=_josa(", ".join(guessed), "은는"))))
     week = _week_check(draft, said)
@@ -263,7 +268,7 @@ def said_issues(draft: PlanDraft, said: str) -> list[tuple[str, str]]:
             ("SAID_DATE", msg.NOTE_WEEK_MISMATCH.format(week=week[0], cands=cands, span=_spans(draft)))
         )
     elif (draft.kind in EFFECT_KINDS and draft.targets and not week and not _full_months(draft)
-          and not _DAY.search(said)):  # fmt: skip
+          and not _DAY.search(known)):  # fmt: skip
         out.append(("SAID_DAYS", msg.NOTE_DAYS_GUESS.format(span=_spans(draft))))
     return out
 
@@ -282,13 +287,13 @@ _SAID_FIX = {
 }  # fmt: skip
 
 
-def said_problems(draft: PlanDraft, said: str, skip: set[str] = frozenset()) -> list:
+def said_problems(draft: PlanDraft, said: str, skip: set[str] = frozenset(), asked: str = "") -> list:
     """계획 루프용: said_issues를 plan_check 문제(error)로. skip에 든 코드는 빼서 한 대화에 한 번만 돌려줍니다
     (사용자가 «응»처럼 답해 지역 이름이 글에 없어도 다시 막혀 같은 질문을 되풀이하지 않게)."""
     from oreum.schema.plan import Problem
 
     out, seen = [], set()
-    for code, text in said_issues(draft, said):
+    for code, text in said_issues(draft, said, asked):
         if code in skip or code in seen:
             continue
         seen.add(code)
@@ -298,7 +303,7 @@ def said_problems(draft: PlanDraft, said: str, skip: set[str] = frozenset()) -> 
     return out
 
 
-def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
+def plan_notes(draft: PlanDraft, said: str, asked: str = "") -> list[Note]:
     """said: 사용자가 이번 계획에서 쓴 글 전부 (처음 질문 + 되묻기에 답한 글). warn을 앞에 둡니다."""
     from oreum.report import messages as msg
 
@@ -310,7 +315,7 @@ def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
     # 0. AI가 실수했을 때 사용자가 알아챌 마지막 기회 (실제 AI 기록 D-13·D-14·D-16·D-17)
     #    같은 판단을 계획 루프도 써서 AI가 제출 전에 고치거나 묻습니다 (said_problems)
     week = _week_check(draft, said)
-    for _code, text in said_issues(draft, said):
+    for _code, text in said_issues(draft, said, asked):
         notes.append(Note("warn", text))
 
     # 1. 업종을 말했는데 좁히지 않음 (허브 데이터라 못 좁힘 / 맞는 칸이 없어 AI가 거르기를 뺌)

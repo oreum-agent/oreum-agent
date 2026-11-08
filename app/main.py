@@ -81,6 +81,7 @@ def _past_runs() -> None:
                     "session",
                     "plan_seconds",
                     "said",
+                    "asked",
                     "ai_plan",
                     "keep_filters",
                 ):
@@ -123,7 +124,7 @@ def sidebar() -> None:
             else:
                 draft = draft_from_revisit(plan)
                 # 불러온 계획이라 AI 계획 시간·기록이 없음 (전엔 앞 AI 계획의 «n번 고쳤고»가 남았음)
-                for k in ("plan_seconds", "loop", "session", "said", "ai_plan", "keep_filters"):
+                for k in ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters"):
                     ss.pop(k, None)
                 ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
                 ss.bundle_pref = plan.bundle
