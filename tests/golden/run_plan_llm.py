@@ -68,6 +68,7 @@ def judge(case: dict, res) -> bool:
 
 
 OFFLINE_WORDS = ("기간", "인터넷", "보충", "데이터", "자료")
+CENTER_POP = {"center:4-10", "center:4-11"}  # 허브 유동인구와 같은 지표의 센터 파일
 
 
 def gold_blocked(case: dict, rules, hub, extra) -> bool:
@@ -90,6 +91,17 @@ def gold_blocked(case: dict, rules, hub, extra) -> bool:
 def judge_real(case: dict, res, blocked: bool) -> bool:
     """--real 채점: 막히는 문항은 기간·인터넷 보충을 묻는가, 아니면 기존 채점에서 HUB_QUOTA만 빼고."""
     if blocked:
+        if res.status == "submitted" and res.draft is not None:
+            # 허브는 막혀도 센터 유동인구 파일로 같은 계획을 세우면 맞는 길 (시험셋 채점과 같게, 2026-11-08)
+            d, f = res.draft, case["form"]
+            want = sorted(tuple(t) for t in f["targets"])
+            got = sorted((t.emd_nm, t.start.isoformat(), t.end.isoformat()) for t in d.targets)
+            return (
+                f["dataset_ids"] == ["hub:583"]
+                and set(d.dataset_ids) <= CENTER_POP
+                and d.kind == f["kind"]
+                and got == want
+            )
         if res.status != "ask_user" or res.ask is None:
             return False
         said = " ".join([res.ask.question, *res.ask.options])

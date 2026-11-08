@@ -16,7 +16,7 @@
 - cannot: 제출하지 않고 ask_user로 할 수 없다는 뜻을 알려야 통과.
 같은 문항을 --runs번 돌려 회차별 통과율과 흔들림(최고 - 최저)을 적습니다.
 
-실행: uv run python tests/holdout/run_holdout_llm.py --runs 3   (리포트: report_<프롬프트>.md)
+실행: uv run python tests/holdout/run_holdout_llm.py --runs 3 [--set 2]   (리포트: report[2]_<프롬프트>.md)
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from oreum.plan.form import draft_from_form  # noqa: E402
 from oreum.plan.loop import PlanSession, _choices  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
 
-CASES = ROOT / "tests" / "holdout" / "cases.jsonl"
+HOLDOUT = ROOT / "tests" / "holdout"
 LOG = ROOT / "runs" / "holdout_llm.jsonl"
 TODAY = date(2026, 11, 7)  # 문항은 이 날 기준으로 썼음
 EMD = set(_choices()[0])
@@ -51,7 +51,19 @@ SLOT_WORDS = {
 }
 SLOT_WORDS["연도"] = SLOT_WORDS["기간"] = SLOT_WORDS["날짜"]
 METRIC_WORDS = ("방문", "거주", "근무", "카드", "외식", "매출", "소비", "포스", "탐나는전", "외국인")
-CANNOT_WORDS = ("예측", "추천", "할 수 없", "하지 않", "어렵", "볼 수 없", "다루지", "없습니다", "대신")
+CANNOT_WORDS = (
+    "예측",
+    "추천",
+    "할 수 없",
+    "하지 않",
+    "어렵",
+    "볼 수 없",
+    "다루지",
+    "없습니다",
+    "대신",
+    "드릴 수 없",
+    "수 없어요",
+)  # 뒤 둘: 2026-11-08 «알려드릴 수 없고» 같은 답을 놓쳐 더함
 OFFLINE_WORDS = ("인터넷", "보충", "내장")
 
 
@@ -138,6 +150,9 @@ def judge(case: dict, res, blocked: bool) -> str | None:
     if exp == "ask":
         slot = case["missing"][0]
         return None if asks_slot(slot, q, opts) else f"«{slot}»을 묻지 않음: {q[:60]}"
+    # 인사·잡담: 할 수 있는 것을 안내하면 맞음 (2026-11-08 시험셋 2 S-38에서 채점 오류 발견)
+    if case.get("chat"):
+        return None if "오름" in q and len(opts) >= 2 else f"할 수 있는 것을 안내하지 않음: {q[:60]}"
     return None if any(w in q + " ".join(opts) for w in CANNOT_WORDS) else f"할 수 없다고 하지 않음: {q[:60]}"
 
 
@@ -145,13 +160,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--set", default="1", help="1: cases.jsonl (H-), 2: cases2.jsonl (S-)")
     args = ap.parse_args()
     client = make_client()
     if client is None:
         sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
     rules = load_rules()
     extra = offline_check(rules)
-    cases = [json.loads(line) for line in CASES.open(encoding="utf-8")]
+    name = "cases.jsonl" if args.set == "1" else f"cases{args.set}.jsonl"
+    cases = [json.loads(line) for line in (HOLDOUT / name).open(encoding="utf-8")]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only]
     per_run = [0] * args.runs
@@ -194,7 +211,8 @@ def main() -> None:
     n = len(cases)
     rates = [p / n for p in per_run]
     head = [
-        f"# 처음 보는 시험셋 ({date.today()}, 모델 {rules.llm.model}, 프롬프트 {rules.llm.plan_prompt})",
+        f"# 처음 보는 시험셋 {args.set} ({date.today()}, 모델 {rules.llm.model},"
+        f" 프롬프트 {rules.llm.plan_prompt})",
         "",
         f"문항 {n}개 × {args.runs}회 · 회차별 통과율 {' / '.join(f'{r:.0%}' for r in rates)}"
         f" · 평균 {sum(rates) / len(rates):.1%} · 흔들림 {max(rates) - min(rates):.0%}p"
@@ -208,7 +226,8 @@ def main() -> None:
     print("\n".join(head[:5]))
     if args.only:
         return
-    report = ROOT / "tests" / "holdout" / f"report_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
+    tag = "" if args.set == "1" else args.set
+    report = HOLDOUT / f"report{tag}_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
     report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
     print(f"→ {report.relative_to(ROOT)}")
 

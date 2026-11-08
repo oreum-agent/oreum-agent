@@ -199,13 +199,20 @@ class LoopResult:
     log: list[str] = field(default_factory=list)  # 화면의 «Agent 기록»: 어떤 도구를 불러 무엇을 확인했는지
 
 
-def _header(today: date, coverage: tuple[date, date] | None, purpose: str | None = None) -> str:
+def _header(
+    today: date, coverage: tuple[date, date] | None, purpose: str | None = None, offline: bool = False
+) -> str:
     hub = f"{coverage[0]} ~ {coverage[1]} (내장 데이터)" if coverage else "내장 데이터 없음"
-    card, pos = get_spec("center:1-08").available_from, get_spec("center:1-19").available_from
+    if coverage and offline:  # 되물을 때부터 기간 밖임을 함께 알리게 (2026-11-08 시험셋 2 S-11)
+        hub += ", 인터넷 보충 꺼짐: 이 기간 밖 허브 날짜는 지금 분석할 수 없음"
+    # 카드는 v01(2017-01~2025-06)과 v02(2025-05~)를 합쳐 적음. 전에는 v02 시작일만 적어
+    # AI가 «2024년 카드매출은 없다»고 잘못 안내했음 (2026-11-08 시험셋 1 H-13)
+    v1, v2 = get_spec("center:1-07"), get_spec("center:1-08")
+    pos = get_spec("center:1-19").available_from
     return (
         f"오늘: {today} / 허브 유동인구 데이터 기간: {hub} / "
-        f"센터 카드(읍면동): {card} ~ / 센터 외식업 포스: {pos} ~"
-        + (f"\n활용 목적: {purpose}" if purpose else "")
+        f"센터 카드(읍면동): {v1.available_from} ~ (v01 ~{v1.available_to}, v02 {v2.available_from} ~)"
+        f" / 센터 외식업 포스: {pos} ~" + (f"\n활용 목적: {purpose}" if purpose else "")
     )
 
 
@@ -260,7 +267,8 @@ class PlanSession:
             load_prompt(self.prompt_version),
             tool_defs(),
         )
-        self.conv.add_user(f"{_header(self.today, self.coverage, purpose)}\n\n질문: {self.question}")
+        head = _header(self.today, self.coverage, purpose, offline=self.extra_check is not None)
+        self.conv.add_user(f"{head}\n\n질문: {self.question}")
         return self._run()
 
     def answer(self, text: str) -> LoopResult:

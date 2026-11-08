@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from oreum.plan.form import FormError, draft_from_form
-from oreum.plan.loop import PLAN_SCHEMA, PlanSession, tools
+from oreum.plan.loop import PLAN_SCHEMA, PlanSession, _header, tools
 from oreum.plan.mask import mask_numbers
 from oreum.rules import default_rules
 
@@ -299,3 +299,14 @@ def test_덧붙인_점검이_막으면_제출하지_못하고_되묻는다():
         res.status == "ask_user"
         and "HUB_OFFLINE" in client.requests[1]["messages"][-1]["content"][0]["content"]
     )
+
+
+def test_머리말에_인터넷_보충이_꺼졌는지_적는다():
+    cov = (date(2023, 11, 1), date(2024, 12, 31))
+    assert "인터넷 보충 꺼짐" in _header(date(2026, 11, 7), cov, offline=True)
+    assert "인터넷 보충 꺼짐" not in _header(date(2026, 11, 7), cov)
+
+
+def test_머리말의_센터_카드_기간은_v01_시작부터():
+    head = _header(date(2026, 11, 7), (date(2023, 11, 1), date(2024, 12, 31)))
+    assert "센터 카드(읍면동): 2017-01 ~" in head
