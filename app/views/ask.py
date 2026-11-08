@@ -106,12 +106,17 @@ def _plan_job(job, box) -> None:
     ss.pop("ask_other", None)
     t0 = time.perf_counter()
     if job["answer"] is None:
-        ss.said = [job["question"]]  # «AI가 정한 것» 안내는 사용자가 쓴 글 전부로 찾음 (되묻기 답 포함)
+        ss.said, ss.asked = (
+            [job["question"]],
+            [],
+        )  # «AI가 정한 것»은 사용자가 쓴 글 전부로 찾음 (되묻기 답 포함)
         for k in ("ai_plan", "keep_filters"):
             ss.pop(k, None)
         _after_loop(ss.session.start(job["question"], job["purpose"]))
     else:
         ss.said = [*ss.get("said", []), job["answer"]]
+        if ss.get("loop") is not None and ss.loop.ask is not None:  # 답한 되묻기 속 지역·날짜는 확인된 것
+            ss.asked = [*ss.get("asked", []), ss.loop.ask.question]
         _after_loop(ss.session.answer(job["answer"]))
     # 실행 기록용 계획 세우기 시간 (되묻기에 답하며 여러 번 돌면 더함, 사용자가 답을 고르는 시간은 빼고)
     ss.plan_seconds = round(ss.get("plan_seconds", 0) + time.perf_counter() - t0, 2)
@@ -393,7 +398,7 @@ def _ai_notes(draft) -> None:
     """AI가 질문에 없어서 정한 것 (oreum/plan/notes.py). 지금 계획으로 매번 다시 계산합니다."""
     if not _from_ai(draft):
         return
-    notes = plan_notes(draft, " ".join(ss.get("said", [])))
+    notes = plan_notes(draft, " ".join(ss.get("said", [])), " ".join(ss.get("asked", [])))
     warn = [n.text for n in notes if n.level == "warn"]
     info = [n.text for n in notes if n.level == "info"]
     if warn:

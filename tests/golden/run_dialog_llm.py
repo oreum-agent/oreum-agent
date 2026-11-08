@@ -28,6 +28,7 @@ from oreum.llm import make_client  # noqa: E402
 from oreum.pipeline import offline_check  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from tests import llm_opts  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "dialog_cases.jsonl"
 LOG = ROOT / "runs" / "golden_dialog_llm.jsonl"
@@ -59,9 +60,14 @@ def judge_plan(exp: dict, d) -> str | None:
     return None
 
 
+SAID_CHECK = True  # main에서 --no-said-check로 바꿈
+
+
 def run_case(client, rules, case: dict, today: date, coverage) -> dict:
     extra = None if case.get("network") else offline_check(rules)  # network: 인터넷 보충을 켠 대화
-    s = PlanSession(client, rules, today=today, hub_coverage=coverage, extra_check=extra)
+    s = PlanSession(
+        client, rules, today=today, hub_coverage=coverage, extra_check=extra, said_check=SAID_CHECK
+    )
     res = s.start(case["question"])
     turns, why = [res.status], None
     for i, reply in enumerate(case["replies"], start=1):
@@ -81,7 +87,9 @@ def run_case(client, rules, case: dict, today: date, coverage) -> dict:
             why = "대본을 다 써도 계속 물음"
         else:
             why = f"폼으로 넘어감 ({res.reason})"
-    rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "ok": why is None, "why": why, "turns": turns,
+    rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "model": rules.llm.model,
+           "effort": rules.llm.effort, "said_check": SAID_CHECK,
+           "ok": why is None, "why": why, "turns": turns,
            "log": res.log, "tokens": [sum(c.input_tokens for c in res.llm_calls),
                                        sum(c.output_tokens for c in res.llm_calls)]}  # fmt: skip
     if res.ask:
@@ -98,11 +106,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
+    llm_opts.add(ap)
     args = ap.parse_args()
     client = make_client()
     if client is None:
         sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
-    rules, today, coverage = load_rules(), date.today(), bundle.coverage()
+    rules, opt_tag = llm_opts.apply(load_rules(), args)
+    today, coverage = date.today(), bundle.coverage()
+    global SAID_CHECK
+    SAID_CHECK = not args.no_said_check
     cases = [json.loads(line) for line in CASES.open(encoding="utf-8")]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only]
@@ -140,7 +152,9 @@ def main() -> None:
     print(f"통과 {passed_all}/{total} · 토큰 입력 {total_in:,} · 출력 {total_out:,}")
     if args.only:
         return
-    report = ROOT / "tests" / "golden" / f"report_dialog_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
+    report = (
+        ROOT / "tests" / "golden" / f"report_dialog_{rules.llm.plan_prompt.removeprefix('plan.')}{opt_tag}.md"
+    )
     report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
     print(f"→ {report.relative_to(ROOT)}")
 

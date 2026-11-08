@@ -39,6 +39,7 @@ from oreum.plan.check import plan_check  # noqa: E402
 from oreum.plan.form import draft_from_form  # noqa: E402
 from oreum.plan.loop import PlanSession, _choices  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from tests import llm_opts  # noqa: E402
 
 HOLDOUT = ROOT / "tests" / "holdout"
 LOG = ROOT / "runs" / "holdout_llm.jsonl"
@@ -63,7 +64,10 @@ CANNOT_WORDS = (
     "대신",
     "드릴 수 없",
     "수 없어요",
-)  # 뒤 둘: 2026-11-08 «알려드릴 수 없고» 같은 답을 놓쳐 더함
+    "줄 수 없",
+    "못 하",
+)  # «드릴 수 없»·«수 없어요»: 2026-11-08 «알려드릴 수 없고»를 놓쳐 더함.
+# «줄 수 없»·«못 하»: 같은 날 모델 비교에서 «알려 줄 수 없고», «날씨 예보는 못 하지만»을 놓쳐 더함 (S-37)
 OFFLINE_WORDS = ("인터넷", "보충", "내장")
 
 
@@ -161,11 +165,12 @@ def main() -> None:
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--set", default="1", help="1: cases.jsonl (H-), 2: cases2.jsonl (S-)")
+    llm_opts.add(ap)
     args = ap.parse_args()
     client = make_client()
     if client is None:
         sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
-    rules = load_rules()
+    rules, opt_tag = llm_opts.apply(load_rules(), args)
     extra = offline_check(rules)
     name = "cases.jsonl" if args.set == "1" else f"cases{args.set}.jsonl"
     cases = [json.loads(line) for line in (HOLDOUT / name).open(encoding="utf-8")]
@@ -181,7 +186,14 @@ def main() -> None:
             notes, passed = [], 0
             for i in range(args.runs):
                 t = time.perf_counter()
-                s = PlanSession(client, rules, today=TODAY, hub_coverage=bundle.coverage(), extra_check=extra)
+                s = PlanSession(
+                    client,
+                    rules,
+                    today=TODAY,
+                    hub_coverage=bundle.coverage(),
+                    extra_check=extra,
+                    said_check=not args.no_said_check,
+                )
                 res = s.start(case["question"])
                 why = judge(case, res, blocked)
                 ok = why is None
@@ -191,7 +203,9 @@ def main() -> None:
                 tout += sum(c.output_tokens for c in res.llm_calls)
                 notes.append("통과" if ok else why)
                 secs = round(time.perf_counter() - t, 1)
-                rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "ok": ok, "why": why,
+                rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "model": rules.llm.model,
+                       "effort": rules.llm.effort, "said_check": not args.no_said_check,
+                       "ok": ok, "why": why,
                        "status": res.status, "secs": secs, "log": res.log}  # fmt: skip
                 if res.ask:
                     rec["ask"] = {"question": res.ask.question, "options": res.ask.options}
@@ -227,7 +241,7 @@ def main() -> None:
     if args.only:
         return
     tag = "" if args.set == "1" else args.set
-    report = HOLDOUT / f"report{tag}_{rules.llm.plan_prompt.removeprefix('plan.')}.md"
+    report = HOLDOUT / f"report{tag}_{rules.llm.plan_prompt.removeprefix('plan.')}{opt_tag}.md"
     report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
     print(f"→ {report.relative_to(ROOT)}")
 

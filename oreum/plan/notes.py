@@ -240,7 +240,70 @@ def _full_months(draft: PlanDraft) -> bool:
     return all(t.start.day == 1 and (t.end + timedelta(days=1)).day == 1 for t in draft.targets)
 
 
-def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
+def said_issues(draft: PlanDraft, said: str, asked: str = "") -> list[tuple[str, str]]:
+    """사용자가 말한 것과 계획이 어긋나거나, 말하지 않은 지역·행사 날짜를 AI가 정한 것.
+    [(코드, 사용자에게 보일 문장)]. 코드: SAID_DATE(말한 날짜와 다름), SAID_REGION, SAID_DAYS.
+
+    asked: 사용자가 답한 AI 되묻기의 질문 글. «대정읍 방어축제가 11/28~12/1 맞나요?»에 답했으면
+    그 지역·날짜는 확인된 것으로 봅니다 (대화 골든 D-13: 이미 물은 대정읍을 또 물었음). 선택지는 넣지 않음
+    (고르지 않은 선택지까지 확인한 것이 되므로). 말한 날짜와 다른지는 사용자 글로만 봅니다."""
+    from oreum.report import messages as msg
+
+    out: list[tuple[str, str]] = []
+    years, months = _said_dates(said)
+    plan = _plan_months(draft)
+    if plan and (
+        (years and not any(y in years for y, _ in plan)) or (months and not any(m in months for _, m in plan))
+    ):
+        said_txt = ", ".join([*(f"{y}년" for y in sorted(years)), *(f"{m}월" for m in sorted(months))])
+        out.append(("SAID_DATE", msg.NOTE_DATE_MISMATCH.format(said=said_txt)))
+    known = f"{said} {asked}"
+    guessed = [t.emd_nm for t in draft.targets if _stem(t.emd_nm) not in known]
+    if guessed:
+        out.append(("SAID_REGION", msg.NOTE_REGION_GUESS.format(names=_josa(", ".join(guessed), "은는"))))
+    week = _week_check(draft, said)
+    if week and not week[2]:
+        cands = " 또는 ".join(f"{a} ~ {b}" for a, b in dict.fromkeys(week[1]))
+        out.append(
+            ("SAID_DATE", msg.NOTE_WEEK_MISMATCH.format(week=week[0], cands=cands, span=_spans(draft)))
+        )
+    elif (draft.kind in EFFECT_KINDS and draft.targets and not week and not _full_months(draft)
+          and not _DAY.search(known)):  # fmt: skip
+        out.append(("SAID_DAYS", msg.NOTE_DAYS_GUESS.format(span=_spans(draft))))
+    return out
+
+
+# 계획 루프에서 AI에게 돌려줄 지시 (사용자에게 보이는 문장이 아님)
+_SAID_FIX = {
+    "SAID_DATE": ("사용자가 말한 날짜와 계획 날짜가 다릅니다. "
+                  "사용자가 말한 연도·달·주로 targets 날짜를 고치세요. "
+                  "말한 날짜로 분석할 수 없으면 ask_user로 알리세요.", "사용자가 말한 날짜로 targets를 고침"),
+    "SAID_REGION": ("질문과 답에 없는 읍면동을 계획에 넣었습니다. 행사·장소 이름으로 짐작했다면 "
+                    "ask_user로 그 읍면동이 맞는지 물으세요 (선택지에 짐작한 읍면동을 넣음).",
+                    "ask_user로 짐작한 읍면동이 맞는지 확인"),
+    "SAID_DAYS": ("사용자가 행사 날짜를 말하지 않았는데 계획에 날짜를 정했습니다. 알고 있는 날짜라도 "
+                  "ask_user로 그 날짜가 맞는지 확인받으세요 (선택지에 아는 날짜를 넣음).",
+                  "ask_user로 행사 날짜 확인"),
+}  # fmt: skip
+
+
+def said_problems(draft: PlanDraft, said: str, skip: set[str] = frozenset(), asked: str = "") -> list:
+    """계획 루프용: said_issues를 plan_check 문제(error)로. skip에 든 코드는 빼서 한 대화에 한 번만 돌려줍니다
+    (사용자가 «응»처럼 답해 지역 이름이 글에 없어도 다시 막혀 같은 질문을 되풀이하지 않게)."""
+    from oreum.schema.plan import Problem
+
+    out, seen = [], set()
+    for code, text in said_issues(draft, said, asked):
+        if code in skip or code in seen:
+            continue
+        seen.add(code)
+        detail, suggest = _SAID_FIX[code]
+        out.append(Problem(code=code, severity="error", field="targets",
+                           detail=f"{detail} (화면 안내: {text})", suggest=[suggest]))  # fmt: skip
+    return out
+
+
+def plan_notes(draft: PlanDraft, said: str, asked: str = "") -> list[Note]:
     """said: 사용자가 이번 계획에서 쓴 글 전부 (처음 질문 + 되묻기에 답한 글). warn을 앞에 둡니다."""
     from oreum.report import messages as msg
 
@@ -250,26 +313,10 @@ def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
     metric = _josa(metric_label(ds, draft.metric_id), "을를")
 
     # 0. AI가 실수했을 때 사용자가 알아챌 마지막 기회 (실제 AI 기록 D-13·D-14·D-16·D-17)
-    years, months = _said_dates(said)
-    plan = _plan_months(draft)
-    if plan and (
-        (years and not any(y in years for y, _ in plan)) or (months and not any(m in months for _, m in plan))
-    ):
-        said_txt = ", ".join([*(f"{y}년" for y in sorted(years)), *(f"{m}월" for m in sorted(months))])
-        notes.append(Note("warn", msg.NOTE_DATE_MISMATCH.format(said=said_txt)))
-    guessed = [t.emd_nm for t in draft.targets if _stem(t.emd_nm) not in said]
-    if guessed:
-        names = ", ".join(guessed)
-        notes.append(Note("warn", msg.NOTE_REGION_GUESS.format(names=_josa(names, "은는"))))
+    #    같은 판단을 계획 루프도 써서 AI가 제출 전에 고치거나 묻습니다 (said_problems)
     week = _week_check(draft, said)
-    if week and not week[2]:
-        cands = " 또는 ".join(f"{a} ~ {b}" for a, b in dict.fromkeys(week[1]))
-        notes.append(
-            Note("warn", msg.NOTE_WEEK_MISMATCH.format(week=week[0], cands=cands, span=_spans(draft)))
-        )
-    elif (draft.kind in EFFECT_KINDS and draft.targets and not week and not _full_months(draft)
-          and not _DAY.search(said)):  # fmt: skip
-        notes.append(Note("warn", msg.NOTE_DAYS_GUESS.format(span=_spans(draft))))
+    for _code, text in said_issues(draft, said, asked):
+        notes.append(Note("warn", text))
 
     # 1. 업종을 말했는데 좁히지 않음 (허브 데이터라 못 좁힘 / 맞는 칸이 없어 AI가 거르기를 뺌)
     kept = " ".join(f.contains for f in draft.filters)

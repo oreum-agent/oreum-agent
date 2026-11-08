@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 from oreum.llm import make_client  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from tests import llm_opts  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "plan_cases.jsonl"
 LOG = ROOT / "runs" / "golden_plan_llm.jsonl"
@@ -114,7 +115,8 @@ def judge_real(case: dict, res, blocked: bool) -> bool:
 
 def _record(case: dict, res, ok: bool, rules) -> dict:
     """실패 원인을 볼 수 있게 한 번의 실행을 요약합니다 (질문·계획만, 데이터 값 없음)."""
-    rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "ok": ok, "status": res.status,
+    rec = {"id": case["id"], "prompt": rules.llm.plan_prompt, "model": rules.llm.model, "ok": ok,
+           "status": res.status,
            "reason": res.reason}  # fmt: skip
     if res.ask:
         rec["ask"] = {"question": res.ask.question, "options": res.ask.options}
@@ -140,8 +142,9 @@ def main() -> None:
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--real", action="store_true", help="허브 기간을 실제 내장 기간으로")
+    llm_opts.add(ap)
     args = ap.parse_args()
-    rules = load_rules()
+    rules, opt_tag = llm_opts.apply(load_rules(), args)
     hub, extra = FULL_HUB, None
     if args.real:  # 실제 앱 기본값: 내장 기간 + 인터넷 보충 꺼짐
         from oreum.data import bundle
@@ -163,9 +166,14 @@ def main() -> None:
         blocked = args.real and gold_blocked(case, rules, hub, extra)
         for _ in range(args.runs):
             t = time.perf_counter()
-            res = PlanSession(client, rules, today=TODAY, hub_coverage=hub, extra_check=extra).start(
-                case["question"]
-            )
+            res = PlanSession(
+                client,
+                rules,
+                today=TODAY,
+                hub_coverage=hub,
+                extra_check=extra,
+                said_check=not args.no_said_check,
+            ).start(case["question"])
             secs += time.perf_counter() - t
             ok = judge_real(case, res, blocked) if args.real else bool(judge(case, res))
             passed += ok
@@ -211,7 +219,7 @@ def main() -> None:
         )
         return
     suffix = "_real" if args.real else ""
-    name = f"report_plan_{rules.llm.plan_prompt.removeprefix('plan.')}{suffix}.md"
+    name = f"report_plan_{rules.llm.plan_prompt.removeprefix('plan.')}{suffix}{opt_tag}.md"
     report = ROOT / "tests" / "golden" / name
     report.write_text("\n".join(head + rows) + "\n", encoding="utf-8", newline="\n")
     print(f"→ {report.relative_to(ROOT)}")

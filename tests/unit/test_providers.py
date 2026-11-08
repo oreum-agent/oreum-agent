@@ -81,7 +81,9 @@ def test_OpenAI_되묻기와_답():
         resp(call("ask_user", {"question": "어느 해인가요?", "options": ["2024년", "2025년"]})),
         resp(call("submit_plan", PLAN)),
     )
-    s = PlanSession(client, RO, today=TODAY, hub_coverage=FULL_HUB)
+    # OpenAI 연결(되묻기→답→제출)만 보는 시험이라 사용자 말 점검은 끔: «2024년»만 답했는데 행사 날짜를
+    # 정한 계획이라 점검이 막는 것이 맞음 (그 동작은 test_plan_loop의 사용자 말 시험에서 봄)
+    s = PlanSession(client, RO, today=TODAY, hub_coverage=FULL_HUB, said_check=False)
     assert s.start("방어축제 효과 있었어?").status == "ask_user"
     assert s.answer("2024년").status == "submitted"
     last = client.requests[1]["input"][-1]

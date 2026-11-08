@@ -26,6 +26,7 @@ from oreum.llm.providers import AnthropicConversation, AuthError, Provider, Step
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.plan.mask import mask_numbers
+from oreum.plan.notes import said_problems
 from oreum.rules import Rules
 from oreum.schema.plan import PlanCheck, PlanDraft, Revision
 from oreum.schema.run import LlmCall
@@ -229,10 +230,18 @@ class PlanSession:
         clock: Callable[[], float] = time.monotonic,
         provider: Provider | None = None,
         extra_check: Callable[[PlanDraft, PlanCheck], PlanCheck] | None = None,
+        said_check: bool = True,
     ) -> None:
-        """extra_check: plan_check 뒤에 덧붙이는 점검 (인터넷 보충이 꺼졌을 때 pipeline.offline_check)."""
+        """extra_check: plan_check 뒤에 덧붙이는 점검 (인터넷 보충이 꺼졌을 때 pipeline.offline_check).
+        said_check: 사용자가 말한 것과 계획을 견주는 점검 (plan.notes.said_problems, 2026-11-08).
+        말한 날짜와 다르거나 말하지 않은 지역·행사 날짜를 정했으면 error로 돌려줘 AI가 고치거나 묻게 합니다.
+        같은 문제는 한 대화에 한 번만 (사용자가 «응»이라 답해도 다시 막혀 되풀이하지 않게)."""
         self.client, self.rules, self.clock = client, rules, clock
         self.extra_check = extra_check
+        self.said_check = said_check
+        self.said: list[str] = []  # 사용자가 쓴 글 (가린 질문 + 되묻기 답)
+        self.asked: list[str] = []  # 사용자가 답한 AI 되묻기 질문 (그 속 지역·날짜는 확인된 것)
+        self._said_raised: set[str] = set()
         self.provider = provider or provider_of(rules.llm.model)
         self.today = today or date.today()
         self.coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
@@ -254,6 +263,7 @@ class PlanSession:
     def start(self, question: str, purpose: str | None = None) -> LoopResult:
         """purpose: 활용 목적 (논문·사업계획서 / 현황자료 / 영리). 첫 메시지 머리말에 적습니다."""
         self.question = mask_numbers(question)
+        self.said, self.asked = [self.question], []
         self._new_round()
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
@@ -277,6 +287,9 @@ class PlanSession:
             raise RuntimeError("기다리는 질문이 없습니다")
         results, ask_id = self._pending
         self._pending = None
+        if self.result.ask is not None:
+            self.asked.append(self.result.ask.question)
+        self.said.append(mask_numbers(text))
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
         self.conv.add_results([*results, (ask_id, answer, False)])
         self._new_round()  # 사용자가 답하는 데 쓴 시간·앞 차례의 도구 호출은 한도에 넣지 않음
@@ -373,6 +386,11 @@ class PlanSession:
         check = plan_check(draft, self.rules, today=self.today, hub_coverage=self.coverage)
         if self.extra_check is not None:
             check = self.extra_check(draft, check)
+        if self.said_check:
+            extra = said_problems(draft, " ".join(self.said), self._said_raised, " ".join(self.asked))
+            if extra:
+                self._said_raised |= {x.code for x in extra}
+                check = check.model_copy(update={"ok": False, "problems": [*check.problems, *extra]})
         self.result.draft, self.result.check = draft, check
         found = ", ".join(p.code for p in check.problems) or "문제 없음"
         verb = "계획 제출" if name == "submit_plan" else "계획 점검"
