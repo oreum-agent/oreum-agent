@@ -62,6 +62,15 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .st-key-or_quiet {padding: 0.2rem 0.1rem;}
 .or-progress {height: 6px; border-radius: 3px; background: #E3E5E1; overflow: hidden; margin: 4px 0 8px;}
 .or-progress i {display: block; height: 100%; background: #0F6E56;}
+/* 파일 끌어다 놓기 칸의 Streamlit 영어 문구(«Upload», «1GB per file • CSV»)를 한국어로 (2026-11-08) */
+[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"]
+  [data-testid="stMarkdownContainer"] p {font-size: 0;}
+[data-testid="stFileUploaderDropzone"] [data-testid="stBaseButton-secondary"]
+  [data-testid="stMarkdownContainer"] p::after {content: "파일 고르기"; font-size: 0.9rem;}
+[data-testid="stFileUploaderDropzoneInstructions"] {font-size: 0;}
+[data-testid="stFileUploaderDropzoneInstructions"] * {display: none;}
+[data-testid="stFileUploaderDropzoneInstructions"]::after
+  {content: "파일 하나당 1GB까지 · CSV"; font-size: 0.8rem; color: #5F635F;}
 </style>
 """
 

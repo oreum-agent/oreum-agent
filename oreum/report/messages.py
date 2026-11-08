@@ -52,6 +52,10 @@ AI_NO_KEY = (
 DATA_PERIOD = "내장 데이터 기간: {start} ~ {end}"
 DATA_NONE = "내장 데이터 없음"
 SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
+SYNTHETIC_SKIPS_CSV = (
+    "가상 미리 보기는 센터 CSV를 읽지 않고 가상 값으로 바로 분석합니다. "
+    "CSV 읽기까지 시험하려면 사이드바에서 끄고 가상 CSV 폴더(scripts/gen_center_csv.py)를 넣어 주세요."
+)
 
 # ① 묻기
 ASK_PLACEHOLDER = "예) 2024년 11월 28일~12월 1일 대정읍 방어축제 뒤에 방문객이 정말 늘었나요?"
@@ -179,7 +183,7 @@ GET_CENTER_HOW = (
     "1. 이 PC의 **데이터 조회 시스템**에서 아래 조회표대로 CSV를 내려받습니다. "
     "한 번에 한 달씩, 읍면동·업종 칸은 고르지 말고 전체로 받습니다.\n"
     "2. 받은 CSV를 한 폴더에 모읍니다. 파일 이름은 바꾸지 않아도 됩니다.\n"
-    "3. 그 폴더 경로를 아래에 넣고 «폴더 확인»을 누릅니다."
+    "3. 그 폴더 경로를 아래에 넣고 «폴더 확인»을 누르거나, CSV 파일을 아래 칸에 끌어다 놓습니다."
 )
 GET_CENTER_NOTE = (
     "오름은 센터 시스템을 직접 조회하지 않습니다. 받을 파일이 많으면 «조회표 저장»으로 저장해 "
@@ -196,6 +200,18 @@ GET_NEED_FILES = "센터 CSV 폴더를 넣고 «폴더 확인»을 누르면 분
 GET_FOLDER = "센터 CSV 폴더"
 GET_FOLDER_HINT = r"예) C:\Users\사용자\Downloads\오름"
 GET_FOLDER_CHECK = "폴더 확인"
+GET_UPLOAD = "또는 CSV 파일을 여기에 끌어다 놓기"
+GET_UPLOAD_HELP = (
+    "여러 파일을 한 번에 넣을 수 있습니다. 파일은 이 PC 안에서만 읽고, 따로 복사해 두지 않습니다."
+)
+GET_SKIPPED = {  # 읽어 볼 수조차 없는 파일 (docs/센터_CSV_시험.md A1·A3)
+    "EMPTY_FILE": "{name}: 빈 파일이라 뺐습니다. 센터에서 다시 받아 주세요.",
+    "UNREADABLE": "{name}: CSV로 읽을 수 없는 파일이라 뺐습니다 (엑셀 파일이면 CSV로 저장해 넣어 주세요).",
+    "NO_HEADER": "{name}: 첫 줄(칼럼 이름)이 없어 뺐습니다.",
+}
+GET_FILE_EMPTY = "{name}: 칼럼 이름만 있고 행이 없습니다. 그달은 빠진 달로 셉니다."
+GET_DUP_FILE = "{name}: 내용이 똑같은 파일이 또 있어 하나만 씁니다."
+GET_OVERLAP = "{name}: 같은 달이 든 다른 파일과 내용이 달라 분석할 수 없습니다. 둘 중 하나만 남겨 주세요."
 GET_FOLDER_MISSING = "폴더를 찾을 수 없습니다. 경로를 다시 확인해 주세요."
 GET_TABLE_ROW = "{name}: {total}개월 중 {done}개월 확인"
 GET_MONTH_MAYBE = (
@@ -322,7 +338,8 @@ SETTING_MODEL_OPTION = "{name}, 1회 {cost}"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
-    "내장 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다."
+    "내장 데이터가 기간을 덮지 않을 때, 같은 모양의 가상 데이터로 화면 전체를 확인합니다. "
+    "센터 CSV 읽기는 건너뜁니다."
 )
 ERROR_TITLE = "진행할 수 없습니다"
 ERROR_UNEXPECTED = (
@@ -381,7 +398,7 @@ LIMIT_POP_ESTIMATE = "유동인구는 통신 자료로 추정한 값입니다."
 LIMIT_OTHER_EVENTS = "같은 기간에 다른 행사·사업이 있었다면 그 영향이 섞여 있을 수 있습니다."
 LIMIT_SPILLOVER = "이웃 지역으로 번진 효과는 비교에서 빼지 못할 수 있습니다."
 STATUS_RANK = "{of}곳 중 순위 (기간 합계)"
-STATUS_NO_YOY_MISSING = "받지 못한 달({months})이 있어 전년 대비 증감률과 순위를 내지 않았습니다."
+STATUS_NO_YOY_MISSING = "받지 못한 달({months})이 있어 전년 대비 증감률을 내지 않았습니다."
 STATUS_NO_YOY_CENTER = "받은 파일에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았습니다."
 GET_FOLDER_NO_CSV = (
     "이 폴더에서 계획에 맞는 CSV를 찾지 못했습니다. 조회표대로 받은 파일이 들어 있는지 확인해 주세요."

@@ -12,7 +12,7 @@ from __future__ import annotations
 import io
 import sys
 import warnings
-from datetime import date
+from datetime import date, timedelta
 
 import matplotlib
 
@@ -93,12 +93,17 @@ def index_figure(
     if compare:
         ax.plot([p.date for p in compare], [p.index for p in compare], color=MUTED, lw=1.4,
                 label="비교 지역 평균")  # fmt: skip
-    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6,
+    # 점이 적으면 점 표시: 1개월 현황은 점 하나라 선이 안 보이고 축이 몇 년으로 퍼졌음 (2026-11-08)
+    marker = "o" if len(points) < 4 else None
+    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6, marker=marker,
             label="대상 지역" if compare else None)  # fmt: skip
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
     ax.set_yticks([])
     ax.set_ylabel("지수 (조회 기간 평균 = 100)", fontsize=9)
     _date_axis(ax)
+    if len({p.date for p in points}) == 1:
+        d = points[0].date
+        ax.set_xlim(d - timedelta(days=45), d + timedelta(days=45))
     _shade(ax, event)
     return _finish(fig, source, synthetic)
 

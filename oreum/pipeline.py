@@ -24,7 +24,7 @@ from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub
-from oreum.data.ingest import IngestError, center_panel
+from oreum.data.ingest import IngestError, center_panel, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.downloads import download_table
@@ -124,6 +124,10 @@ def load_panel(
         except IngestError as e:
             raise NotReady("CENTER_DATA", str(e)) from None
         panel.attrs["unmapped"] = unmapped
+        absent = [t.emd_nm for t in plan.targets if t.emd_cd not in set(panel["emd_cd"])]
+        if absent:  # 전에는 KeyError로 화면이 멈췄음 (2026-11-08 센터 21종 시험)
+            raise NotReady("CENTER_DATA", f"{ds.name_ko} 파일에 {', '.join(absent)} 행이 없습니다. "
+                                          "파일의 지역을 확인하거나 다른 지역을 골라 주세요")  # fmt: skip
         return panel, None
     cov = bundle.coverage()
     if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 내장 데이터 밖 → 캐시·허브 보충
@@ -272,7 +276,10 @@ def analyze(
     codes = _codes(plan)
     if panel.attrs.get("hub_note"):
         out.notes.append(panel.attrs["hub_note"])
-    if panel.attrs.get("unmapped"):
+    if "read" in panel.attrs:  # 센터 CSV를 읽으며 고치거나 뺀 행 (docs/센터_CSV_시험.md)
+        out.notes += read_notes(panel.attrs["read"], panel.attrs.get("unmapped", 0),
+                                metric_label(ds.id, plan.metric_id))  # fmt: skip
+    elif panel.attrs.get("unmapped"):
         out.notes.append(f"행정동을 찾지 못한 행 {panel.attrs['unmapped']:,}개는 뺐습니다")
     for f in plan.filters:
         ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)

@@ -1,0 +1,136 @@
+"""센터 CSV 이상 파일 (docs/센터_CSV_시험.md 표). 이상마다 처리 방식대로 되는지 봅니다 (2026-11-08).
+
+- silent(조용히 처리): 깨끗한 파일과 합계가 똑같고 메모가 없어야 함 (탭 구분·한글 헤더·쉼표 숫자 등)
+- note(알리고 진행): 그 내용이 메모(분석 한계)나 받기 화면 기록(skipped·issues)에 나와야 함
+- block(막음): 분석 전에 막히고 까닭을 알려야 함
+구조가 다른 4종으로 봅니다: 1-19(월·법정동 코드+이름), 1-07(월·법정동 이름+시),
+4-10(일·행정동 코드), 1-32(일·행정동 이름).
+"""
+
+from __future__ import annotations
+
+import shutil
+
+import pytest
+
+from oreum.data.ingest import IngestError, center_panel, profile_csv, read_notes
+from oreum.data.synthetic_center import ANOMALIES, anomaly_fits
+from oreum.spec import metric_label
+from tests.center_fixture import status_plan, write_plan_files
+
+DATASETS = ["center:1-19", "center:1-07", "center:4-10", "center:1-32"]
+
+
+@pytest.fixture(scope="module")
+def base(tmp_path_factory):
+    """데이터마다 깨끗한 가상 CSV 폴더 하나 (시험마다 복사해서 망가뜨림)."""
+    out = {}
+    for ds_id in DATASETS:
+        folder = tmp_path_factory.mktemp(ds_id.replace(":", "_"))
+        plan, check = status_plan(ds_id, months=1)
+        write_plan_files(folder, ds_id, plan, check)
+        m = profile_csv(folder, plan, check)
+        panel, _ = center_panel(m, ds_id, plan.metric_id)
+        out[ds_id] = (folder, plan, check, panel)
+    return out
+
+
+def _cases():
+    return [(d, n) for d in DATASETS for n in ANOMALIES if anomaly_fits(n, d)]
+
+
+@pytest.mark.parametrize(("ds_id", "name"), _cases(), ids=[f"{d[7:]}-{n}" for d, n in _cases()])
+def test_이상_파일은_정한_대로_처리한다(base, tmp_path, ds_id, name):
+    folder, plan, check, clean = base[ds_id]
+    work = tmp_path / "csv"
+    shutil.copytree(folder, work)
+    _, expect, phrase, spoil, _ = ANOMALIES[name]
+    spoil(work, ds_id)
+    m = profile_csv(work, plan, check)
+
+    # 읽어 볼 수조차 없는 파일: 받기 화면에 까닭과 함께, 앱은 멈추지 않음
+    if name in ("A1_빈파일", "A3_엑셀"):
+        assert m.skipped and set(m.skipped.values()) <= {"EMPTY_FILE", "UNREADABLE", "NO_HEADER"}
+        if name == "A1_빈파일":
+            assert m.missing  # 그달은 빠진 달로 보임
+        return
+    if name == "A2_헤더만":  # 행이 없는 파일: EMPTY로 표시, 그달은 빠진 달
+        assert any("EMPTY" in f.issues for f in m.files) and m.missing
+        return
+
+    assert not m.unknown_files, m.unknown_files  # 이상이 있어도 어떤 데이터인지는 알아봄
+    if expect == "block":
+        with pytest.raises(IngestError, match=phrase):
+            center_panel(m, ds_id, plan.metric_id)
+        return
+    panel, unmapped = center_panel(m, ds_id, plan.metric_id)
+    notes = read_notes(panel.attrs["read"], unmapped, metric_label(ds_id, plan.metric_id))
+    if expect == "silent":
+        assert notes == [], notes
+        assert len(panel) == len(clean)
+        # 깨끗한 파일과 합계가 같음
+        assert panel["value"].sum() == pytest.approx(clean["value"].sum(), rel=1e-9)
+        if name == "C4_같은파일두번":
+            assert any("DUP_FILE" in f.issues for f in m.files)
+        return
+    assert any(phrase in n for n in notes), (phrase, notes)
+    if name in ("C5_중복행", "C6_합계행"):  # 두 번 더해지지 않음: 깨끗한 파일과 합계가 같음
+        assert panel["value"].sum() == pytest.approx(clean["value"].sum(), rel=1e-9)
+
+
+def test_쉼표_숫자는_예전엔_말없이_빠졌다():
+    """B1: «1,234»를 to_numeric(errors=coerce)로 읽어 빈 값이 되고 합계에서 빠졌음 → 이제 쉼표를 떼고 읽음."""
+    import pandas as pd
+
+    from oreum.data.ingest import read_numbers
+
+    num, stats = read_numbers(pd.Series(["1,234", " 5 ", "*", "", "10 미만", "abc", "-3"]))
+    assert list(num[:2]) == [1234, 5] and num[6] == -3
+    assert stats == {"missing": 1, "masked": 2, "text": 1, "negative": 1}
+
+
+def test_날짜는_숫자만_보고_읽는다():
+    import pandas as pd
+
+    from oreum.data.ingest import parse_dates
+
+    s = pd.Series(["202401", "2024-01", "2024.01", "20240115", "2024-01-15", "상반기", ""])
+    m = parse_dates(s, "M")
+    assert m[:5].dt.strftime("%Y-%m-%d").tolist() == ["2024-01-01"] * 5 and m[5:].isna().all()
+    d = parse_dates(s, "D")
+    assert d[3].strftime("%Y-%m-%d") == "2024-01-15" and d[4].strftime("%Y-%m-%d") == "2024-01-15"
+
+
+def test_합계_칸만_있는_칸은_빼지_않는다():
+    """늘 «전체»인 칸(예: 성별 전체만 주는 파일)의 행을 다 빼면 데이터가 사라짐."""
+    import pandas as pd
+
+    from oreum.data.ingest import _drop_totals
+
+    df = pd.DataFrame({"sex": ["전체", "전체"], "emd": ["애월읍", "합계"]})
+    out, n = _drop_totals(df, ["sex", "emd"])
+    assert n == 1 and out["sex"].tolist() == ["전체"]
+
+
+def test_판매단가는_더하지_않고_평균으로(tmp_path):
+    """1-24 판매단가(unit_price)를 행마다 더해 뜻 없는 값이 됐음 → 같은 지역·달 행의 평균."""
+    import pandas as pd
+
+    from oreum.data.ingest import center_panel, profile_csv
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from tests.center_fixture import TODAY, R
+
+    plan, check = status_plan("center:1-24", months=1)
+    write_plan_files(tmp_path, "center:1-24", plan, check)
+    form = {**plan.model_dump(mode="json"), "metric_id": "unit_price"}
+    form["targets"] = [{"emd_nm": t["emd_nm"], "start": t["start"], "end": t["end"]} for t in form["targets"]]
+    up = draft_from_form(
+        {k: form[k] for k in ("kind", "metric_id", "dataset_ids", "period", "targets")}
+        | {"period_range": None, "direction": "two", "commercial": False, "rain_use": False},
+        "t",
+    )
+    m = profile_csv(tmp_path, up, plan_check(up, R, today=TODAY))
+    panel, _ = center_panel(m, "center:1-24", "unit_price")
+    raw = pd.concat(pd.read_csv(p, dtype=str) for p in sorted(tmp_path.glob("*.csv")))
+    assert panel["value"].max() <= pd.to_numeric(raw["unit_price"]).max()  # 평균은 행 값보다 클 수 없음
