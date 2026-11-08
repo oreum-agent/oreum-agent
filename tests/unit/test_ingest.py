@@ -72,7 +72,8 @@ def test_cp949와_BOM과_칼럼_순서를_가리지_않는다(plan, tmp_path):
     m = profile_csv(tmp_path, *plan)
     enc = {f.path.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]: (f.encoding, f.issues) for f in m.files}
     assert enc["a.csv"] == ("cp949", ["ENCODING_GUESSED"])
-    assert enc["b.csv"] == ("utf-8-sig", [])
+    # 같은 달의 같은 행이라 하나만 씀 (전에는 두 파일을 모두 더해 두 배가 됐음, 2026-11-08)
+    assert enc["b.csv"] == ("utf-8-sig", ["DUP_FILE"])
 
 
 def test_모르는_파일은_따로_알린다(plan, tmp_path):

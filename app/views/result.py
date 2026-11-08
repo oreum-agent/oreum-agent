@@ -14,12 +14,17 @@ from views import jobs, ui
 from oreum.data import bundle
 from oreum.data.ingest import (
     IngestError,
+    add_upload,
+    clear_uploads,
     expected_months,
     file_header,
+    file_name,
     map_unknown,
     months_text,
     profile_csv,
+    profile_paths,
     required_columns,
+    upload_path,
 )
 from oreum.pipeline import NotReady, analyze, finish, remove_run, revisit_plan, robust_text
 from oreum.plan.downloads import download_table, table_rows
@@ -61,13 +66,34 @@ def _center_box(draft, check) -> None:
             st.error(msg.GET_FOLDER_MISSING)
             return
         ss.manifest = profile_csv(path, draft, check)
+        ss.pop("upload_sig", None)
         ss.center_checked = str(path)  # 확인한 폴더. 뒤에 입력칸을 고쳐도 모르는 파일은 여기서 엶
         st.rerun()  # 위쪽 조회표를 받은 상태로 다시 그림
+    # 끌어다 놓기 (2026-11-08): 폴더 경로와 같은 읽기 코드(profile_paths)를 탑니다.
+    # 같은 PC의 브라우저 → 같은 PC의 앱이라 파일은 밖으로 나가지 않고,
+    # 디스크에 복사하지 않고 메모리에만 둡니다.
+    ups = st.file_uploader(msg.GET_UPLOAD, type=["csv"], accept_multiple_files=True, key="center_upload")
+    st.caption(msg.GET_UPLOAD_HELP)
+    if not ups and ss.get("upload_sig"):  # 올린 파일을 다 지우면 그 읽기 결과도 지움 (안내가 남았음)
+        for k in ("upload_sig", "manifest"):
+            ss.pop(k, None)
+        clear_uploads()
+        st.rerun()
+    if ups:
+        sig = tuple(sorted((u.name, u.size) for u in ups))
+        if ss.get("upload_sig") != sig:
+            ss.upload_sig = sig
+            ss.manifest = profile_paths([add_upload(u.name, u.getvalue()) for u in ups], draft, check)
+            ss.center_checked = None  # 모르는 파일은 메모리(업로드)에서 엶
+            st.rerun()
     m = ss.get("manifest")
     if m is None:
         return
+    for name, why in m.skipped.items():  # 읽어 볼 수조차 없는 파일 (빈 파일·엑셀 등)
+        st.warning(msg.GET_SKIPPED.get(why, msg.GET_SKIPPED["UNREADABLE"]).format(name=name))
     if not m.files and not m.unknown_files:  # 빈 폴더에 빨간 줄 18개 대신 한 줄 (2026-11-05 점검)
-        st.error(msg.GET_FOLDER_NO_CSV)
+        if not m.skipped:
+            st.error(msg.GET_FOLDER_NO_CSV)
         return
     if m.unknown_files:  # 알아보지 못한 파일의 달이 «없습니다»로만 보이지 않게
         st.warning(msg.GET_UNKNOWN_HINT.format(n=len(m.unknown_files)))
@@ -92,18 +118,26 @@ def _center_box(draft, check) -> None:
     if any("ENCODING_GUESSED" in f.issues for f in m.files):
         st.caption(msg.GET_ENCODING_GUESSED)
     for f in m.files:
+        name = file_name(f.path)
         if "SCHEMA_CHANGED" in f.issues:
-            st.warning(msg.GET_SCHEMA_CHANGED.format(name=Path(f.path).name))
+            st.warning(msg.GET_SCHEMA_CHANGED.format(name=name))
+        if "EMPTY" in f.issues:
+            st.warning(msg.GET_FILE_EMPTY.format(name=name))
+        if "DUP_FILE" in f.issues:
+            st.caption(msg.GET_DUP_FILE.format(name=name))
+        if "OVERLAP" in f.issues:
+            st.error(msg.GET_OVERLAP.format(name=name))
 
 
 def _map_box(name: str, draft, check) -> None:
     """모르는 파일: 데이터를 고르고 필수 칼럼을 파일 헤더와 연결 (화면 설계 4.2). 값은 보여 주지 않습니다."""
     # 입력칸이 아니라 «폴더 확인»한 폴더에서 엶. 확인 뒤 경로를 고치거나 파일을 옮기면
     # 앱 전체가 FileNotFoundError로 멈췄음 (2026-11-07 사용자 제보)
-    folder = Path(ss.get("center_checked") or ss.center_dir.strip().strip('"'))
+    checked = ss.get("center_checked")
+    folder = Path(checked) if checked else None  # None이면 끌어다 놓은 파일 (메모리)
     try:
-        header = file_header(folder / name)
-    except OSError:
+        header = file_header(folder / name if folder else upload_path(name))
+    except (OSError, IngestError):
         st.warning(msg.GET_UNKNOWN_GONE.format(name=name))
         return
     with st.expander(f"{msg.GET_UNKNOWN_FILE.format(name=name)} — {msg.GET_MAP_TITLE}"):
@@ -153,6 +187,8 @@ def get_view(rules) -> None:
     synthetic = bool(ss.get("synthetic"))
     if synthetic:
         st.info(msg.SYNTHETIC_ON)
+        if check.files.manual:  # 센터 데이터 계획인데 CSV 읽기를 건너뜀을 밝힘 (2026-11-08)
+            st.caption(msg.SYNTHETIC_SKIPS_CSV)
     elif cov and check.files.auto:
         with ui.card(msg.CARD_HUB):
             st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))

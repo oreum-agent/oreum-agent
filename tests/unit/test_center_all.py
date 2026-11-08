@@ -1,0 +1,89 @@
+"""센터 데이터 21종 전부를 실제 사용자와 같은 길(CSV 폴더 → 반입 기록 → 분석)로 끝까지 (2026-11-08).
+
+전에는 가상 데이터가 외식업 포스(1-19) 하나뿐이라, 지역 칸에 이름이 든 7종(KeyError로 멈춤)과
+시 칼럼이 없는 3종(늘 막힘)이 드러나지 않았습니다. docs/센터_CSV_시험.md
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from oreum.data.ingest import profile_csv
+from oreum.pipeline import analyze
+from oreum.spec import get_spec
+from tests.center_fixture import TARGET, R, center_ids, status_plan, write_plan_files
+
+
+def test_고를_수_있는_센터_데이터는_21종이다():
+    assert len(center_ids()) == 21
+
+
+@pytest.mark.parametrize("ds_id", center_ids())
+def test_센터_데이터마다_CSV를_읽어_현황까지_낸다(ds_id, tmp_path):
+    plan, check = status_plan(ds_id)
+    write_plan_files(tmp_path, ds_id, plan, check)
+    m = profile_csv(tmp_path, plan, check)
+    assert not m.unknown_files and not m.skipped and m.files
+    assert {f.dataset_id for f in m.files} == {ds_id}  # 다른 데이터로 잘못 알아보지 않음
+    a = analyze(plan, check, R, manifest=m)
+    assert not a.errors and a.status is not None
+    assert a.status.index_series and a.status.level_series  # 대상 지역 값이 실제로 나옴
+    assert all(p.value > 0 for p in a.status.level_series)
+    assert a.status.yoy or get_spec(ds_id).available_from > "2025-01"  # 전년 자료가 있으면 증감률도
+    # 깨끗한 파일은 뺄 행이 없음
+    assert not any("뺐습니다" in n or "빼고 셌습니다" in n for n in a.notes), a.notes
+
+
+@pytest.mark.parametrize("ds_id", ["center:1-12", "center:1-14", "center:1-16"])
+def test_시_칼럼이_없는_법정동_데이터도_이름으로_묶는다(ds_id, tmp_path):
+    """전에는 «시·법정동 이름 칼럼을 찾지 못했습니다»로 늘 막혔음."""
+    assert not any(c.en in ("city", "city_nm") for c in get_spec(ds_id).columns)
+    plan, check = status_plan(ds_id, months=1)
+    write_plan_files(tmp_path, ds_id, plan, check)
+    a = analyze(plan, check, R, manifest=profile_csv(tmp_path, plan, check))
+    assert not a.errors
+
+
+def test_대상_지역_행이_없으면_멈추지_않고_알린다(tmp_path):
+    """5-04(대형폐기물 현황_제주시)는 제주시만 있음. 서귀포 지역을 고르면 전에는 KeyError로 화면이 멈췄음."""
+    from oreum.pipeline import NotReady
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+
+    plan, check = status_plan("center:5-04", months=1)
+    write_plan_files(tmp_path, "center:5-04", plan, check)
+    t = plan.targets[0]
+    form = {"kind": "status", "metric_id": plan.metric_id, "dataset_ids": plan.dataset_ids, "period": "D",
+            "targets": [{"emd_nm": "중문동", "start": str(t.start), "end": str(t.end)}], "period_range": None,
+            "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    other = draft_from_form(form, "시험")
+    check2 = plan_check(other, R, today=check.fetch_range.end)
+    with pytest.raises(NotReady, match="중문동 행이 없습니다"):
+        analyze(other, check2, R, manifest=profile_csv(tmp_path, other, check2))
+    assert TARGET  # 기본 대상(애월읍)은 제주시
+
+
+def test_끌어다_놓은_파일은_폴더와_같은_결과를_낸다(tmp_path):
+    """업로드(메모리)와 폴더 경로가 같은 읽기 코드를 탑니다. 디스크에 복사하지 않음."""
+    from oreum.data.ingest import add_upload, center_panel, clear_uploads, map_unknown, profile_paths
+
+    plan, check = status_plan("center:1-07", months=1)
+    paths = write_plan_files(tmp_path, "center:1-07", plan, check)
+    by_folder = profile_csv(tmp_path, plan, check)
+    clear_uploads()
+    keys = [add_upload(p.name, p.read_bytes()) for p in paths]
+    by_upload = profile_paths(keys, plan, check)
+    assert [f.sha256 for f in by_upload.files] == [f.sha256 for f in by_folder.files]
+    assert by_upload.missing == by_folder.missing
+    a, _ = center_panel(by_folder, "center:1-07", plan.metric_id)
+    b, _ = center_panel(by_upload, "center:1-07", plan.metric_id)
+    assert a.equals(b)
+    assert all(f.path.startswith("upload://") for f in by_upload.files)
+    # 모르는 파일도 업로드에서 칼럼 연결 (folder=None)
+    odd = paths[0].read_text(encoding="utf-8").replace("base_year_month", "ym", 1)
+    m = profile_paths([add_upload("odd.csv", odd.encode("utf-8"))], plan, check)
+    assert m.unknown_files == ["odd.csv"]
+    cmap = {c: ("ym" if c == "base_year_month" else c) for c in get_spec("center:1-07").fingerprint}
+    m = map_unknown(m, None, "odd.csv", "center:1-07", cmap, plan, check)
+    assert not m.unknown_files and m.files[0].match == "user_mapped"
+    clear_uploads()
