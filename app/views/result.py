@@ -114,6 +114,7 @@ def _map_box(name: str, draft, check) -> None:
             centers + others,
             format_func=lambda d: get_spec(d).name_ko,
             key=f"map_ds_{name}",
+            placeholder=msg.FORM_PICK,
         )
         st.caption(msg.GET_MAP_NOTE)
         options = ["", *header]
@@ -123,6 +124,7 @@ def _map_box(name: str, draft, check) -> None:
                 options,
                 index=options.index(col) if col in options else 0,
                 key=f"map_{name}_{col}",
+                placeholder=msg.FORM_PICK,
             )
             for col in required_columns(get_spec(ds_id))
         }
