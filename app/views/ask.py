@@ -13,6 +13,7 @@ from oreum.pipeline import hub_gap, offline_check, plan_summary, pre_event_days
 from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
 from oreum.plan.form import FormError, draft_from_form
 from oreum.plan.loop import PlanSession
+from oreum.plan.notes import plan_notes
 from oreum.report import messages as msg
 from oreum.schema.plan import DimFilter
 from oreum.spec import get_spec, load_spec, metric_label
@@ -104,8 +105,10 @@ def _plan_job(job, box) -> None:
     ss.pop("ask_other", None)
     t0 = time.perf_counter()
     if job["answer"] is None:
+        ss.said = [job["question"]]  # «AI가 정한 것» 안내는 사용자가 쓴 글 전부로 찾음 (되묻기 답 포함)
         _after_loop(ss.session.start(job["question"], job["purpose"]))
     else:
+        ss.said = [*ss.get("said", []), job["answer"]]
         _after_loop(ss.session.answer(job["answer"]))
     # 실행 기록용 계획 세우기 시간 (되묻기에 답하며 여러 번 돌면 더함, 사용자가 답을 고르는 시간은 빼고)
     ss.plan_seconds = round(ss.get("plan_seconds", 0) + time.perf_counter() - t0, 2)
@@ -210,7 +213,7 @@ def form_view(rules, question: str) -> None:
     if kind == "single":  # 한 곳은 하나만 고르는 칸 (여러 개 고르는 칸에 1곳 제한을 걸면 영어 안내가 뜸)
         if ss.get("f_one") not in names:
             ss.f_one = (ss.get("f_regions") or ["대정읍"])[0]
-        regions = [st.selectbox(msg.FORM_WHERE_BY_KIND[kind], names, key="f_one")]
+        regions = [st.selectbox(msg.FORM_WHERE_BY_KIND[kind], names, key="f_one", placeholder=msg.FORM_PICK)]
     elif kind != "islandwide":
         ss.setdefault("f_regions", ["대정읍"])
         regions = st.multiselect(
@@ -315,7 +318,14 @@ def _filter_box(draft, rules) -> None:
         st.caption(msg.FILTER_NOTE)
         cols = list(dims)  # 업종(소분류)을 먼저 — 시군구명 같은 칸은 거르기에 거의 안 씀
         first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "소" in dims[c]), 0)
-        col = st.selectbox(msg.FILTER_COLUMN, cols, index=first, format_func=dims.get, key="filter_col")
+        col = st.selectbox(
+            msg.FILTER_COLUMN,
+            cols,
+            index=first,
+            format_func=dims.get,
+            key="filter_col",
+            placeholder=msg.FORM_PICK,
+        )
         word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=msg.FILTER_WORD_HINT)
         c1, c2 = st.columns(2)
         new = None
@@ -346,6 +356,28 @@ def _when(draft) -> str:
     return "  \n".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in draft.targets)
 
 
+def _from_ai(draft) -> bool:
+    """지금 계획이 AI가 제출한 계획인가 (확인 화면에서 좁히기만 바꾼 것까지).
+    폼·재방문 코드·지난 실행으로 세운 계획에는 «AI가 정한 것»을 띄우지 않습니다."""
+    loop = ss.get("loop")
+    if loop is None or loop.status != "submitted" or loop.draft is None:
+        return False
+    return loop.draft.model_dump(exclude={"filters"}) == draft.model_dump(exclude={"filters"})
+
+
+def _ai_notes(draft) -> None:
+    """AI가 질문에 없어서 정한 것 (oreum/plan/notes.py). 지금 계획으로 매번 다시 계산합니다."""
+    if not _from_ai(draft):
+        return
+    notes = plan_notes(draft, " ".join(ss.get("said", [])))
+    warn = [n.text for n in notes if n.level == "warn"]
+    info = [n.text for n in notes if n.level == "info"]
+    if warn:
+        st.warning(msg.md(f"**{msg.NOTE_TITLE}**\n\n" + "\n".join(f"- {t}" for t in warn)))
+    if info:  # 결과는 맞지만 생각과 다를 수 있는 것: 노란 안내가 너무 많아지지 않게 회색 작은 글씨
+        st.caption(msg.md(" ".join([msg.NOTE_INFO_HEAD, *info])))
+
+
 def review_view(rules) -> None:
     """계획 확인 카드. error가 있으면 진행 버튼을 막습니다."""
     draft, check = ss.draft, ss.check
@@ -373,6 +405,7 @@ def review_view(rules) -> None:
             st.warning(msg.PLAN_MONTHLY.format(**span))
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
+    _ai_notes(draft)
     network = bool(ss.get("allow_network"))
     for p in check.problems:
         if p.code == "HUB_QUOTA" and not network:  # 보충을 껐으면 허브를 부르지 않으므로 한도 안내는 헷갈림

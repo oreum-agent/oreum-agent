@@ -132,6 +132,34 @@ DATA_CENTER = "필요한 데이터: 센터에서 CSV {n}개를 받아야 합니�
 CAP_LABEL = "나올 수 있는 결과: {cap}"
 REVIEW_GO = "이 계획으로 진행"
 REVIEW_AGAIN = "계획 고치기"
+# AI가 묻지 않고 정한 것 (oreum/plan/notes.py, 2026-11-08). 낱말로 찾아 잘못 걸릴 수 있어 «정했어요» 말투
+NOTE_TITLE = "질문에 없거나 달라서 AI가 정한 것이에요. 맞는지 확인해 주세요."
+NOTE_INFO_HEAD = "참고로 AI가 이렇게 봅니다."
+NOTE_BIZ_HUB = "이 데이터는 업종으로 나눌 수 없어서, {words}만이 아니라 {where} 전체의 {metric} 봅니다."
+NOTE_BIZ_CENTER = (
+    "{words_ro} 좁히지 않아서 {where} 전체 업종의 {metric} 봅니다. «업종 등으로 좁히기»에서 넣을 수 있어요."
+)
+NOTE_FROM = (
+    "끝나는 날을 말씀하지 않으셔서 사건 기간을 이렇게 잡았어요: {span}. "
+    "그 뒤에도 계속했다면 «계획 고치기»에서 끝난 날로 바꾸세요."
+)
+NOTE_DATE_MISMATCH = "말씀하신 날짜({said})가 계획 날짜와 달라요. 아래 날짜가 맞는지 꼭 확인해 주세요."
+NOTE_REGION_GUESS = "{names} 질문에 없던 지역이에요. AI가 정했으니 맞는지 확인해 주세요."
+NOTE_DAYS_GUESS = "행사 날짜({span})는 말씀하신 것이 아니라 AI가 정했어요. 맞는지 확인해 주세요."
+NOTE_FOREIGN = "이 데이터는 내국인만 셉니다. 외국인 방문객은 들어 있지 않아요."
+NOTE_EFFECT_ONLY = (
+    "무엇이 달라졌는지 말씀하지 않으셔서 방문인구(다녀간 사람 수)로 봅니다. "
+    "매출을 보려면 «계획 고치기»에서 바꾸세요."
+)
+NOTE_NO_PERIOD = (
+    "기간을 말씀하지 않으셔서 이렇게 잡았어요: {start} ~ {end}. 다른 기간은 «계획 고치기»에서 바꾸세요."
+)
+NOTE_SEASON = "{word} {months}로 봅니다."
+NOTE_PLACE = "«{place}»만 따로 볼 수는 없어서 {where} 전체로 봅니다."
+NOTE_SALES_CARD = "«매출»을 카드 매출로 봅니다. 식당·카페 매출만 보려면 외식업 포스 데이터로 바꿀 수 있어요."
+NOTE_PEOPLE = (
+    "사람 수를 방문인구(다녀간 사람)로 봅니다. 사는 사람·일하는 사람은 거주·근무인구로 바꿀 수 있어요."
+)
 REVIEW_GO_RUN = "이 계획으로 분석"
 REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없습니다."
 

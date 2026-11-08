@@ -119,7 +119,9 @@ def sidebar() -> None:
                 st.error(str(e))
             else:
                 draft = draft_from_revisit(plan)
-                ss.pop("plan_seconds", None)  # 불러온 계획이라 AI 계획 시간이 없음
+                # 불러온 계획이라 AI 계획 시간·기록이 없음 (전엔 앞 AI 계획의 «n번 고쳤고»가 남았음)
+                for k in ("plan_seconds", "loop", "session", "said"):
+                    ss.pop(k, None)
                 ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
                 ss.bundle_pref = plan.bundle
                 st.toast(msg.REVISIT_LOADED)
@@ -159,6 +161,7 @@ def sidebar() -> None:
                 + ("" if read_env(KEY_OF[options[m]["provider"]]) else msg.SETTING_MODEL_NO_KEY)
             ),
             key="model",
+            placeholder=msg.FORM_PICK,  # 기본값 «Choose an option»이 화면 읽기에 영어로 나왔음 (2026-11-08)
         )
         with st.expander(msg.CLEAR_RUNS):
             st.caption(msg.CLEAR_RUNS_CONFIRM)

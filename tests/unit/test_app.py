@@ -436,3 +436,71 @@ def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monk
     next(b for b in at.button if b.label == msg.FILTER_CLEAR).click().run(timeout=30)
     assert not at.session_state.draft.filters
     assert not any(msg.FILTER_BY_AI in c.value for c in at.caption)
+
+
+# ---------------------------------------------------------------- «AI가 정한 것» 안내 (2026-11-08)
+
+
+def _fake_submit(monkeypatch, plan: dict):
+    """AI 대신 plan_check → submit_plan을 차례로 부르는 가짜 (API 호출·비용 없음)."""
+    from types import SimpleNamespace as NS
+
+    def use(name, i):
+        tool = NS(type="tool_use", id=f"tu_{name}_{i}", name=name, input=plan)
+        return NS(content=[tool], stop_reason="tool_use", usage=NS(input_tokens=1, output_tokens=1))
+
+    class Fake:
+        def __init__(self):
+            self.messages, self.replies = self, [use("plan_check", 0), use("submit_plan", 1)]
+
+        def create(self, **_):
+            return self.replies.pop(0)
+
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: Fake())
+
+
+STATUS_PLAN = {
+    "kind": "status", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+    "targets": [{"emd_nm": "애월읍", "start": "2024-01-01", "end": "2024-06-30"}], "period_range": None,
+    "direction": "two", "commercial": False, "rain_use": False, "filters": [],
+}  # fmt: skip
+
+
+def _ask_ai(at, question):
+    at.text_area(key="question").set_value(question)
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    return at
+
+
+def test_AI가_기간을_정한_현황_계획은_확인_화면에서_알린다(monkeypatch):
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    at = _ask_ai(_start(), "애월 카페 손님 요즘 어때")
+    assert not at.exception and at.session_state.step == "review"
+    warn = " ".join(w.value for w in at.warning)
+    assert msg.NOTE_TITLE in warn
+    assert r"이렇게 잡았어요: 2024-01-01 \~ 2024-06-30." in warn  # «~»는 취소선 방지
+    assert "«카페»만이 아니라 애월읍 전체의 방문인구를 봅니다" in warn
+
+
+def test_질문에_다_있으면_AI가_정한_것_안내가_없다(monkeypatch):
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    at = _ask_ai(_start(), "애월읍 방문객 2024년 상반기 추이")
+    assert at.session_state.step == "review"
+    assert not any(msg.NOTE_TITLE in w.value for w in [*at.warning, *at.caption])
+
+
+def test_재방문_코드로_불러온_계획에는_앞_AI_계획의_안내와_기록이_남지_않는다(monkeypatch):
+    """전에는 재방문 코드로 불러와도 앞 AI 계획 기록(loop)이 남아 «AI가 계획을 n번 고쳤고»가 떴음."""
+    from oreum.report.revisit import RevisitPlan, encode, format_code
+
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    at = _ask_ai(_start(), "애월 카페 손님 요즘 어때")
+    assert any(msg.NOTE_TITLE in w.value for w in at.warning)
+    plan = RevisitPlan(
+        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
+        start=date(2024, 11, 28), length=4, rules_version=1, seed=20261120,
+    )  # fmt: skip
+    at.sidebar.text_input[0].set_value(format_code(encode(plan))).run(timeout=30)
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert not at.exception and "loop" not in at.session_state
+    assert not any(msg.NOTE_TITLE in w.value for w in [*at.warning, *at.caption])
