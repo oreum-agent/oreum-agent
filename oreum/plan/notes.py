@@ -15,9 +15,10 @@ AI에게 적게 하지 않고 코드가 질문과 계획을 견줘 찾습니다.
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Literal
 
 from oreum.plan.check import EFFECT_KINDS
@@ -31,14 +32,36 @@ BIZ_WORDS = [
     "한식", "중식", "일식", "양식", "분식", "카페", "커피", "치킨", "피자", "햄버거", "베이커리",
     "빵집", "제과", "횟집", "해산물", "고깃집", "흑돼지", "주점", "술집", "호프", "숙박", "호텔",
     "펜션", "편의점", "마트",
-    "면세점", "미용", "약국",
+    "면세점", "미용", "약국", "정육점", "철물점", "꽃집",
 ]  # fmt: skip
 _BIZ = re.compile(rf"({'|'.join(BIZ_WORDS)})(?!\s*(?:거리|길|골목|축제|페스티벌|행사|박람회|투어))")
 # 같은 업종을 가리키는 말 (좁히기에 «카페»가 있으면 질문의 «커피»는 빠진 것이 아님)
 _BIZ_SAME = [
     {"카페", "커피"}, {"빵집", "베이커리", "제과"}, {"주점", "술집", "호프"}, {"숙박", "호텔", "펜션"},
-    {"고깃집", "흑돼지"}, {"횟집", "해산물"},
+    {"고깃집", "흑돼지"}, {"횟집", "해산물"}, {"중식", "중국집"}, {"편의점", "마트"},
 ]  # fmt: skip
+# 목록에 없는 업종은 끝말로 찾음 («국밥집», «옷가게», «정육점»). 앞에 한글이 붙은 낱말 전체만.
+# 예외: «모집·편집» 같은 낱말, «우리 가게·동네 식당»처럼 업종이 아닌 앞말,
+# «한식당»처럼 목록 낱말이 든 것(중복)
+_BIZ_SUFFIX = re.compile(
+    r"(?<![가-힣])([가-힣]{1,6}?)(집|식당|가게|전문점|음식점)"
+    r"(?=들|이|은|는|을|를|에|의|도|만|과|와|이랑|사장|매출|장사|손님|쪽|[^가-힣]|$)"
+)
+_BIZ_SUFFIX_STOP = {
+    "모", "수", "편", "채", "밀", "결", "소", "시", "처갓", "우리", "그", "이", "저", "동네", "근처",
+    "주변", "모든", "여러", "작은", "큰", "새", "아는", "단골", "일반", "개인", "맛", "밥", "가게",
+    "남의", "옆", "앞", "뒤", "우리동네", "요즘", "다른", "어느", "무슨",
+}  # fmt: skip
+# 목록에 없는 작은 장소도 끝말로 («성산항», «새별오름», «가시리마을», «노형오거리»)
+_PLACE_SUFFIX = re.compile(
+    r"(?<![가-힣])([가-힣]{2,6}?)(항|오름|마을|거리)"
+    r"(?=에서|에|의|은|는|을|를|과|이|도|근처|앞|주변|쪽|일대|[^가-힣]|$)"
+)
+_PLACE_SUFFIX_STOP = ("사", "조", "먹", "볼", "즐길", "놀", "일", "살", "깃", "우리", "이야기", "구경", "할")
+# «10월 둘째 주». 주를 세는 법이 여럿이라 어느 하나에 들면 맞다고 봄
+# (1~7일 단위 / 1일이 든 월~일 주부터 / 첫 월요일부터)
+_WEEK = re.compile(r"(\d{1,2})\s*월\s*(첫|둘|셋|넷|다섯|마지막)\s*(?:째|번째)?\s*주")
+_NTH = {"첫": 1, "둘": 2, "셋": 3, "넷": 4, "다섯": 5}
 _FOREIGN = re.compile(r"외국인|해외|중국인?\s*(?:관광객|단체)|중국\s*단체|일본인|인바운드")
 # 끝이 열린 말 («~부터», «문 연 뒤로», «이후로»).
 # 실제 AI 기록 S-16: «9/2 문 열었는데 그 뒤로» → 끝날을 AI가 정함 (9/30 또는 12/31)
@@ -145,6 +168,74 @@ def _spans(draft: PlanDraft) -> str:
     return ", ".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in draft.targets)
 
 
+def _biz_found(said: str) -> list[str]:
+    """질문 속 업종 말 (목록 + 끝말). 끝말로 찾은 것은 목록 낱말이 들어 있으면 뺍니다 («한식당»→«한식»)."""
+    words = list(dict.fromkeys(_BIZ.findall(said)))
+    for core, suffix in _BIZ_SUFFIX.findall(said):
+        word = core + suffix
+        if core in _BIZ_SUFFIX_STOP or any(w in word for w in BIZ_WORDS) or word in words:
+            continue
+        words.append(word)
+    return words
+
+
+def _place_found(said: str) -> str | None:
+    m = _PLACE_WORDS.search(said)
+    if m:
+        return m.group()
+    for core, suffix in _PLACE_SUFFIX.findall(said):
+        if suffix == "항" and (core.endswith(("사", "조")) or len(core) < 2):  # «주의사항»·«조항»
+            continue
+        if suffix == "거리" and core.endswith(_PLACE_SUFFIX_STOP):  # «먹거리»·«볼거리»
+            continue
+        if core in ("우리", "이", "그", "저", "다른", "어느"):
+            continue
+        return core + suffix
+    return None
+
+
+def _week_windows(year: int, month: int, nth: str) -> list[tuple[date, date]]:
+    """«{month}월 {nth}째 주»로 읽을 수 있는 7일 구간들. 그 달에 없는 주(«다섯째 주»가 없는 달)는 빈 목록."""
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    week = timedelta(days=7)
+    if nth == "마지막":
+        mon_last = last - timedelta(days=last.weekday())
+        full_last = mon_last - week if mon_last + timedelta(days=6) > last else mon_last
+        return [(last - timedelta(days=6), last), (mon_last, mon_last + timedelta(days=6)),
+                (full_last, full_last + timedelta(days=6))]  # fmt: skip
+    n = _NTH[nth]
+    out = []
+    block = first + week * (n - 1)  # 1~7일, 8~14일 …
+    if block <= last:
+        out.append((block, min(block + timedelta(days=6), last)))
+    mon1 = first - timedelta(days=first.weekday()) + week * (n - 1)  # 1일이 든 월~일 주부터
+    if mon1 <= last:
+        out.append((mon1, mon1 + timedelta(days=6)))
+    full = first + timedelta(days=(7 - first.weekday()) % 7) + week * (n - 1)  # 첫 월요일부터
+    if full <= last:
+        out.append((full, full + timedelta(days=6)))
+    return out
+
+
+def _week_check(draft: PlanDraft, said: str) -> tuple[str, list[tuple[date, date]], bool] | None:
+    """(«10월 둘째 주», 읽을 수 있는 구간들, 계획이 그중 하나 안에 드는가).
+    주 표현이 없거나 셀 수 없으면 None."""
+    m = _WEEK.search(said)
+    if not m or not draft.targets:
+        return None
+    month, nth = int(m.group(1)), m.group(2)
+    if not 1 <= month <= 12:
+        return None
+    years, _ = _said_dates(said)
+    year = next(iter(years)) if len(years) == 1 else draft.targets[0].start.year  # «작년»은 계획의 해
+    wins = _week_windows(year, month, nth)
+    if not wins:
+        return None
+    ok = all(any(a <= t.start and t.end <= b for a, b in wins) for t in draft.targets)
+    return re.sub(r"\s+", " ", m.group()), wins, ok
+
+
 def _full_months(draft: PlanDraft) -> bool:
     return all(t.start.day == 1 and (t.end + timedelta(days=1)).day == 1 for t in draft.targets)
 
@@ -170,7 +261,14 @@ def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
     if guessed:
         names = ", ".join(guessed)
         notes.append(Note("warn", msg.NOTE_REGION_GUESS.format(names=_josa(names, "은는"))))
-    if draft.kind in EFFECT_KINDS and draft.targets and not _full_months(draft) and not _DAY.search(said):
+    week = _week_check(draft, said)
+    if week and not week[2]:
+        cands = " 또는 ".join(f"{a} ~ {b}" for a, b in dict.fromkeys(week[1]))
+        notes.append(
+            Note("warn", msg.NOTE_WEEK_MISMATCH.format(week=week[0], cands=cands, span=_spans(draft)))
+        )
+    elif (draft.kind in EFFECT_KINDS and draft.targets and not week and not _full_months(draft)
+          and not _DAY.search(said)):  # fmt: skip
         notes.append(Note("warn", msg.NOTE_DAYS_GUESS.format(span=_spans(draft))))
 
     # 1. 업종을 말했는데 좁히지 않음 (허브 데이터라 못 좁힘 / 맞는 칸이 없어 AI가 거르기를 뺌)
@@ -179,12 +277,22 @@ def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
     def covered(w: str) -> bool:
         return any(x in kept for x in next((g for g in _BIZ_SAME if w in g), {w}))
 
-    missed = list(dict.fromkeys(w for w in _BIZ.findall(said) if not covered(w)))
+    def covered_any(w: str) -> bool:  # 끝말로 찾은 «국밥집»은 좁히기 «국밥»이면 넣은 것
+        core = re.sub(r"(집|식당|가게|전문점|음식점)$", "", w)
+        return covered(w) or (
+            bool(core) and any(core in f.contains or f.contains in core for f in draft.filters)
+        )
+
+    missed = [w for w in _biz_found(said) if not covered_any(w)]
     if missed:
         words = "·".join(f"«{w}»" for w in missed)
-        text = msg.NOTE_BIZ_HUB if _biz_column(ds) is None else msg.NOTE_BIZ_CENTER
+        if _biz_column(ds) is None:
+            text = msg.NOTE_BIZ_HUB
+        else:  # 이미 다른 조건으로 좁혔으면 «전체 업종»이 아님 (화면 확인에서 찾음)
+            text = msg.NOTE_BIZ_PARTIAL if draft.filters else msg.NOTE_BIZ_CENTER
+        kept_txt = "·".join(f"«{f.contains}»" for f in draft.filters)
         notes.append(Note("warn", text.format(words=words, words_ro=_josa(words, "으로"), where=where,
-                                              metric=metric)))  # fmt: skip
+                                              metric=metric, kept=kept_txt)))  # fmt: skip
 
     # 2. 끝이 열린 말(«~부터», «문 연 뒤로»)만 있고 끝날이 없음 → 끝날을 AI가 정함
     #    (규칙: «~부터»는 그 달 말일까지. 계속하는 사업이면 한 달짜리 행사로 판정됨)
@@ -213,9 +321,11 @@ def plan_notes(draft: PlanDraft, said: str) -> list[Note]:
                 )
 
     # 6. 읍면동보다 작은 곳은 따로 볼 수 없어 그 읍면동 전체
-    place = _PLACE_WORDS.search(said)
+    place = _place_found(said)
     if place and draft.targets:
-        notes.append(Note("info", msg.NOTE_PLACE.format(place=place.group(), where=where)))
+        notes.append(Note("info", msg.NOTE_PLACE.format(place=place, where=where)))
+    if week and week[2]:  # 주를 세는 법이 여럿이라 어떻게 읽었는지 알림
+        notes.append(Note("info", msg.NOTE_WEEK_READ.format(week=week[0], span=_spans(draft))))
 
     # 7. «매출»을 카드 매출로 (외식업 포스도 있음)
     if _SALES.search(said) and draft.metric_id.startswith("card") and "카드" not in said:

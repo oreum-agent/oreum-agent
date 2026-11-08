@@ -76,7 +76,10 @@ def test_좁혔으면_업종_안내가_없다_여러_업종이면_빠진_것만(
                filters=(("biz_mid_nm", "한식"),))  # fmt: skip
     assert _texts(d, "애월읍 한식 매출 2026년 상반기") == []
     got = _texts(d, "애월읍 한식·카페 매출 2026년 상반기", "warn")
-    assert len(got) == 1 and "«카페»" in got[0] and "«한식»" not in got[0]
+    assert got == [
+        "«카페»로 따로 좁히지 않았어요. 지금은 애월읍의 «한식»만 봅니다. "
+        "«업종 등으로 좁히기»에서 바꿀 수 있어요."
+    ]
 
 
 @pytest.mark.parametrize("said", ["애월 카페거리 방문객 2024년", "한림 카페 골목 방문객 2024년"])
@@ -201,10 +204,9 @@ def test_달_전체_사업이나_날을_말한_행사는_날짜_추측_안내가
     week = _draft(
         kind="multi", targets=(("서홍동", "2025-10-06", "2025-10-12"), ("동홍동", "2025-10-06", "2025-10-12"))
     )
-    got = _texts(week, "작년 10월 둘째 주에 서홍동 동홍동 올레 축제 방문객")
-    assert any(
-        "행사 날짜(2025-10-06 ~ 2025-10-12)는 말씀하신 것이 아니라" in t for t in got
-    )  # 실제 AI 기록 S-11
+    got = _texts(week, "작년 10월 둘째 주에 서홍동 동홍동 올레 축제 방문객")  # 실제 AI 기록 S-11
+    assert not any("AI가 정했어요" in t or "그 주가 아니에요" in t for t in got)
+    assert any(t.startswith("«10월 둘째 주»를 이렇게 봤어요: 2025-10-06 ~ 2025-10-12.") for t in got)
 
 
 def test_부터_뒤에_끝날을_말했으면_끝날_안내가_없다():
@@ -270,3 +272,160 @@ def test_노란_안내가_회색보다_앞에_온다():
 )  # fmt: skip
 def test_받침에_맞는_조사(word, pair, want):
     assert _josa(word, pair) == want
+
+
+# ---------------------------------------------------------------- 끝말로 찾는 업종·장소 (한계 보완)
+
+
+@pytest.mark.parametrize(
+    ("said", "word"),
+    [("화북동 국밥집 매출 2024년", "«국밥집»"), ("일도1동 옷가게들 2024년 손님", "«옷가게»"),
+     ("노형 정육점 매출 2024년", "«정육점»"), ("연동 중국집 사장님들 2024년 매출", "«중국집»"),
+     ("애월 떡집이 2024년에 장사 잘됐나", "«떡집»"), ("한림 꽃집 2024년 매출", "«꽃집»"),
+     ("삼도2동 고기식당 2024년 매출", "«고기식당»"), ("함덕 해장국전문점 2024년 매출", "«해장국전문점»")],
+)  # fmt: skip
+def test_목록에_없는_업종도_끝말로_찾는다(said, word):
+    assert any(word in t for t in _texts(_draft(), said, "warn"))
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["애월 상인회 회원 모집 효과 2024년 방문객", "우리 가게 매출 2024년 애월", "동네 식당 매출 2024년 애월",
+     "애월 맛집 2024년 방문객", "애월 한식당 매출 2024년", "애월 일식집 2024년 매출",
+     "애월 2024년 사진 편집 행사 방문객", "애월 식당 매출 2024년", "애월 가게 매출 2024년",
+     "애월 2024년 집중 홍보 방문객", "애월 2024년 집회 방문객"],
+)  # fmt: skip
+def test_업종이_아닌_집_가게_식당은_업종으로_보지_않는다(said):
+    """«모집·편집·집중», «우리 가게·동네 식당·맛집»은 업종이 아님. «한식당»은 목록의 «한식»으로 한 번만."""
+    got = [t for t in _texts(_draft(), said) if "업종으로 나눌 수 없어서" in t]
+    assert all("«한식»" in t or "«일식»" in t for t in got), got
+
+
+def test_끝말_업종을_좁혔으면_빠진_것으로_보지_않는다():
+    d = _draft(ds="center:1-19", metric="pos_amt", period="M",
+               targets=(("화북동", "2024-01-01", "2024-06-30"),),
+               filters=(("biz_small_nm", "국밥"),))  # fmt: skip
+    assert not any("좁히지 않아서" in t for t in _texts(d, "화북동 국밥집 매출 2024년 상반기"))
+    d = _draft(ds="center:1-19", metric="pos_amt", period="M",
+               targets=(("연동", "2024-01-01", "2024-06-30"),),
+               filters=(("biz_mid_nm", "중식"),))  # fmt: skip
+    assert not any("좁히지 않아서" in t for t in _texts(d, "연동 중국집 매출 2024년 상반기"))
+
+
+@pytest.mark.parametrize(
+    ("said", "place"),
+    [("성산항에서 2024년 7월 행사 방문객", "«성산항»"), ("새별오름 2024년 3월 불놀이 방문객", "«새별오름»"),
+     ("가시리마을 2024년 축제 방문객", "«가시리마을»"), ("노형오거리 2024년 방문객", "«노형오거리»"),
+     ("애월 카페거리 2024년 방문객", "«카페거리»")],
+)  # fmt: skip
+def test_목록에_없는_작은_장소도_끝말로_찾는다(said, place):
+    assert any(f"{place}만 따로 볼 수는 없어서" in t for t in _texts(_draft(), said, "info"))
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["애월 먹거리 축제 2024년 방문객", "애월 볼거리 2024년 방문객", "애월 주의사항 안내 2024년 방문객",
+     "애월 2024년 방문객 오름으로 볼 수 있어?", "애월 우리마을 2024년 방문객", "애월 2024년 결항 뒤 방문객",
+     "애월 2024년 거리두기 뒤 방문객"],
+)  # fmt: skip
+def test_장소가_아닌_끝말은_장소로_보지_않는다(said):
+    """«먹거리·볼거리», «주의사항·결항», 앱 이름 «오름», «우리마을», «거리두기»는 장소가 아님."""
+    assert not any("따로 볼 수는 없어서" in t for t in _texts(_draft(), said))
+
+
+# ---------------------------------------------------------------- «N째 주»
+
+
+def _week_draft(start, end, kind="single", name="서홍동"):
+    return _draft(kind=kind, targets=((name, start, end),))
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [("2025-10-08", "2025-10-14"),  # 8~14일
+     ("2025-10-06", "2025-10-12"),  # 1일이 든 월~일 주의 다음 주
+     ("2025-10-13", "2025-10-19"),  # 첫 월요일(10/6)부터 센 둘째 주
+     ("2025-10-11", "2025-10-12")],  # 그 주 안의 주말만
+)  # fmt: skip
+def test_셀_수_있는_어느_방식으로든_그_주이면_맞다고_본다(start, end):
+    got = _texts(_week_draft(start, end), "2025년 10월 둘째 주 서홍동 올레 축제 방문객")
+    assert not any("그 주가 아니에요" in t or "AI가 정했어요" in t for t in got)
+    assert any(t.startswith("«10월 둘째 주»를 이렇게 봤어요") for t in got)
+
+
+def test_그_주가_아니면_후보와_함께_알린다():
+    got = _texts(
+        _week_draft("2025-10-20", "2025-10-26"), "2025년 10월 둘째 주 서홍동 올레 축제 방문객", "warn"
+    )
+    assert (
+        len(got) == 1 and "말씀하신 «10월 둘째 주»는 보통" in got[0] and "2025-10-08 ~ 2025-10-14" in got[0]
+    )
+
+
+@pytest.mark.parametrize(
+    ("said", "start", "end", "ok"),
+    [("2024년 2월 마지막 주 애월 행사 방문객", "2024-02-23", "2024-02-29", True),  # 윤년 마지막 7일
+     ("2024년 2월 마지막 주 애월 행사 방문객", "2024-02-26", "2024-03-03", True),  # 마지막 날이 든 월~일 주
+     ("2024년 2월 마지막 주 애월 행사 방문객", "2024-02-12", "2024-02-18", False),
+     ("2024년 12월 첫째 주 애월 행사 방문객", "2024-11-25", "2024-12-01", True),  # 달을 넘는 월~일 주
+     ("2024년 12월 첫 주 애월 행사 방문객", "2024-12-01", "2024-12-07", True)],
+)  # fmt: skip
+def test_마지막_주와_달을_넘는_첫째_주(said, start, end, ok):
+    got = _texts(_week_draft(start, end, name="애월읍"), said)
+    assert any("그 주가 아니에요" in t for t in got) is not ok
+
+
+def test_그_달에_없는_다섯째_주나_달이_없는_주는_확인하지_않는다():
+    """2025년 2월은 다섯째 주가 없음 → 맞는지 셀 수 없으니 «AI가 정했어요»로만. 달 없는 «둘째 주»도."""
+    got = _texts(
+        _week_draft("2025-02-24", "2025-02-28", name="애월읍"), "2025년 2월 다섯째 주 애월 행사 방문객"
+    )
+    assert not any("그 주가 아니에요" in t for t in got)
+    got = _texts(_week_draft("2025-02-10", "2025-02-16", name="애월읍"), "애월 둘째 주 행사 2025년 방문객")
+    assert any("AI가 정했어요" in t for t in got)
+
+
+def test_작년_같은_말이면_계획의_해로_센다():
+    got = _texts(_week_draft("2025-10-06", "2025-10-12"), "작년 10월 둘째 주 서홍동 축제 방문객")
+    assert not any("그 주가 아니에요" in t for t in got)
+
+
+# ---------------------------------------------------------------- 이상한 입력·모든 질문에 견딤
+
+
+def _all_questions() -> list[str]:
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    qs = []
+    for f in [*root.glob("golden/*_cases.jsonl"), *root.glob("holdout/cases*.jsonl")]:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            c = json.loads(line)
+            qs += [c.get("question", ""), *c.get("replies", [])]
+    return [q for q in qs if q]
+
+
+ODD = [
+    "", " ", "???", "hello world 2024", "🙂🙂 애월", "[수치]원 들인 행사 효과", "1월 2월 3월 4월 5월 6월 7월",
+    "애월" * 500, "0월 13월 32일 둘째 주", "13월 둘째 주", "2월 30일부터", "~~~",
+    "부터 부터 뒤로", "집 집 집",
+]  # fmt: skip
+DRAFTS = [
+    _draft(),
+    _draft(kind="single", targets=(("대정읍", "2024-11-28", "2024-12-01"),)),
+    _draft(kind="staggered",
+           targets=(("구좌읍", "2024-03-01", "2024-03-31"), ("성산읍", "2024-04-01", "2024-04-30"))),
+    _draft(ds="center:1-19", metric="pos_amt", period="M", targets=(("애월읍", "2024-01-01", "2024-06-30"),),
+           filters=(("biz_mid_nm", "한식"),)),
+]  # fmt: skip
+
+
+def test_어떤_질문과_계획에도_오류_없이_문구가_온전하다():
+    for said in [*_all_questions(), *ODD]:
+        for d in DRAFTS:
+            for n in plan_notes(d, said):
+                assert n.level in ("warn", "info") and n.text
+                assert not any(x in n.text for x in ("{", "}", "(으)", "을(를)", "은(는)", "None", "[]")), (
+                    n.text
+                )

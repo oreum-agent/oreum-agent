@@ -504,3 +504,74 @@ def test_재방문_코드로_불러온_계획에는_앞_AI_계획의_안내와_�
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert not at.exception and "loop" not in at.session_state
     assert not any(msg.NOTE_TITLE in w.value for w in [*at.warning, *at.caption])
+
+
+CENTER_PLAN = {
+    **STATUS_PLAN, "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+    "filters": [{"column": "biz_mid_nm", "contains": "한식"}],
+}  # fmt: skip
+
+
+def _fix_plan(at):
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert at.session_state.step == "ask"
+    return at
+
+
+def _resubmit(at):
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    return at
+
+
+def _notes_shown(at) -> bool:
+    return any(msg.NOTE_TITLE in w.value for w in at.warning)
+
+
+def test_계획_고치기에서_그대로_다시_내면_안내와_좁히기가_남는다(monkeypatch):
+    """전에는 폼을 거치면 좁히기(«한식»)가 말없이 사라지고 «AI가 정한 것» 안내도 사라졌음."""
+    _fake_submit(monkeypatch, {**CENTER_PLAN, "filters": []})
+    at = _ask_ai(_start(), "애월 카페 매출 요즘 어때")
+    assert _notes_shown(at)
+    at = _resubmit(_fix_plan(at))
+    assert _notes_shown(at), "값을 바꾸지 않았으면 AI가 정한 기간 안내가 남아야 함"
+    at = _resubmit(_fix_plan(at))  # 두 번 연속 고쳐도
+    assert _notes_shown(at)
+
+
+def test_계획_고치기를_거쳐도_좁히기를_잃지_않는다(monkeypatch):
+    _fake_submit(monkeypatch, CENTER_PLAN)
+    at = _ask_ai(_start(), "애월 한식 매출 2024년 상반기")
+    assert [f.contains for f in at.session_state.draft.filters] == ["한식"]
+    at = _resubmit(_fix_plan(at))
+    assert [f.contains for f in at.session_state.draft.filters] == ["한식"]
+    assert any(msg.FILTER_BY_AI in c.value for c in at.caption)  # AI가 넣은 조건이라는 알림도 남음
+
+
+def test_폼에서_지역을_바꾸면_사용자가_정한_계획으로_보고_안내를_내린다(monkeypatch):
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    at = _fix_plan(_ask_ai(_start(), "애월 카페 손님 요즘 어때"))
+    at.multiselect(key="f_regions").set_value(["한림읍"]).run(timeout=30)
+    at = _resubmit(at)
+    assert [t.emd_nm for t in at.session_state.draft.targets] == ["한림읍"]
+    assert not _notes_shown(at)
+
+
+def test_폼에서_데이터를_바꾸면_좁히기를_빼고_알린다(monkeypatch):
+    _fake_submit(monkeypatch, CENTER_PLAN)
+    at = _fix_plan(_ask_ai(_start(), "애월 한식 매출 2024년 상반기"))
+    hub = next(o for o in at.selectbox(key="f_metric").options if "유동인구" in o and "방문인구" in o)
+    at.selectbox(key="f_metric").set_value(hub).run(timeout=30)
+    at = _resubmit(at)
+    assert at.session_state.draft.filters == []
+    assert any("좁히기 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
+    at.run(timeout=30)  # 한 번만 알림
+    assert not any("좁히기 조건" in w.value for w in at.warning)
+
+
+def test_새_AI_질문이면_앞_계획의_기억을_버린다(monkeypatch):
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    at = _fix_plan(_ask_ai(_start(), "애월 카페 손님 요즘 어때"))
+    assert "ai_plan" in at.session_state
+    next(b for b in at.sidebar.button if b.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert "ai_plan" not in at.session_state and "keep_filters" not in at.session_state
