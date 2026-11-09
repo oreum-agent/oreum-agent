@@ -15,7 +15,7 @@ from oreum.data import bundle, refs
 from oreum.rules import Rules
 from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem
 from oreum.schema.spec import SpecDataset
-from oreum.spec import load_spec
+from oreum.spec import filter_columns, get_spec, load_spec, series, series_ids, series_name, version_months
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
 HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:613": 64, "hub:612": 0}  # 허브 API 실측 (데이터 설계 3장)
@@ -45,14 +45,6 @@ def _data_end(ds: SpecDataset, today: date) -> date:
     if ds.period == "M":
         return _month_start(today) - timedelta(days=1)
     return today - timedelta(days=1)
-
-
-def _newer_version(ds: SpecDataset) -> SpecDataset | None:
-    """끝난 _v01 데이터의 _v02 (예: 카드 이용 현황(읍면동)_v01 → _v02). 없으면 None."""
-    if not ds.name_ko.endswith("_v01"):
-        return None
-    name = ds.name_ko[: -len("_v01")] + "_v02"
-    return next((d for d in load_spec() if d.name_ko == name), None)
 
 
 LEVEL_KO = {"station": "정류소", "grid": "격자", "observatory": "관측소", "none": "지역 구분 없음"}
@@ -105,6 +97,60 @@ def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | No
     return len(days) * HUB_CALLS_PER_DAY.get(ds.id, 0)
 
 
+SHORT_EVENT_SHARE = 0.5  # 사건 일수가 묶이는 달 일수의 이 비율보다 적으면 «효과가 묻힐 수 있음» 주의
+
+
+def center_alternatives(metric_id: str, start: date, end: date, today: date, period: str = "D") -> list[str]:
+    """그 기간을 덮는, 같은 지표의 센터 데이터 계열 (판은 한 계열, 계열마다 가장 새 판 id 하나).
+    내장 허브(내국인)와 같은 뜻이 되게 외국인 데이터는 뺍니다. 명세에서 찾습니다.
+    쓰는 곳: 달 단위 주의의 일 단위 대안, 인터넷 보충이 꺼졌을 때 허브 대신 센터 CSV (2026-11-09:
+    2025년 방어축제를 인터넷 보충 켜기로만 안내하고 센터 유동인구 CSV는 말하지 않았음)."""
+    out: list[str] = []
+    for d in load_spec():
+        if not (d.source == "center" and d.period == period and metric_id in d.metrics
+                and "외국인" not in d.name_ko and analyzable(d)):  # fmt: skip
+            continue
+        members = series(d.id)
+        if members[-1].id in out:
+            continue
+        starts = [m.available_from for m in members if m.available_from]
+        last = max(_data_end(m, today) for m in members)
+        if starts and date.fromisoformat(f"{min(starts)}-01") <= start and end <= last:
+            out.append(members[-1].id)
+    return out
+
+
+def _daily_visit(start: date, end: date, specs: dict, coverage, today: date) -> list[str]:
+    """그 기간을 일 단위로 볼 수 있는 내국인 방문인구 데이터 (내장 허브를 먼저)."""
+    hub = [HUB_ALT] if coverage and coverage[0] <= start and end <= coverage[1] else []
+    return hub + center_alternatives("pop_visit", start, end, today)
+
+
+def _monthly(draft: PlanDraft, effect: bool, specs: dict, coverage, today: date, add) -> None:
+    """월 단위 데이터에 날짜(일)로 정한 기간: 달로 묶임을 알리고, 짧은 사건이면 효과가 묻힐 수 있음을 알림.
+    예전엔 화면만 «달로 묶어 봅니다»를 띄워 AI는 몰랐고, 4일 축제가 두 달 합계에 묻힌다는 말도 없었음
+    (2026-11-09)."""
+    a, b = min(t.start for t in draft.targets), max(t.end for t in draft.targets)
+    if a == _month_start(a) and b == _month_end(b):
+        return
+    span = f"{a.year}년 {a.month}월 ~ {b.year}년 {b.month}월"
+    short = [
+        ((t.end - t.start).days + 1, (_month_end(t.end) - _month_start(t.start)).days + 1)
+        for t in draft.targets
+        if (t.end - t.start).days + 1
+        < SHORT_EVENT_SHARE * ((_month_end(t.end) - _month_start(t.start)).days + 1)
+    ]
+    if effect and short:
+        days, whole = short[0]
+        alt = _daily_visit(a, b, specs, coverage, today)
+        tail = " 사건 기간만 보려면 일 단위인 방문인구로 바꿔 보세요" if alt else ""
+        add("MONTHLY_SHORT_EVENT", "warn", "targets",
+            f"월 단위 데이터라 {span} 전체로 봅니다. 사건 {days}일이 {whole}일 합계에 섞여 효과가 작게 "
+            f"보일 수 있습니다.{tail}", alt)  # fmt: skip
+    else:
+        add("MONTHLY_ROUNDED", "warn", "targets", f"월 단위 데이터라 날짜는 달로 묶어 {span} 전체로 봅니다")
+
+
 def plan_check(
     draft: PlanDraft,
     rules: Rules,
@@ -129,13 +175,22 @@ def plan_check(
     for ds_id in draft.dataset_ids:
         if ds_id not in specs:
             add("UNKNOWN_DATASET", "error", "dataset_ids", f"명세 사전에 없는 데이터: {ds_id}")
-        else:
+        elif not any(series(d.id)[-1].id == series(ds_id)[-1].id for d in datasets):
+            # 같은 계열의 판(v01·v02)을 둘 다 넣어도 한 번만 봄: 파일 수·주의가 두 번 세이지 않게 (P-20 실측)
             datasets.append(specs[ds_id])
     if datasets and not any(draft.metric_id in d.metrics for d in datasets):
         add("UNKNOWN_DATASET", "error", "metric_id", f"고른 데이터에 지표 {draft.metric_id}가 없습니다")
     for i, f in enumerate(draft.filters):
-        dims = {c.en: c.ko for d in datasets if d.source == "center" for c in d.columns if c.role == "dim"}
-        if f.column not in dims:
+        dims = {}  # 판이 나뉜 데이터는 모든 판에 있는 칸만 (이어 붙일 때 한 판에 칸이 없으면 못 좁힘)
+        for d in datasets:
+            per = [{c.en: c.ko for c in filter_columns(get_spec(i))} for i in series_ids([d.id])]
+            dims |= {k: v for k, v in per[0].items() if all(k in x for x in per)}
+        regional = {c.en: c.ko for d in datasets for c in d.columns if c.role in ("region", "region_attr")}
+        if f.column in regional:  # 시군구 등으로 좁히면 비교 지역이 빠져 효과 판정이 틀어짐 (2026-11-09)
+            msg = (f"«{regional[f.column]}»은 지역 칸이라 좁힐 수 없습니다 (비교 지역까지 빠집니다). "
+                   "지역은 targets로 정하세요")  # fmt: skip
+            add("FILTER_REGION", "error", f"filters[{i}]", msg)
+        elif f.column not in dims:
             choices = (
                 ", ".join(f"{ko}({en})" for en, ko in dims.items())
                 or "없음 (허브 데이터는 거를 칸이 없습니다)"
@@ -165,16 +220,29 @@ def plan_check(
             add("NOT_REGIONAL", "error", "dataset_ids",
                 f"{d.name_ko}는 {why}라 지역을 견줄 수 없습니다. 읍면동 단위 데이터를 골라 주세요",
                 [HUB_ALT])  # fmt: skip
-        first = date.fromisoformat(f"{d.available_from}-01") if d.available_from else None
-        last = _data_end(d, today)
+        # 판(_v01·_v02)은 한 계열로: 계열의 첫 판 시작 ~ 마지막 판 끝 (oreum.spec.series)
+        members = series(d.id)
+        name = series_name(d)
+        starts = [m.available_from for m in members if m.available_from]
+        first = date.fromisoformat(f"{min(starts)}-01") if starts else None
+        last = max(_data_end(m, today) for m in members)
         if a_end > last or (first and a_start < first):
-            span = f"{d.available_from or '?'} ~ {last}"
-            newer = _newer_version(d) if a_end > last else None
-            add("DATE_OUT_OF_RANGE", "error", "targets", f"{d.name_ko}의 자료 기간({span}) 밖입니다",
-                [newer.id] if newer else [])  # fmt: skip
+            span = f"{min(starts) if starts else '?'} ~ {last}"
+            add("DATE_OUT_OF_RANGE", "error", "targets", f"{name}의 자료 기간({span}) 밖입니다")
         elif effect and first and rng.start < first:
-            msg = f"{d.name_ko}는 {d.available_from}부터라 사건 전 비교 기간을 채울 수 없습니다 (현황만 가능)"
+            msg = f"{name}는 {min(starts)}부터라 사건 전 비교 기간을 채울 수 없습니다 (현황만 가능)"
             add("DATE_OUT_OF_RANGE", "error", "targets", msg, ["status"])
+        months = list(pd.period_range(rng.start, rng.end, freq="M").strftime("%Y-%m"))
+        joined = version_months(d.id, months) if d.source == "center" else {}
+        if len(joined) > 1:
+            parts = ", ".join(
+                f"{get_spec(i).name_ko.rsplit('_', 1)[1]} {ms[0]}~{ms[-1]}" for i, ms in joined.items()
+            )
+            why = ("비교 지역도 같은 달에 함께 바뀌어 효과 판정에는 영향이 작습니다" if effect else
+                   "판이 바뀌는 달 앞뒤로 값이 크게 달라지면 판 차이일 수 있습니다")  # fmt: skip
+            add("VERSION_JOIN", "warn", "dataset_ids",
+                f"{name}는 판이 나뉘어 있어 이어 붙여 봅니다 ({parts}). 판이 바뀌며 집계 방식이 달라졌을 수 "
+                f"있습니다. {why}")  # fmt: skip
         if effect and _per_emd_only(d):
             n = len(refs.emd()) * _months(rng.start, rng.end)
             add("PER_EMD_ONLY", "error", "dataset_ids",
@@ -185,11 +253,12 @@ def plan_check(
                 "COMMERCIAL_R",
                 "warn",
                 "commercial",
-                f"{d.name_ko}는 반출 불가(R) 데이터라 영리 목적이면 제공기관 협의가 필요합니다",
+                f"{name}는 반출 불가(R) 데이터라 영리 목적이면 제공기관 협의가 필요합니다",
             )
         if draft.kind == "islandwide" and first and rng.start < first:
             years = rules.anomaly.years
-            msg = f"{d.name_ko}는 {d.available_from}부터라 직전 {years}년과 비교할 수 없어 현황만 냅니다"
+            since = min(starts) if starts else "?"
+            msg = f"{name}는 {since}부터라 직전 {years}년과 비교할 수 없어 현황만 냅니다"
             add("ANOMALY_SHORT", "warn", "kind", msg)
 
     if effect:
@@ -202,6 +271,9 @@ def plan_check(
                     f"사건이 {length}{unit}로 상한({limit}{unit})보다 깁니다. 기간을 줄이거나 현황으로 보세요"
                 )
                 add("EVENT_TOO_LONG", "error", f"targets[{i}]", msg, ["status"])
+    if draft.period == "M" and draft.targets:
+        _monthly(draft, effect, specs, coverage, today, add)
+    if effect:
         if draft.period == "D" and not (draft.rain.use and draft.rain.source != "none"):
             add("RAIN_MISSING", "warn", "rain", "강수 자료 없이 판정하면 «약함»까지만 낼 수 있습니다")
         elif draft.period == "D" and draft.rain.source == "kma_asos":

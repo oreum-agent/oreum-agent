@@ -49,7 +49,37 @@ def test_끝난_데이터는_마지막_달이_있다():
     assert ended["center:1-01"] == "2018-12" and ended["center:1-02"] == "2017-11"
     assert ended["center:1-07"] == "2025-06"  # v01은 2025-06까지, v02가 2025-05부터 이어 받음
     assert get_spec("center:1-08").available_to is None and get_spec("hub:583").available_to is None
-    assert len(ended) == 10
+    assert len(ended) == 24
+
+
+def test_제공처가_바뀐_유동인구_v01도_끝난_달이_있다():
+    """«~ 2025.04.30»처럼 «까지» 없는 표기를 못 읽어 끝난 v01을 계속 갱신으로 알았음 (2026-11-09).
+    그러면 2025년 11월 계획에 센터에 없는 v01 파일을 받으라고 안내함."""
+    assert get_spec("center:4-10").available_to == "2025-04"
+    assert get_spec("center:4-12").available_to == "2025-03"
+    assert get_spec("center:4-14").available_to == "2025-03"
+    assert get_spec("center:4-04").available_to == "2020-09"
+    assert get_spec("center:2-01").available_to == "2019-12"  # «2019년 12월 31일 기준»: 한 시점 자료
+    for v2 in ("center:4-11", "center:4-13", "center:4-15", "center:4-07"):  # «~ 현재까지»
+        assert get_spec(v2).available_to is None
+
+
+def test_명세_설명에_끝이_적힌_데이터는_모두_마지막_달이_있다():
+    """명세 글을 정규식으로 읽은 결과 검증: 마지막 «기간» 구절에 «현재»가 없고 연도가 적혀 있으면
+    available_to가 비어 있으면 안 됨 (새 표기가 나와도 여기서 드러나게)."""
+    import json
+    import re
+
+    from oreum.config import SPEC_DICT_PATH
+
+    raw = json.loads(SPEC_DICT_PATH.read_text(encoding="utf-8"))
+    missed = []
+    for d in raw["datasets"]:
+        periods = [p.split(" - ", 1)[0] for p in (d.get("description") or "").split("기간")[1:]]
+        ended = periods and not any("현재" in p for p in periods) and re.search(r"20\d\d", periods[-1])
+        if ended and not d.get("available_to"):
+            missed.append(d["id"])
+    assert missed == []
 
 
 def test_카드_금액은_건수와_짝지어진다():

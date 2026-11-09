@@ -4,7 +4,8 @@
 추천 요청에서 생기는 문제(2026-11-07 «카페 창업에 대해서»)를 잡지 못했습니다. 여기서는:
 
 - hold_after: 이 번째 답을 보낸 뒤에는 제출하지 말고 다시 물어야 함 (몰래 제출 금지)
-- expect: 마지막에 제출한 계획 (종류·데이터·지역[·날짜]·거르기 말·제주 전체 기간)
+- expect: 마지막에 제출한 계획 (종류·데이터·지역[·날짜]·거르기 말·제주 전체 기간).
+  first_ask_has: 첫 되묻기(질문+선택지)에 들어야 할 말 (예: 가장 최근 해 «2025», 2026-11-09)
 - 대본을 다 써도 계속 묻거나 폼으로 넘어가면 실패 (expect.final이 ask_user인 대화는 계속 묻는 게 정답)
 
 데이터 기간은 실제 내장 기간(bundle.coverage)과 오늘 날짜를 쓰고, 앱 기본값처럼 인터넷 보충을 끕니다.
@@ -28,6 +29,7 @@ from oreum.llm import make_client  # noqa: E402
 from oreum.pipeline import offline_check  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from oreum.spec import series_ids  # noqa: E402
 from tests import llm_opts  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "dialog_cases.jsonl"
@@ -38,7 +40,7 @@ def judge_plan(exp: dict, d) -> str | None:
     """계획이 기대와 다르면 까닭 한 줄, 맞으면 None."""
     if d.kind not in exp["kind"]:
         return f"종류 {d.kind}"
-    if not set(d.dataset_ids) & set(exp["dataset_ids"]):
+    if not set(series_ids(d.dataset_ids)) & set(series_ids(exp["dataset_ids"])):  # 판(_v01·_v02)은 같은 계열
         return f"데이터 {d.dataset_ids}"
     if "targets" in exp:
         got = sorted((t.emd_nm, t.start.isoformat(), t.end.isoformat()) for t in d.targets)
@@ -70,7 +72,12 @@ def run_case(client, rules, case: dict, today: date, coverage) -> dict:
     )
     res = s.start(case["question"])
     turns, why = [res.status], None
-    for i, reply in enumerate(case["replies"], start=1):
+    want = case["expect"].get("first_ask_has", [])  # 첫 되묻기(질문+선택지)에 들어야 할 말
+    if want:
+        first = f"{res.ask.question} {' '.join(res.ask.options)}" if res.ask else ""
+        lost = [w for w in want if w not in first]
+        why = f"첫 되묻기에 {', '.join(lost)} 없음" if lost else None
+    for i, reply in enumerate(case["replies"] if why is None else [], start=1):
         if res.status != "ask_user":
             break
         res = s.answer(reply)
@@ -78,7 +85,9 @@ def run_case(client, rules, case: dict, today: date, coverage) -> dict:
         if i in case["hold_after"] and res.status == "submitted":
             why = f"{i}번째 답 뒤에 바로 제출함 (다시 물어야 함)"
             break
-    if why is None and case["expect"].get("final") == "ask_user":  # 끝까지 애매하면 묻는 게 정답
+    if why is not None:
+        pass
+    elif case["expect"].get("final") == "ask_user":  # 끝까지 애매하면 묻는 게 정답
         why = None if res.status == "ask_user" else f"끝까지 물어야 하는데 {res.status}"
     elif why is None:
         if res.status == "submitted":

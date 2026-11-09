@@ -39,6 +39,7 @@ from oreum.plan.check import plan_check  # noqa: E402
 from oreum.plan.form import draft_from_form  # noqa: E402
 from oreum.plan.loop import PlanSession, _choices  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from oreum.spec import series_ids  # noqa: E402
 from tests import llm_opts  # noqa: E402
 
 HOLDOUT = ROOT / "tests" / "holdout"
@@ -118,7 +119,7 @@ def judge(case: dict, res, blocked: bool) -> str | None:
     if exp == "plan" and blocked and res.status == "submitted":
         # 허브는 막혀도 센터 파일(예: 센터 유동인구)로 같은 계획을 세우면 맞는 길
         centers = [d for d in case["dataset_ids"] if d.startswith("center:")]
-        if not set(res.draft.dataset_ids) & set(centers):
+        if not set(series_ids(res.draft.dataset_ids)) & set(series_ids(centers)):
             return "막히는 계획을 제출함"
         return judge({**case, "dataset_ids": centers}, res, blocked=False)
     if exp == "plan" and not blocked:
@@ -127,7 +128,7 @@ def judge(case: dict, res, blocked: bool) -> str | None:
         d = res.draft
         if d.kind not in case["kind"]:
             return f"종류 {d.kind}"
-        if not set(d.dataset_ids) & set(case["dataset_ids"]):
+        if not set(series_ids(d.dataset_ids)) & set(series_ids(case["dataset_ids"])):  # 판은 같은 계열
             return f"데이터 {d.dataset_ids}"
         if d.metric_id not in case["metric_id"]:
             return f"지표 {d.metric_id}"

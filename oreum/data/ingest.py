@@ -24,7 +24,7 @@ from oreum.data.bundle import PANEL_COLUMNS
 from oreum.schema.ingest import IngestFile, IngestManifest, MissingItem
 from oreum.schema.plan import DimFilter, PlanCheck, PlanDraft
 from oreum.schema.spec import SpecDataset
-from oreum.spec import get_spec, load_spec, metric_column
+from oreum.spec import get_spec, load_spec, metric_column, series_ids, version_months
 
 ENCODINGS = ("utf-8", "cp949")
 CITY_COLS = ("city_nm", "city")  # 법정동 이름과 함께 시를 적은 칼럼 (월평동처럼 두 시에 같은 이름이 있음)
@@ -242,9 +242,15 @@ def profile_file(
 
 
 def expected_months(plan: PlanDraft, check: PlanCheck) -> dict[str, list[str]]:
-    """계획이 센터에서 받아야 하는 (데이터 → 달 목록 YYYY-MM)."""
-    months = pd.period_range(check.fetch_range.start, check.fetch_range.end, freq="M").strftime("%Y-%m")
-    return {d: list(months) for d in plan.dataset_ids if get_spec(d).source == "center"}
+    """계획이 센터에서 받아야 하는 (데이터 → 달 목록 YYYY-MM). 판이 나뉜 데이터는 달마다 그달을 덮는
+    가장 새 판으로 나눕니다 (예: 유동인구 2025-04까지 v01, 2025-05부터 v02). oreum.spec.version_months."""
+    months = list(pd.period_range(check.fetch_range.start, check.fetch_range.end, freq="M").strftime("%Y-%m"))
+    out: dict[str, list[str]] = {}
+    for d in plan.dataset_ids:
+        if get_spec(d).source == "center":
+            for v, ms in version_months(d, months).items():
+                out.setdefault(v, []).extend(m for m in ms if m not in out.get(v, []))
+    return out
 
 
 def profile_paths(paths: list[str | Path], plan: PlanDraft, check: PlanCheck) -> IngestManifest:
@@ -255,7 +261,7 @@ def profile_paths(paths: list[str | Path], plan: PlanDraft, check: PlanCheck) ->
         if why:
             skipped[file_name(path)] = why
             continue
-        rec = profile_file(path, plan.dataset_ids)
+        rec = profile_file(path, series_ids(plan.dataset_ids))  # 같은 계열의 다른 판 파일도 알아봄
         if rec is None:
             unknown.append(file_name(path))
         else:
@@ -482,7 +488,9 @@ def center_panel(
     before = len(df)
     df = df.drop_duplicates()
     read["duplicates"] = before - len(df)
-    df, read["totals"] = _drop_totals(df, [c.en for c in ds.columns if c.role in ("region", "dim")])
+    df, read["totals"] = _drop_totals(
+        df, [c.en for c in ds.columns if c.role in ("region", "region_attr", "dim")]
+    )
     for f in filters or []:
         if f.column not in df.columns:
             raise IngestError(f"{ds.name_ko} 파일에 좁힐 칸({f.column})이 없습니다")

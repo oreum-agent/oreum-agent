@@ -19,6 +19,7 @@
           "enum": [
             "date",
             "region",
+            "region_attr",
             "count",
             "amount",
             "value",

@@ -9,7 +9,7 @@
 | `observatories.csv` | 기상청 ASOS 관측소 4곳 좌표 | 손으로 | 기상청 지점 정보 |
 | `pos_biz.csv` | 외식업 포스 업종 코드 (중분류 14, 소분류 111) | 손으로 | 명세서 1-19 외식업 포스 이용 현황(읍면동) «(참고표1) 업종코드표» |
 | `synonyms.csv` | 검색어 동의어 | 손으로 | — |
-| `events.csv` | 사건 후보 (verified=1은 출처 확인) | 손으로 | 비짓제주 등 |
+| `events.csv` | 행사표. AI 머리말에 들어가고, 말한 행사의 계획 날짜를 대조함 (verified=1은 출처 확인, alias는 사용자가 부르는 이름, 띄어 여럿) | 손으로 | 비짓제주 등 |
 | `station_to_emd.csv` | 버스 정류소 → 행정동 | `scripts/build_refs.py` | 제주데이터허브 «버스 정류소 기본 정보»(data/612) 주소·좌표 |
 | `emd_centroid.csv` | 행정동 중심점 (정류소 좌표 중앙값) | 〃 | 〃 |
 | `emd_adjacency.csv` | 인접 행정동 | 〃 | 〃 |

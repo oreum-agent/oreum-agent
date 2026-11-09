@@ -8,7 +8,10 @@ from pydantic import Field, model_validator
 
 from oreum.schema.common import Grade, Model, Period, RegionLevel, Source
 
-ColumnRole = Literal["date", "region", "count", "amount", "value", "dim", "ignore"]
+# region_attr: 지역을 나타내는 칸이지만 분석 단위는 아님 (시군구·도심구분·행정동명 등).
+# 이 칸으로 좁히면 비교 지역이 빠지므로 좁히기에 쓰지 않습니다.
+# (2026-11-09: «시군구»가 좁히기 기본 칸으로 잡혔음)
+ColumnRole = Literal["date", "region", "region_attr", "count", "amount", "value", "dim", "ignore"]
 
 
 class SpecColumn(Model):

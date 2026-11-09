@@ -444,3 +444,39 @@ def test_답한_되묻기_속_지역과_날짜는_확인된_것으로_본다():
     d2 = _draft(kind="single", targets=(("대정읍", "2023-11-24", "2023-11-26"),))
     got = [n.text for n in plan_notes(d2, "방어축제 2024년 효과", "2023년 방어축제였나요?")]
     assert any("계획 날짜와 달라요" in t for t in got)
+
+
+# ---------------------------------------------------------------- 행사표 대조 (2026-11-09)
+
+
+def _said_codes(draft, said, asked=""):
+    from oreum.plan.notes import said_issues
+
+    return [c for c, _ in said_issues(draft, said, asked)]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "bad"),
+    [("2024-11-28", "2024-12-01", False), ("2025-11-20", "2025-11-23", False),
+     ("2025-11-27", "2025-11-30", True),  # AI가 기억으로 1주 늦게 댐
+     ("2026-11-19", "2026-11-22", False)],
+)  # fmt: skip
+def test_말한_행사의_날짜는_행사표와_대조한다(start, end, bad):
+    d = _draft(kind="single", targets=(("대정읍", start, end),))
+    codes = _said_codes(d, "작년 방어축제 때 대정읍 사람 늘었나요", asked="2025년 방어축제를 볼까요?")
+    assert ("SAID_EVENT" in codes) is bad
+    if bad:
+        text = next(t for t in _texts(d, "작년 방어축제 때 대정읍 사람 늘었나요") if "행사표" in t)
+        assert "2025-11-20~2025-11-23" in text and "2025-11-27 ~ 2025-11-30" in text
+
+
+def test_사용자가_날짜를_말했으면_행사표보다_그_날짜가_먼저():
+    d = _draft(kind="single", targets=(("대정읍", "2025-11-21", "2025-11-23"),))
+    assert "SAID_EVENT" not in _said_codes(d, "방어축제 11월 21일~23일 대정읍 방문객")
+
+
+def test_행사표에_없는_행사나_다른_지역은_대조하지_않는다():
+    d = _draft(kind="single", targets=(("애월읍", "2025-11-27", "2025-11-30"),))
+    assert "SAID_EVENT" not in _said_codes(d, "애월 방어축제 따라한 행사 효과")
+    d = _draft(kind="single", targets=(("대정읍", "2025-10-01", "2025-10-05"),))
+    assert "SAID_EVENT" not in _said_codes(d, "대정읍 마늘축제 효과")

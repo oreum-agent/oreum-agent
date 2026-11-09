@@ -103,8 +103,11 @@ class AnalysisPlan(PlanDraft):
 ProblemCode = Literal[
     "UNKNOWN_DATASET", "UNKNOWN_EMD", "DATE_AMBIGUOUS", "DATE_OUT_OF_RANGE", "EVENT_TOO_LONG",
     "PER_EMD_ONLY", "NO_COUNT_PAIR", "ISLANDWIDE", "ANOMALY_SHORT", "TOO_MANY_FILES", "RAIN_MISSING",
-    "HUB_QUOTA", "COMMERCIAL_R", "FILTER_COLUMN", "NOT_REGIONAL", "HUB_OFFLINE",
-    "SAID_DATE", "SAID_REGION", "SAID_DAYS",  # 사용자가 말한 것과 어긋남 (plan.notes.said_problems)
+    "HUB_QUOTA", "COMMERCIAL_R", "FILTER_COLUMN", "FILTER_REGION", "NOT_REGIONAL", "HUB_OFFLINE",
+    "VERSION_JOIN",  # 판(_v01·_v02)을 이어 붙임
+    "MONTHLY_ROUNDED", "MONTHLY_SHORT_EVENT",  # 달 단위 데이터에 묻히는 짧은 행사 (2026-11-09)
+    # 사용자가 말한 것과 어긋남 (plan.notes.said_problems)
+    "SAID_DATE", "SAID_REGION", "SAID_DAYS", "SAID_EVENT",
 ]  # fmt: skip
 
 

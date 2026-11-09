@@ -270,7 +270,28 @@ def said_issues(draft: PlanDraft, said: str, asked: str = "") -> list[tuple[str,
     elif (draft.kind in EFFECT_KINDS and draft.targets and not week and not _full_months(draft)
           and not _DAY.search(known)):  # fmt: skip
         out.append(("SAID_DAYS", msg.NOTE_DAYS_GUESS.format(span=_spans(draft))))
+    if ev := _event_mismatch(draft, said, known):
+        out.append(("SAID_EVENT", msg.NOTE_EVENT_TABLE.format(name=ev[0], dates=ev[1], span=_spans(draft))))
     return out
+
+
+def _event_mismatch(draft: PlanDraft, said: str, known: str) -> tuple[str, str] | None:
+    """말한 행사가 행사표에 있는데, 그 행사 지역의 계획 날짜가 행사표의 어느 해와도 다름.
+    → (이름, 행사표 날짜들).
+    사용자가 날짜(일)를 직접 말했으면 그 날짜가 먼저라 보지 않습니다 (SAID_DATE가 봄)."""
+    from oreum.data import refs
+
+    if draft.kind not in EFFECT_KINDS or _DAY.search(said):
+        return None
+    for alias, g in refs.event_groups().items():
+        names = {w for a in g["alias"] for w in a.split()}
+        if not any(w in known for w in names):
+            continue
+        spans = {(r.start, r.end) for r in g.itertuples()}
+        mine = [t for t in draft.targets if t.emd_nm in set(g["emd_nm"])]
+        if mine and not any((t.start, t.end) in spans for t in mine):
+            return alias, ", ".join(f"{a}~{b}" for a, b in sorted(spans))
+    return None
 
 
 # 계획 루프에서 AI에게 돌려줄 지시 (사용자에게 보이는 문장이 아님)
@@ -284,6 +305,9 @@ _SAID_FIX = {
     "SAID_DAYS": ("사용자가 행사 날짜를 말하지 않았는데 계획에 날짜를 정했습니다. 알고 있는 날짜라도 "
                   "ask_user로 그 날짜가 맞는지 확인받으세요 (선택지에 아는 날짜를 넣음).",
                   "ask_user로 행사 날짜 확인"),
+    "SAID_EVENT": ("사용자가 말한 행사가 머리말의 행사표에 있는데, 계획 날짜가 행사표의 어느 해 날짜와도 "
+                   "다릅니다. 사용자가 말한 해의 행사표 날짜로 targets를 고치고, 어느 해인지 모르면 "
+                   "ask_user로 행사표의 해들을 선택지로 주세요.", "행사표 날짜로 targets를 고침"),
 }  # fmt: skip
 
 

@@ -41,6 +41,11 @@ REGION_COLS = [
     ("bus_station_id", "station"), ("observatory_code", "observatory"),
 ]  # fmt: skip
 IGNORE_COLS = {"pt_year", "pt_month", "serial_number", "recode_num"}
+# 지역 칼럼이 아닌 지역 칸 → region_attr (좁히기에 쓰지 않음). 예전엔 dim이라 좁히기 목록마다 따로 빼야 했음
+REGION_ATTR_COLS = {
+    "city", "city_cd", "city_nm", "city_name", "area_type", "dstrct_se", "sido", "gungu", "province",
+    "zip_code", "emd_cd", "emd_nm", "emd", "emd_name", "address_emd", "bjd_cd", "bjd", "bjd_nm",
+}  # fmt: skip
 # 숫자지만 지표가 아닌 칼럼 (좌표·고도·코드)
 NOT_METRIC_RE = re.compile(r"(latitude|longitude|altitude|_cd|_id|_code|_no|_num|_date|_year)$")
 DATE_COLS = {"base_date": "D", "base_ymd": "D", "base_year_month": "M"}
@@ -78,7 +83,7 @@ HUB = [
         "keywords": ["유동인구", "방문인구", "거주인구", "근무인구", "인구", "방문객", "읍면동", "내장"],
         "columns": [
             ("baseDate", "기준일자", "STRING", "date", "YYYYMMDD"),
-            ("city", "시군구", "STRING", "dim", None),
+            ("city", "시군구", "STRING", "region_attr", None),
             ("emd", "행정동", "STRING", "region", None),
             ("gender", "성별", "STRING", "dim", None),
             ("ageGroup", "연령대", "STRING", "dim", None),
@@ -189,17 +194,34 @@ def available_from(desc: str) -> str | None:
     return f"{y}-{m:02d}"
 
 
+_YM = r"(20\d\d)\s*[년.]\s*(\d{1,2})"
+
+
+def _periods(desc: str) -> list[str]:
+    """설명의 «기간:» 구절 전부. 4-10처럼 제공처가 바뀐 데이터는 구절이 둘입니다 (KT 기간, SKT 기간)."""
+    return [part.split(" - ", 1)[0] for part in desc.split("기간")[1:]]
+
+
 def available_to(desc: str) -> str | None:
-    """설명의 «기간: 2016년 9월부터 2018년 12월까지» → 2018-12. «현재까지»·끝이 없으면 None (계속 갱신)."""
-    if "기간" not in desc:
+    """마지막 달. «현재»가 든 구절이 하나라도 있거나 «기간»이 없으면 None (계속 갱신).
+
+    - «2016년 9월부터 2018년 12월까지» → 2018-12
+    - «2017. 01. 01 ~ 2022.06.30 (KT) / 2022. 07. 01 ~ 2025.04.30 (SKT)» → 2025-04 (구절 중 가장 늦은 끝)
+    - «2019년 12월 31일 기준» (한 시점 자료) → 2019-12
+    예전엔 «까지»가 있는 표기만 읽어 «~ 2025.04.30»을 놓쳤고, 끝난 v01을 계속 갱신으로 알았음 (2026-11-09).
+    """
+    periods = _periods(desc)
+    if not periods or any("현재" in p for p in periods):
         return None
-    period = desc.split("기간", 1)[1].split(" - ", 1)[0]
-    if "현재" in period or "까지" not in period:
+    ends = []
+    for p in periods:
+        tail = re.split(r"~|부터", p, maxsplit=1)
+        found = re.findall(_YM, tail[-1])
+        if found:
+            ends.append(max((int(y), int(m)) for y, m in found))
+    if not ends:
         return None
-    found = re.findall(r"(20\d\d)\s*[년.]\s*(\d{1,2})\s*월?", period.split("까지", 1)[0])
-    if not found:
-        return None
-    y, m = max((int(y), int(m)) for y, m in found)
+    y, m = max(ends)
     return f"{y}-{m:02d}"
 
 
@@ -228,6 +250,8 @@ def roles(cols: list[dict], fam: str | None) -> tuple[list[dict], str, str]:
             col["format"] = date_format(c["example"]) or ("YYYYMMDD" if period == "D" else "YYYYMM")
         elif n == region_col:
             col["role"] = "region"
+        elif n in REGION_ATTR_COLS:
+            col["role"] = "region_attr"
         elif n in counts:
             col["role"] = "count"
         elif AMOUNT_RE.search(n) and pair:

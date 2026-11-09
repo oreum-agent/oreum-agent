@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from oreum.data.synthetic_center import ANOMALIES, anomaly_fits  # noqa: E402
-from oreum.spec import get_spec, metric_label  # noqa: E402
+from oreum.spec import get_spec, metric_label, series_name  # noqa: E402
 from tests.center_fixture import TARGET, center_ids, status_plan, write_plan_files  # noqa: E402
 
 OUT = ROOT / "dist" / "센터_시험_CSV"
@@ -36,7 +36,7 @@ EXPECT_KO = {
 def _plan_text(ds_id: str, plan) -> str:
     d = get_spec(ds_id)
     t = plan.targets[0]
-    return (f"데이터 «{d.name_ko}», 지표 «{metric_label(ds_id, plan.metric_id)}», 현황, "
+    return (f"데이터 «{series_name(d)}», 지표 «{metric_label(ds_id, plan.metric_id)}», 현황, "
             f"지역 {TARGET}, 기간 {t.start} ~ {t.end}")  # fmt: skip
 
 
