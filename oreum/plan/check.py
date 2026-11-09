@@ -100,16 +100,30 @@ def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | No
 SHORT_EVENT_SHARE = 0.5  # 사건 일수가 묶이는 달 일수의 이 비율보다 적으면 «효과가 묻힐 수 있음» 주의
 
 
-def _daily_visit(start: date, end: date, specs: dict, coverage, today: date) -> list[str]:
-    """그 기간을 일 단위로 볼 수 있는 내국인 방문인구 데이터 (내장 허브를 먼저). 명세에서 찾습니다."""
-    out = [HUB_ALT] if coverage and coverage[0] <= start and end <= coverage[1] else []
-    for d in specs.values():
-        first = date.fromisoformat(f"{d.available_from}-01") if d.available_from else None
-        visit = d.period == "D" and "pop_visit" in d.metrics and "외국인" not in d.name_ko
-        if (d.source == "center" and visit and analyzable(d)
-                and first and first <= start and end <= _data_end(d, today)):  # fmt: skip
-            out.append(d.id)
+def center_alternatives(metric_id: str, start: date, end: date, today: date, period: str = "D") -> list[str]:
+    """그 기간을 덮는, 같은 지표의 센터 데이터 계열 (판은 한 계열, 계열마다 가장 새 판 id 하나).
+    내장 허브(내국인)와 같은 뜻이 되게 외국인 데이터는 뺍니다. 명세에서 찾습니다.
+    쓰는 곳: 달 단위 주의의 일 단위 대안, 인터넷 보충이 꺼졌을 때 허브 대신 센터 CSV (2026-11-09:
+    2025년 방어축제를 인터넷 보충 켜기로만 안내하고 센터 유동인구 CSV는 말하지 않았음)."""
+    out: list[str] = []
+    for d in load_spec():
+        if not (d.source == "center" and d.period == period and metric_id in d.metrics
+                and "외국인" not in d.name_ko and analyzable(d)):  # fmt: skip
+            continue
+        members = series(d.id)
+        if members[-1].id in out:
+            continue
+        starts = [m.available_from for m in members if m.available_from]
+        last = max(_data_end(m, today) for m in members)
+        if starts and date.fromisoformat(f"{min(starts)}-01") <= start and end <= last:
+            out.append(members[-1].id)
     return out
+
+
+def _daily_visit(start: date, end: date, specs: dict, coverage, today: date) -> list[str]:
+    """그 기간을 일 단위로 볼 수 있는 내국인 방문인구 데이터 (내장 허브를 먼저)."""
+    hub = [HUB_ALT] if coverage and coverage[0] <= start and end <= coverage[1] else []
+    return hub + center_alternatives("pop_visit", start, end, today)
 
 
 def _monthly(draft: PlanDraft, effect: bool, specs: dict, coverage, today: date, add) -> None:

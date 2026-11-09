@@ -205,7 +205,7 @@ def test_짧은_행사를_달_단위로_보면_묻힐_수_있다고_알리고_�
     res = check(_card("center:1-07", "2024-11-28", "2024-12-01"), hub_coverage=BUILTIN_HUB)
     p = next(p for p in res.problems if p.code == "MONTHLY_SHORT_EVENT")
     assert p.severity == "warn" and "4일이 61일" in p.detail and "방문인구" in p.detail
-    assert p.suggest[0] == "hub:583" and "center:4-10" in p.suggest  # 내장 허브가 먼저 (CSV 없이 됨)
+    assert p.suggest == ["hub:583", "center:4-11"]  # 내장 허브가 먼저 (CSV 없이 됨), 센터는 계열 하나
     # 2025년 축제: 내장 허브 밖, 유동인구 v01은 2025-04로 끝남 → v02만
     res = check(_card("center:1-08", "2025-11-20", "2025-11-23"), hub_coverage=BUILTIN_HUB)
     p = next(p for p in res.problems if p.code == "MONTHLY_SHORT_EVENT")

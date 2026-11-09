@@ -239,3 +239,20 @@ def test_인터넷_보충이_꺼지면_내장_기간_밖_계획은_HUB_OFFLINE()
     d = draft_from_form(form, "q")
     c = offline_check(rules)(d, plan_check(d, rules, today=date(2026, 11, 7), hub_coverage=bundle.coverage()))
     assert not c.ok and any(p.code == "HUB_OFFLINE" and p.severity == "error" for p in c.problems)
+
+
+def test_인터넷_보충이_꺼진_허브_계획은_같은_지표의_센터_CSV를_대안으로_알린다():
+    """2025년 방어축제를 «인터넷 보충 켜기»로만 안내하고 센터 유동인구 CSV는 말하지 않았음 (2026-11-09)."""
+    from oreum.pipeline import offline_check
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from oreum.rules import load_rules
+
+    rules = load_rules()
+    form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+            "targets": [{"emd_nm": "대정읍", "start": "2025-11-20", "end": "2025-11-23"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    d = draft_from_form(form, "q")
+    res = offline_check(rules)(d, plan_check(d, rules))
+    p = next(p for p in res.problems if p.code == "HUB_OFFLINE")
+    assert "내국인 유동인구(읍면동)" in p.detail and any("center:4-11" in s for s in p.suggest)

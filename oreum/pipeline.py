@@ -27,9 +27,10 @@ from oreum.data.hub import cached_pop, fetch_hub
 from oreum.data.ingest import IngestError, center_panel, expected_months, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
+from oreum.plan.check import center_alternatives
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
-from oreum.report.messages import HUB_GAP_NETWORK
+from oreum.report.messages import HUB_GAP_CENTER, HUB_GAP_NETWORK
 from oreum.report.render import RenderResult, ReportInput, limits_for, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
@@ -218,6 +219,19 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     return gap_text(plan, rules, cov), None
 
 
+def hub_center_alt(plan: PlanDraft, check: PlanCheck) -> list[str]:
+    """허브 계획이 내장 기간 밖일 때, 같은 지표로 그 기간을 덮는 센터 데이터.
+    oreum.plan.check.center_alternatives."""
+    if not any(get_spec(d).source == "hub" for d in plan.dataset_ids):
+        return []
+    rng = check.fetch_range
+    return center_alternatives(plan.metric_id, rng.start, rng.end, date.today(), plan.period)
+
+
+def hub_center_text(alt: list[str]) -> str:
+    return HUB_GAP_CENTER.format(name=series_name(get_spec(alt[0]))) if alt else ""
+
+
 def offline_check(rules: Rules) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
     """인터넷 보충이 꺼져 있을 때 계획 루프의 plan_check 뒤에 붙이는 점검 (HUB_OFFLINE, error).
 
@@ -231,9 +245,12 @@ def offline_check(rules: Rules) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
         if not block:
             return check
         cov = bundle.coverage()
+        alt = hub_center_alt(draft, check)
         problem = Problem(
-            code="HUB_OFFLINE", severity="error", field="fetch_range", detail=f"{block} {HUB_GAP_NETWORK}",
+            code="HUB_OFFLINE", severity="error", field="fetch_range",
+            detail=" ".join(x for x in (block, hub_center_text(alt), HUB_GAP_NETWORK) if x),
             suggest=[f"내장 데이터 기간({cov[0]}~{cov[1]}) 안의 날짜로 바꿀지 사용자에게 묻기" if cov else "",
+                     *(f"같은 지표의 센터 데이터 {a}(CSV를 받아 분석)로 바꿀지 사용자에게 묻기" for a in alt),
                      "설정에서 «인터넷으로 허브 데이터 보충»을 켜도록 안내"],
         )  # fmt: skip
         return check.model_copy(update={"ok": False, "problems": [*check.problems, problem]})
