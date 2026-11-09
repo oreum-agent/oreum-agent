@@ -175,7 +175,8 @@ def plan_check(
     for ds_id in draft.dataset_ids:
         if ds_id not in specs:
             add("UNKNOWN_DATASET", "error", "dataset_ids", f"명세 사전에 없는 데이터: {ds_id}")
-        else:
+        elif not any(series(d.id)[-1].id == series(ds_id)[-1].id for d in datasets):
+            # 같은 계열의 판(v01·v02)을 둘 다 넣어도 한 번만 봄: 파일 수·주의가 두 번 세이지 않게 (P-20 실측)
             datasets.append(specs[ds_id])
     if datasets and not any(draft.metric_id in d.metrics for d in datasets):
         add("UNKNOWN_DATASET", "error", "metric_id", f"고른 데이터에 지표 {draft.metric_id}가 없습니다")

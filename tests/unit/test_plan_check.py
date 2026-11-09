@@ -267,3 +267,11 @@ def test_판_경계에_걸친_기간은_판을_이어_붙이고_알린다():
     card = {**form, "metric_id": "card_amt", "dataset_ids": ["center:1-07"], "period": "M"}
     need = expected_months(draft(card), check(card))
     assert need["center:1-07"][-1] == "2025-04" and need["center:1-08"][0] == "2025-05"
+
+
+def test_같은_계열의_판을_둘_다_넣어도_한_번만_본다():
+    """AI가 dataset_ids에 1-07·1-08을 함께 넣자 주의가 두 번, 파일 수도 두 배였음 (P-20 실측, 2026-11-09)."""
+    one = {"kind": "status", "metric_id": "card_amt", "dataset_ids": ["center:1-08"], "period": "M",
+           "targets": [["애월읍", "2025-11-01", "2026-10-31"]], "commercial": True}  # fmt: skip
+    a, b = check(one), check({**one, "dataset_ids": ["center:1-07", "center:1-08"]})
+    assert [p.code for p in a.problems] == [p.code for p in b.problems] and a.files.manual == b.files.manual
