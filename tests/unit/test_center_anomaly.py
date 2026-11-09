@@ -134,3 +134,12 @@ def test_판매단가는_더하지_않고_평균으로(tmp_path):
     panel, _ = center_panel(m, "center:1-24", "unit_price")
     raw = pd.concat(pd.read_csv(p, dtype=str) for p in sorted(tmp_path.glob("*.csv")))
     assert panel["value"].max() <= pd.to_numeric(raw["unit_price"]).max()  # 평균은 행 값보다 클 수 없음
+
+
+def test_시험_CSV는_엑셀에서_한글이_보이게_BOM을_붙인다(tmp_path):
+    """BOM 없는 UTF-8은 한국어 윈도우 엑셀이 cp949로 읽어 한글이 깨짐 (2026-11-09). 앱은 똑같이 읽음."""
+    plan, check = status_plan("center:1-07", months=1)
+    paths = write_plan_files(tmp_path, "center:1-07", plan, check)
+    assert paths and all(p.read_bytes().startswith(b"\xef\xbb\xbf") for p in paths)
+    m = profile_csv(tmp_path, plan, check)
+    assert not m.unknown_files and not any(f.issues for f in m.files)
