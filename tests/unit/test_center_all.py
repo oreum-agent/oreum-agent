@@ -10,7 +10,7 @@ import pytest
 
 from oreum.data.ingest import profile_csv
 from oreum.pipeline import analyze
-from oreum.spec import get_spec
+from oreum.spec import get_spec, series_ids
 from tests.center_fixture import TARGET, R, center_ids, status_plan, write_plan_files
 
 
@@ -24,12 +24,17 @@ def test_센터_데이터마다_CSV를_읽어_현황까지_낸다(ds_id, tmp_pat
     write_plan_files(tmp_path, ds_id, plan, check)
     m = profile_csv(tmp_path, plan, check)
     assert not m.unknown_files and not m.skipped and m.files
-    assert {f.dataset_id for f in m.files} == {ds_id}  # 다른 데이터로 잘못 알아보지 않음
+    # 다른 데이터로 잘못 알아보지 않음 (v02는 전년 대비용 앞 달이 v01 판일 수 있음)
+    assert ds_id in {f.dataset_id for f in m.files} and {f.dataset_id for f in m.files} <= set(
+        series_ids([ds_id])
+    )
     a = analyze(plan, check, R, manifest=m)
     assert not a.errors and a.status is not None
     assert a.status.index_series and a.status.level_series  # 대상 지역 값이 실제로 나옴
     assert all(p.value > 0 for p in a.status.level_series)
-    assert a.status.yoy or get_spec(ds_id).available_from > "2025-01"  # 전년 자료가 있으면 증감률도
+    d = get_spec(ds_id)  # 전년 자료가 있으면 증감률도 (한 시점 자료·2025년 시작 자료는 없음)
+    one_point = d.available_to is not None and d.available_to == d.available_from
+    assert a.status.yoy or one_point or d.available_from > "2025-01"
     # 깨끗한 파일은 뺄 행이 없음
     assert not any("뺐습니다" in n or "빼고 셌습니다" in n for n in a.notes), a.notes
 
@@ -87,3 +92,25 @@ def test_끌어다_놓은_파일은_폴더와_같은_결과를_낸다(tmp_path):
     m = map_unknown(m, None, "odd.csv", "center:1-07", cmap, plan, check)
     assert not m.unknown_files and m.files[0].match == "user_mapped"
     clear_uploads()
+
+
+def test_판_경계에_걸친_현황은_두_판_파일을_이어_읽는다(tmp_path):
+    """2025년 1~12월 내국인 유동인구: 1~4월은 v01(4-10), 5~12월은 v02(4-11) 파일 (2026-11-09).
+    예전엔 한 계획에 담을 수 없었음."""
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from tests.center_fixture import TODAY
+
+    form = {"kind": "status", "metric_id": "pop_visit", "dataset_ids": ["center:4-10"], "period": "D",
+            "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-12-31"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    plan = draft_from_form(form, "시험")
+    check = plan_check(plan, R, today=TODAY)
+    paths = write_plan_files(tmp_path, "center:4-10", plan, check)
+    m = profile_csv(tmp_path, plan, check)
+    assert not m.missing and not m.unknown_files
+    assert {f.dataset_id for f in m.files} == {"center:4-10", "center:4-11"}  # 판마다 알아봄
+    a = analyze(plan, check, R, manifest=m)
+    assert not a.errors and a.status is not None
+    months = {p.date.strftime("%Y-%m") for p in a.status.level_series}
+    assert len(months) == 12 and len(paths) == 24  # 전년 대비용 앞 12개월(2024년)도 받음

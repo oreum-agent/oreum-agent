@@ -109,7 +109,16 @@
             "HUB_QUOTA",
             "COMMERCIAL_R",
             "FILTER_COLUMN",
-            "NOT_REGIONAL"
+            "FILTER_REGION",
+            "NOT_REGIONAL",
+            "HUB_OFFLINE",
+            "VERSION_JOIN",
+            "MONTHLY_ROUNDED",
+            "MONTHLY_SHORT_EVENT",
+            "SAID_DATE",
+            "SAID_REGION",
+            "SAID_DAYS",
+            "SAID_EVENT"
           ],
           "title": "Code",
           "type": "string"

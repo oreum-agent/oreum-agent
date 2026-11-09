@@ -153,6 +153,7 @@ NOTE_FROM = (
 )
 NOTE_DATE_MISMATCH = "말씀하신 날짜({said})가 계획 날짜와 달라요. 아래 날짜가 맞는지 꼭 확인해 주세요."
 NOTE_REGION_GUESS = "{names} 질문에 없던 지역이에요. AI가 정했으니 맞는지 확인해 주세요."
+NOTE_EVENT_TABLE = "{name} 날짜가 행사표({dates})와 달라요. 계획은 {span}이에요. 맞는지 확인해 주세요."
 NOTE_DAYS_GUESS = "행사 날짜({span})는 말씀하신 것이 아니라 AI가 정했어요. 맞는지 확인해 주세요."
 NOTE_WEEK_MISMATCH = (
     "말씀하신 «{week}»는 보통 {cands}예요. 그런데 계획 날짜({span})는 그 주가 아니에요. 날짜를 확인해 주세요."
@@ -487,6 +488,52 @@ FORM_EXAMPLES = {
 CARD_PLAN_WHEN_EFFECT = "사건 기간"
 CARD_PLAN_WHEN_STATUS = "보는 기간"
 PLAN_RANGE = "비교에 쓰는 앞 기간까지 포함한 데이터 기간: {start} ~ {end}"
-PLAN_MONTHLY = "월 단위 데이터라 날짜는 달로 묶어 {start} ~ {end} 전체로 봅니다."
 BACK_TO_PLAN = "← 계획 확인으로"
 PAST_CODE = "재방문 코드 {code}"
+
+
+# 계획 점검 코드의 화면용 짧은 이름 («Agent 기록»).
+# 예전엔 «COMMERCIAL_R» 같은 코드가 그대로 보였음 (2026-11-09).
+# 새 코드를 schema.plan.ProblemCode에 넣으면 여기에도 넣어야 함 (test_messages가 확인).
+PROBLEM_LABEL = {
+    "UNKNOWN_DATASET": "데이터·지표 확인",
+    "UNKNOWN_EMD": "지역 이름 확인",
+    "DATE_AMBIGUOUS": "날짜가 모호함",
+    "DATE_OUT_OF_RANGE": "자료 기간 밖",
+    "EVENT_TOO_LONG": "사건 기간이 너무 김",
+    "PER_EMD_ONLY": "읍면동별로만 받는 데이터",
+    "NO_COUNT_PAIR": "건수 칸 없음",
+    "ISLANDWIDE": "제주 전체 분석 조건",
+    "ANOMALY_SHORT": "비교할 앞 기간 부족",
+    "TOO_MANY_FILES": "받을 파일이 너무 많음",
+    "RAIN_MISSING": "강수 자료 없음",
+    "HUB_QUOTA": "허브 호출 한도",
+    "COMMERCIAL_R": "영리 목적 반출 제한",
+    "FILTER_COLUMN": "좁힐 수 없는 칸",
+    "FILTER_REGION": "지역 칸으로 좁힘",
+    "NOT_REGIONAL": "읍면동끼리 견줄 수 없는 데이터",
+    "HUB_OFFLINE": "인터넷 보충 꺼짐",
+    "VERSION_JOIN": "판을 이어 붙임",
+    "MONTHLY_ROUNDED": "달 단위로 묶음",
+    "MONTHLY_SHORT_EVENT": "달 단위에 묻히는 짧은 행사",
+    "SAID_DATE": "말한 날짜와 다름",
+    "SAID_REGION": "말하지 않은 지역",
+    "SAID_DAYS": "행사 날짜 확인 필요",
+    "SAID_EVENT": "행사표 날짜와 다름",
+}
+LOG_CHECK_PASS = "통과"
+LOG_CHECK_FIX = "고칠 것 있음"
+LOG_CHECK_WARN = "주의"
+
+
+def check_log(problems) -> str:
+    """«통과», «고칠 것 있음 (날짜 확인 필요), 주의 (영리 목적 반출 제한)»처럼."""
+
+    def names(sev: str) -> str:
+        return ", ".join(
+            dict.fromkeys(PROBLEM_LABEL.get(p.code, p.code) for p in problems if p.severity == sev)
+        )
+
+    err, warn = names("error"), names("warn")
+    head = f"{LOG_CHECK_FIX} ({err})" if err else LOG_CHECK_PASS
+    return head + (f", {LOG_CHECK_WARN} ({warn})" if warn else "")

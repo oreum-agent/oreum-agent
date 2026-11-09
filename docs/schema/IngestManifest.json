@@ -21,6 +21,11 @@
           "title": "Encoding",
           "type": "string"
         },
+        "sep": {
+          "default": ",",
+          "title": "Sep",
+          "type": "string"
+        },
         "dataset_id": {
           "anyOf": [
             {
@@ -110,7 +115,9 @@
               "COLUMN_MISSING",
               "SCHEMA_CHANGED",
               "DUP_ROWS",
-              "EMPTY"
+              "EMPTY",
+              "DUP_FILE",
+              "OVERLAP"
             ],
             "type": "string"
           },
@@ -173,6 +180,14 @@
       },
       "title": "Unknown Files",
       "type": "array"
+    },
+    "skipped": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Skipped",
+      "type": "object"
     }
   },
   "title": "IngestManifest",

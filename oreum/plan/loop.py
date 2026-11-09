@@ -14,23 +14,25 @@ ask_user를 부르면 루프가 멈추고 질문을 화면에 돌려줍니다. �
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from oreum.data import bundle
+from oreum.data import bundle, refs
 from oreum.llm import load_prompt, provider_of, tool_descriptions
 from oreum.llm.providers import AnthropicConversation, AuthError, Provider, Step, conversation
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import said_problems
+from oreum.report import messages as msg
 from oreum.rules import Rules
 from oreum.schema.plan import PlanCheck, PlanDraft, Revision
 from oreum.schema.run import LlmCall
-from oreum.spec import get_spec, search_spec
+from oreum.spec import load_spec, search_spec
 
 DATE_HINT = "YYYY-MM-DD"
 
@@ -200,21 +202,45 @@ class LoopResult:
     log: list[str] = field(default_factory=list)  # 화면의 «Agent 기록»: 어떤 도구를 불러 무엇을 확인했는지
 
 
+def center_periods() -> list[str]:
+    """AI 머리말용 센터 데이터 기간. 명세(spec_dict)에서 만들어 계획 점검과 같은 기준을 씁니다.
+    _v01·_v02는 한 줄로 묶습니다. 예: «내국인 유동인구(읍면동), 일: v01 2017-01~2025-04, v02 2025-05~».
+    예전엔 카드·포스만 손으로 적어 AI가 유동인구 v02(2025-05~)를 몰랐고, 2025년 방어축제를 선택지에서
+    뺐음 (2026-11-09)."""
+    from oreum.plan.check import analyzable
+
+    groups: dict[str, list] = {}
+    for d in load_spec():
+        if d.source == "center" and d.metrics and analyzable(d):
+            groups.setdefault(re.sub(r"_v\d+$", "", d.name_ko), []).append(d)
+    out = []
+    for name, ds in groups.items():
+        unit = "월" if ds[0].period == "M" else "일"
+
+        def span(d) -> str:
+            return f"{d.available_from or '?'}~{d.available_to or ''}"
+
+        if len(ds) == 1:
+            body = span(ds[0])
+        else:
+            body = ", ".join(f"{d.name_ko.rsplit('_', 1)[1]} {span(d)}" for d in ds)
+        out.append(f"- {name}, {unit}: {body}")
+    return out
+
+
 def _header(
     today: date, coverage: tuple[date, date] | None, purpose: str | None = None, offline: bool = False
 ) -> str:
+    """첫 메시지 머리말: 오늘, 데이터마다 받을 수 있는 기간(«~»로 끝나면 지금도 갱신), 행사표, 활용 목적."""
     hub = f"{coverage[0]} ~ {coverage[1]} (내장 데이터)" if coverage else "내장 데이터 없음"
     if coverage and offline:  # 되물을 때부터 기간 밖임을 함께 알리게 (2026-11-08 시험셋 2 S-11)
         hub += ", 인터넷 보충 꺼짐: 이 기간 밖 허브 날짜는 지금 분석할 수 없음"
-    # 카드는 v01(2017-01~2025-06)과 v02(2025-05~)를 합쳐 적음. 전에는 v02 시작일만 적어
-    # AI가 «2024년 카드매출은 없다»고 잘못 안내했음 (2026-11-08 시험셋 1 H-13)
-    v1, v2 = get_spec("center:1-07"), get_spec("center:1-08")
-    pos = get_spec("center:1-19").available_from
-    return (
-        f"오늘: {today} / 허브 유동인구 데이터 기간: {hub} / "
-        f"센터 카드(읍면동): {v1.available_from} ~ (v01 ~{v1.available_to}, v02 {v2.available_from} ~)"
-        f" / 센터 외식업 포스: {pos} ~" + (f"\n활용 목적: {purpose}" if purpose else "")
-    )
+    lines = [f"오늘: {today}", f"허브 유동인구 데이터 기간: {hub}",
+             "센터 데이터 기간 (CSV를 받아 분석, «~»로 끝나면 지금도 갱신):", *center_periods(),
+             "행사표 (행사 날짜는 이 표를 따름):", *(f"- {x}" for x in refs.event_lines(today))]  # fmt: skip
+    if purpose:
+        lines.append(f"활용 목적: {purpose}")
+    return "\n".join(lines)
 
 
 class PlanSession:
@@ -392,9 +418,8 @@ class PlanSession:
                 self._said_raised |= {x.code for x in extra}
                 check = check.model_copy(update={"ok": False, "problems": [*check.problems, *extra]})
         self.result.draft, self.result.check = draft, check
-        found = ", ".join(p.code for p in check.problems) or "문제 없음"
         verb = "계획 제출" if name == "submit_plan" else "계획 점검"
-        self.result.log.append(f"{verb}: {'통과' if check.ok else '고칠 것 있음'} ({found})")
+        self.result.log.append(f"{verb}: {msg.check_log(check.problems)}")  # 코드 대신 한국어 이름
         if not check.ok:  # 점검에 걸린 초안 하나 = 고칠 차례 하나. max_revisions번을 넘게 걸리면 폼 모드
             codes = ", ".join(p.code for p in check.problems if p.severity == "error")
             n = len(self.result.revisions) + 1

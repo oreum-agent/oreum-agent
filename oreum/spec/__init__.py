@@ -210,15 +210,21 @@ METRIC_FAMILY = {
 
 
 def dim_columns(ds: SpecDataset) -> list[str]:
-    """거르기에 쓸 수 있는 범주 칸 «영문=한국어». 센터 데이터의 dim 칼럼 중 코드(_cd)·지역 칸은 뺍니다."""
+    """거르기에 쓸 수 있는 범주 칸 «영문=한국어». 센터 데이터의 dim 칼럼 중 코드(_cd)는 뺍니다.
+    지역 칸은 명세에서 region_attr이라 처음부터 들지 않습니다."""
     if ds.source != "center":
         return []
-    skip = {"city", "city_nm", "bjd", "bjd_nm", "emd_nm", "dstrct_se"}
-    return [
-        f"{c.en}={c.ko}"
-        for c in ds.columns
-        if c.role == "dim" and not c.en.endswith("_cd") and c.en not in skip
-    ]
+    return [f"{c.en}={c.ko}" for c in filter_columns(ds)]
+
+
+def filter_columns(ds: SpecDataset) -> list:
+    """좁히기에 쓸 수 있는 칸 (화면 목록·계획 점검·AI 안내가 함께 씀). 업종 칸을 앞에."""
+    cols = (
+        [c for c in ds.columns if c.role == "dim" and not c.en.endswith("_cd")]
+        if ds.source == "center"
+        else []
+    )
+    return sorted(cols, key=lambda c: "업종" not in c.ko)
 
 
 def metric_label(dataset_id: str, metric_id: str) -> str:
@@ -238,3 +244,46 @@ def metric_column(ds: SpecDataset, metric_id: str) -> str:
         if c.role in ("count", "amount", "value") and names.get(c.en, c.en) == metric_id:
             return c.en
     raise KeyError(f"{ds.id}에 지표 {metric_id}에 해당하는 칼럼이 없습니다")
+
+
+# ---------------------------------------------------------------- 판(_v01·_v02)을 한 계열로 (2026-11-09)
+# 센터는 같은 데이터를 판을 나눠 냅니다.
+# 예: 카드 v01 ~2025-06 / v02 2025-05~, 유동인구 v01 ~2025-04 / v02 2025-05~.
+# 계획은 계열 중 하나만 골라도 계열 전체로 보고, 달마다 그달을 덮는 가장 새 판의 파일을 받습니다.
+# 예전엔 판 경계에 걸친 기간(2025년 1~12월 등)을 분석할 수 없었고, 판을 AI·폼이 골라야 했음.
+_VERSION = re.compile(r"_v(\d+)$")
+
+
+def series_name(ds: SpecDataset) -> str:
+    """판 표시를 뗀 이름 (카드 이용 현황(읍면동)_v01 → 카드 이용 현황(읍면동))."""
+    return _VERSION.sub("", ds.name_ko)
+
+
+def series(dataset_id: str) -> list[SpecDataset]:
+    """같은 계열의 판들 (오래된 판부터). 판이 하나뿐이면 그 데이터 하나."""
+    ds = get_spec(dataset_id)
+    if ds.source != "center" or not _VERSION.search(ds.name_ko):
+        return [ds]
+    name = series_name(ds)
+    same = [  # 지역 단위·주기가 같은 판만 (요일별 v01은 지역 칸이 없어 v02와 이을 수 없음)
+        d for d in load_spec()
+        if d.source == "center" and series_name(d) == name and _VERSION.search(d.name_ko)
+        and d.region_level == ds.region_level and d.period == ds.period
+    ]  # fmt: skip
+    return sorted(same, key=lambda d: int(_VERSION.search(d.name_ko).group(1)))
+
+
+def series_ids(dataset_ids: list[str]) -> list[str]:
+    """계획의 데이터 id들 + 같은 계열의 다른 판 (파일 알아보기·좁히기 칸 확인에 씀)."""
+    return list(dict.fromkeys(d.id for i in dataset_ids for d in series(i)))
+
+
+def version_months(dataset_id: str, months: list[str]) -> dict[str, list[str]]:
+    """달(YYYY-MM)마다 그달을 덮는 가장 새 판 → {판 id: 달 목록}. 어느 판도 덮지 않는 달은 마지막 판에 둡니다
+    (그달이 없다는 것은 계획 점검이 따로 알림). 겹치는 달(카드 2025-05~06)은 새 판."""
+    members = series(dataset_id)
+    out: dict[str, list[str]] = {}
+    for m in months:
+        cover = [d for d in members if (d.available_from or "0000-00") <= m <= (d.available_to or "9999-99")]
+        out.setdefault((cover or members)[-1].id, []).append(m)
+    return out

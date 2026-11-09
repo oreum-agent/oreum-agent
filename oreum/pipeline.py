@@ -24,7 +24,7 @@ from oreum.analysis.status import compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub
-from oreum.data.ingest import IngestError, center_panel, read_notes
+from oreum.data.ingest import IngestError, center_panel, expected_months, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.downloads import download_table
@@ -38,7 +38,7 @@ from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft, Problem
 from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
-from oreum.spec import get_spec, metric_label, spec_hash
+from oreum.spec import get_spec, metric_label, series_name, spec_hash
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
 
@@ -117,16 +117,18 @@ def load_panel(
             return to_monthly(sp.panel).assign(grade=ds.grade), None
         return sp.panel.assign(grade=ds.grade), sp.rain
     if ds.source == "center":
-        if manifest is None or not any(f.dataset_id == ds.id for f in manifest.files):
-            raise NotReady("CENTER_INGEST", f"{ds.name_ko} 파일을 넣어 주세요 (센터에서 받은 CSV 폴더)")
+        need = expected_months(plan, check)  # 판(_v01·_v02)마다 맡은 달 (oreum.spec.version_months)
+        name = series_name(ds)
+        if manifest is None or not any(f.dataset_id in need for f in manifest.files):
+            raise NotReady("CENTER_INGEST", f"{name} 파일을 넣어 주세요 (센터에서 받은 CSV 폴더)")
         try:
-            panel, unmapped = center_panel(manifest, ds.id, plan.metric_id, plan.filters)
+            panel, unmapped = _center_series(manifest, need, plan)
         except IngestError as e:
             raise NotReady("CENTER_DATA", str(e)) from None
         panel.attrs["unmapped"] = unmapped
         absent = [t.emd_nm for t in plan.targets if t.emd_cd not in set(panel["emd_cd"])]
         if absent:  # 전에는 KeyError로 화면이 멈췄음 (2026-11-08 센터 21종 시험)
-            raise NotReady("CENTER_DATA", f"{ds.name_ko} 파일에 {', '.join(absent)} 행이 없습니다. "
+            raise NotReady("CENTER_DATA", f"{series_name(ds)} 파일에 {', '.join(absent)} 행이 없습니다. "
                                           "파일의 지역을 확인하거나 다른 지역을 골라 주세요")  # fmt: skip
         return panel, None
     cov = bundle.coverage()
@@ -149,6 +151,28 @@ def load_panel(
         why = hub.note if allow_network else None  # 보충을 켰는데 못 받은 때만 그 까닭을 덧붙임
         raise NotReady("HUB_COVERAGE", " ".join(x for x in (gap_text(plan, rules, cov), why) if x))
     return bundle.load_pop(plan.metric_id, rng.start, rng.end), _rain_for(plan, rng.start, rng.end)
+
+
+def _center_series(manifest: IngestManifest, need: dict[str, list[str]], plan: PlanDraft):
+    """판마다 읽어 맡은 달만 남기고 잇습니다. 판이 하나면 그 판 그대로 (예전과 같음).
+    겹치는 달(카드 2025-05~06)은 새 판만 씁니다: 같은 달이 두 번 더해지지 않게."""
+    have = {f.dataset_id for f in manifest.files}
+    parts, unmapped, read = [], 0, {}
+    for ds_id, months in need.items():
+        if ds_id not in have:
+            continue  # 그 판 파일이 없으면 받기 화면이 빠진 달로 이미 알림
+        panel, n = center_panel(manifest, ds_id, plan.metric_id, plan.filters)
+        if len(need) > 1:
+            panel = panel[pd.to_datetime(panel["date"]).dt.strftime("%Y-%m").isin(months)]
+        for k, v in panel.attrs.get("read", {}).items():
+            read[k] = read.get(k, 0) + v if isinstance(v, int) else v
+        parts.append(panel)
+        unmapped += n
+    if len(parts) == 1:
+        return parts[0], unmapped
+    out = pd.concat(parts).sort_values(["date", "emd_cd"]).reset_index(drop=True)
+    out.attrs["read"] = read
+    return out, unmapped
 
 
 def pre_event_days(rules: Rules) -> int:
@@ -267,7 +291,7 @@ def analyze(
         check=check,
         synthetic=synthetic,
         grade=ds.grade,
-        dataset_name=ds.name_ko,
+        dataset_name=series_name(ds),
         data_start=dates.min().date(),
         data_end=dates.max().date(),
         manifest=manifest,
@@ -373,7 +397,7 @@ def plan_summary(plan: PlanDraft) -> str:
     where = ", ".join(f"{t.emd_nm} {t.start}~{t.end}" for t in plan.targets) or (
         f"제주 전체 {plan.fetch_range.start}~{plan.fetch_range.end}"
     )
-    return f"{where} · {ds.name_ko} {metric_label(ds.id, plan.metric_id)}"
+    return f"{where} · {series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
 
 
 def _months(a: date, b: date) -> int:

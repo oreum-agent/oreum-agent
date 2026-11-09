@@ -17,7 +17,7 @@ from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import plan_notes
 from oreum.report import messages as msg
 from oreum.schema.plan import DimFilter
-from oreum.spec import get_spec, load_spec, metric_label
+from oreum.spec import filter_columns, get_spec, load_spec, metric_label, series, series_name
 
 ss = st.session_state
 
@@ -37,21 +37,29 @@ def _metric_labels() -> dict[str, tuple]:
     """폼의 «데이터 · 지표» 목록. 읍면동끼리 견줄 수 있는 데이터만 (2026-11-05 화면 점검: 169개 → 56개),
     바로 되는 내장 허브 데이터와 센터 CSV가 필요한 데이터를 앞에 표시합니다."""
     out = {}
+    seen: set[str] = set()
     for d in load_spec():
         if not d.metrics or not analyzable(d):
             continue
+        # 판(_v01·_v02)은 한 줄: 고른 날짜에 맞는 판을 계획이 알아서 씀 (oreum.spec.series, 2026-11-09).
+        # 예전엔 판마다 한 줄이라 판 경계에 걸친 기간을 고를 수 없었음
+        members = series(d.id)
+        if members[0].id in seen:
+            continue
+        seen.add(members[0].id)
         tag = msg.FORM_TAG_READY if d.source == "hub" else msg.FORM_TAG_CENTER
-        name = d.name_ko
-        if name.endswith(("_v01", "_v02")):  # 내부 버전 이름 대신 자료 기간 (끝난 v01, 이어지는 v02)
-            name = f"{name[:-4]} ({d.available_from or '?'}~{d.available_to or ''})"
-        for m in d.metrics:
-            out[f"{tag} {name}: {metric_label(d.id, m)}"] = (d, m)
+        name = series_name(d)
+        if len(members) > 1:
+            name = f"{name} ({members[0].available_from or '?'}~{members[-1].available_to or ''})"
+        for m in members[-1].metrics:
+            out[f"{tag} {name}: {metric_label(members[-1].id, m)}"] = (members[-1], m)
     return out
 
 
 def _fill_form(ds_id, metric, kind, regions, start, end, starts=None, rain=None) -> None:
     """폼 칸을 채웁니다 (추천 사례, «계획 고치기», AI가 넘긴 초안). 폼이 그려지기 전에만 부릅니다."""
-    label = next((k for k, (d, m) in _metric_labels().items() if d.id == ds_id and m == metric), None)
+    family = {d.id for d in series(ds_id)}  # 다른 판 id로 와도 같은 줄 (계획 고치기·AI 초안)
+    label = next((k for k, (d, m) in _metric_labels().items() if d.id in family and m == metric), None)
     if label is not None:
         ss.f_metric = label
     ss.f_kind = kind
@@ -315,13 +323,7 @@ def _filter_box(draft, rules) -> None:
 
     칸은 명세에서, 검색어는 사용자가 직접 적습니다 (파일 값은 보여 주지 않음).
     """
-    dims = {
-        c.en: c.ko
-        for d in draft.dataset_ids
-        if get_spec(d).source == "center"
-        for c in get_spec(d).columns
-        if c.role == "dim" and not c.en.endswith("_cd")
-    }
+    dims = {c.en: c.ko for d in draft.dataset_ids for c in filter_columns(get_spec(d))}  # 업종 칸이 앞
     if not dims:
         return
     for f in draft.filters:
@@ -335,7 +337,9 @@ def _filter_box(draft, rules) -> None:
         st.caption(msg.FILTER_BY_AI)
     with st.expander(msg.FILTER_TITLE):
         st.caption(msg.FILTER_NOTE)
-        cols = list(dims)  # 업종(소분류)을 먼저 — 시군구명 같은 칸은 거르기에 거의 안 씀
+        cols = list(dims)
+        # 업종이 여럿이면 가장 잘게 나눈 칸(소분류)을 먼저. 지역 칸은 명세에서 빠져 있음
+        # (2026-11-09: 시군구가 기본이었음)
         first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "소" in dims[c]), 0)
         col = st.selectbox(
             msg.FILTER_COLUMN,
@@ -415,7 +419,7 @@ def review_view(rules) -> None:
         # 질문을 적지 않았으면 «(폼 입력)» 대신 계획 한 줄
         shown = plan_summary(draft) if draft.question.startswith("(") else draft.question
         st.caption(msg.md(f"«{shown}»  \n{msg.KIND_TEXT[draft.kind]}"))
-        names = ", ".join(get_spec(d).name_ko for d in draft.dataset_ids)
+        names = ", ".join(series_name(get_spec(d)) for d in draft.dataset_ids)  # 판은 «판을 이어 붙임» 주의로
         where = ", ".join(t.emd_nm for t in draft.targets) or msg.FORM_ISLAND
         c1, c2, c3 = st.columns(3)
         metric = metric_label(draft.dataset_ids[0], draft.metric_id)
@@ -427,11 +431,8 @@ def review_view(rules) -> None:
         rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
         cap = msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])
         st.caption(msg.md(f"{data}  \n{cap}  \n{rng}"))
-    if draft.period == "M" and draft.targets:  # 하루 단위로 고른 날짜가 달로 뭉개짐을 미리 알림
-        a, b = min(t.start for t in draft.targets), max(t.end for t in draft.targets)
-        if a.day != 1 or (b + timedelta(days=1)).day != 1:
-            span = {"start": f"{a.year}년 {a.month}월", "end": f"{b.year}년 {b.month}월"}
-            st.warning(msg.PLAN_MONTHLY.format(**span))
+    # 날짜가 달로 묶이는 안내는 계획 점검(MONTHLY_ROUNDED·MONTHLY_SHORT_EVENT)이 냄.
+    # AI도 같은 주의를 봄 (2026-11-09)
     if dropped := ss.pop("filters_dropped", None):
         st.warning(msg.FILTER_DROPPED.format(items=", ".join(f"«{w}»" for w in dropped)))
     _filter_box(draft, rules)

@@ -57,10 +57,32 @@ def synonyms() -> dict[str, list[str]]:
 
 @lru_cache(maxsize=1)
 def events() -> pd.DataFrame:
-    """사건 후보 (시연·골든셋용). verified=1만 출처를 확인한 것."""
+    """행사표. verified=1만 출처를 확인한 것. alias: 사용자가 부르는 이름 (띄어 여럿).
+    AI 머리말(event_lines)과 «말한 행사의 날짜» 대조(plan.notes)가 씁니다. 예전엔 쓰는 곳이 없어
+    AI가 행사 날짜를 기억으로만 댔음 (2026-11-09: 2025년 방어축제가 선택지에서 빠짐)."""
     return _read("events.csv", REF_DIR).assign(
         start=lambda d: pd.to_datetime(d["start"]).dt.date, end=lambda d: pd.to_datetime(d["end"]).dt.date
     )
+
+
+def event_groups() -> dict[str, pd.DataFrame]:
+    """부르는 이름(alias 첫 낱말) → 그 행사의 해마다 행 (날짜순)."""
+    ev = events()
+    key = ev["alias"].str.split().str[0]
+    return {k: g.sort_values("start") for k, g in ev.groupby(key)}
+
+
+def event_lines(today) -> list[str]:
+    """AI 머리말용 줄. 예: «방어축제(대정읍): 2024-11-28~2024-12-01, …,
+    2026-11-19~2026-11-22(아직 안 열림, 날짜 미확인)»."""
+    out = []
+    for alias, g in event_groups().items():
+        spans = []
+        for r in g.itertuples():
+            tags = [t for t, on in (("아직 안 열림", r.start > today), ("날짜 미확인", not r.verified)) if on]
+            spans.append(f"{r.start}~{r.end}" + (f"({', '.join(tags)})" if tags else ""))
+        out.append(f"{alias}({g['emd_nm'].iloc[0]}): " + ", ".join(spans))
+    return out
 
 
 def emd_code(name: str, city: str | None = None) -> str:

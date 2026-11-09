@@ -79,23 +79,33 @@ def test_센터_데이터는_읍면동을_고르지_않고_달마다_한_파일(
 
 
 def test_센터_데이터가_사건_전_비교_기간을_못_채우면_막는다():
-    form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["center:4-11"], "period": "D",
-            "targets": [["대정읍", "2025-11-20", "2025-11-23"]]}  # fmt: skip
-    codes = [p.code for p in check(form).problems]
-    assert "DATE_OUT_OF_RANGE" in codes  # 4-11은 2025-05부터, 12개월 전(2024-11)부터 필요
+    """탐나는전(1-32)은 2023-01부터, 이어지는 앞 판이 없음 → 2023년 3월 사건은 앞 12개월을 못 채움.
+    (예전 예시였던 유동인구 v02 2025-11은 이제 v01과 이어 붙여 채움)"""
+    form = {"kind": "single", "metric_id": "amount", "dataset_ids": ["center:1-32"], "period": "D",
+            "targets": [["대정읍", "2023-03-01", "2023-03-05"]]}  # fmt: skip
+    p = next(p for p in check(form).problems if p.code == "DATE_OUT_OF_RANGE")
+    assert p.suggest == ["status"] and "2023-01부터" in p.detail
 
 
-@pytest.mark.parametrize(
-    ("dataset_id", "suggest"),
-    [("center:1-01", []), ("center:1-07", ["center:1-08"])],  # 2018-12까지 / 2025-06까지(v01 → v02 제안)
-)
-def test_끝난_데이터는_그_뒤_기간을_막는다(dataset_id, suggest):
-    form = {"kind": "islandwide", "metric_id": "card_amt", "dataset_ids": [dataset_id], "period": "M",
+def test_끝난_데이터는_그_뒤_기간을_막는다():
+    form = {"kind": "islandwide", "metric_id": "card_amt", "dataset_ids": ["center:1-01"], "period": "M",
             "targets": [], "fetch_range": ["2026-06-01", "2026-06-30"]}  # fmt: skip
     res = check(form)
     p = next(p for p in res.problems if p.code == "DATE_OUT_OF_RANGE")
-    assert not res.ok and p.suggest == suggest and "밖입니다" in p.detail
+    assert not res.ok and p.suggest == [] and "밖입니다" in p.detail  # 1-01은 2018-12까지, 이어지는 판 없음
     assert res.hub_calls_needed == 0
+
+
+def test_끝난_v01을_골라도_뒤_기간은_이어지는_판으로_받는다():
+    """예전엔 v01(~2025-06) 뒤 기간을 막고 v02로 바꾸라고 했음. 이제 판은 한 계열 (2026-11-09)."""
+    from oreum.data.ingest import expected_months
+
+    form = {"kind": "islandwide", "metric_id": "card_amt", "dataset_ids": ["center:1-07"], "period": "M",
+            "targets": [], "fetch_range": ["2026-06-01", "2026-06-30"]}  # fmt: skip
+    res = check(form)
+    assert res.ok, res.problems
+    need = expected_months(draft(form), res)  # 이례성은 앞 해들도 받음: 2025-04까지 v01, 그 뒤 v02
+    assert need["center:1-08"][-1] == "2026-06" and need["center:1-07"][-1] == "2025-04"
 
 
 def test_없는_데이터와_맞지_않는_지역():
@@ -178,3 +188,82 @@ def test_분석_종류와_지역이_안_맞으면_한국어로_알린다(kind, r
     with pytest.raises(FormError, match=want) as e:
         draft_from_form(form, "q")
     assert kind not in str(e.value)
+
+
+# ---------------------------------------------------------------- 2026-11-09 횟집 사장님 대화에서 찾은 것
+BUILTIN_HUB = (date(2023, 11, 1), date(2024, 12, 31))
+
+
+def _card(ds: str, start: str, end: str, kind: str = "single", **kw) -> dict:
+    return {"kind": kind, "metric_id": "card_amt", "dataset_ids": [ds], "period": "M",
+            "targets": [["대정읍", start, end]], **kw}  # fmt: skip
+
+
+def test_짧은_행사를_달_단위로_보면_묻힐_수_있다고_알리고_일_단위_대안을_준다():
+    """4일 축제(11/28~12/1)가 카드 두 달(61일) 합계에 섞임.
+    예전엔 화면만 «달로 묶어 봅니다»였고 AI는 몰랐음."""
+    res = check(_card("center:1-07", "2024-11-28", "2024-12-01"), hub_coverage=BUILTIN_HUB)
+    p = next(p for p in res.problems if p.code == "MONTHLY_SHORT_EVENT")
+    assert p.severity == "warn" and "4일이 61일" in p.detail and "방문인구" in p.detail
+    assert p.suggest[0] == "hub:583" and "center:4-10" in p.suggest  # 내장 허브가 먼저 (CSV 없이 됨)
+    # 2025년 축제: 내장 허브 밖, 유동인구 v01은 2025-04로 끝남 → v02만
+    res = check(_card("center:1-08", "2025-11-20", "2025-11-23"), hub_coverage=BUILTIN_HUB)
+    p = next(p for p in res.problems if p.code == "MONTHLY_SHORT_EVENT")
+    assert p.suggest == ["center:4-11"]
+
+
+def test_달에_맞춘_기간이나_현황은_묻힌다는_주의를_내지_않는다():
+    whole = check(_card("center:1-07", "2024-11-01", "2024-12-31"))
+    assert not {"MONTHLY_SHORT_EVENT", "MONTHLY_ROUNDED"} & {p.code for p in whole.problems}
+    status = check(_card("center:1-07", "2024-11-28", "2025-01-15", kind="status"))
+    codes = {p.code for p in status.problems}
+    assert "MONTHLY_ROUNDED" in codes and "MONTHLY_SHORT_EVENT" not in codes
+
+
+def test_지역_칸으로_좁히면_비교_지역이_빠지니_막는다():
+    """«시군구»가 좁히기 기본 칸이었음. 시군구·도심구분으로 좁히면 비교 지역이 사라짐 (2026-11-09)."""
+    for col in ("city", "area_type"):
+        res = check(
+            _card("center:1-07", "2024-11-01", "2024-11-30", filters=[{"column": col, "contains": "x"}])
+        )
+        p = next(p for p in res.problems if p.code == "FILTER_REGION")
+        assert not res.ok and "지역 칸" in p.detail
+    ok = check(
+        _card("center:1-07", "2024-11-01", "2024-11-30", filters=[{"column": "biz_nm", "contains": "한식"}])
+    )
+    assert not {"FILTER_REGION", "FILTER_COLUMN"} & {p.code for p in ok.problems}
+
+
+def test_유동인구_v01을_골라도_2025년_축제는_v02_파일로_받는다():
+    """명세를 잘못 읽어 끝난 v01(4-10)을 계속 갱신으로 알았음.
+    그래서 2025년 축제에 센터에 없는 v01 파일을 안내했음 (2026-11-09)."""
+    from oreum.data.ingest import expected_months
+
+    form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["center:4-10"], "period": "D",
+            "targets": [["대정읍", "2025-11-20", "2025-11-23"]]}  # fmt: skip
+    res = check(form)
+    # 사건 전 비교 기간(2024-11~)이 v01에 걸침: 예전엔 v02만으로는 «비교 기간을 채울 수 없음»으로 막혔음
+    assert res.ok, res.problems
+    need = expected_months(draft(form), res)
+    assert need["center:4-10"][-1] == "2025-04" and need["center:4-11"][-1] == "2025-11"
+    assert "VERSION_JOIN" in {p.code for p in res.problems}
+
+
+def test_판_경계에_걸친_기간은_판을_이어_붙이고_알린다():
+    from oreum.data.ingest import expected_months
+
+    form = {"kind": "status", "metric_id": "pop_visit", "dataset_ids": ["center:4-11"], "period": "D",
+            "targets": [["대정읍", "2025-01-01", "2025-12-31"]]}  # fmt: skip
+    res = check(form)
+    assert res.ok, res.problems
+    p = next(p for p in res.problems if p.code == "VERSION_JOIN")
+    assert p.severity == "warn" and "v01 2024-01~2025-04" in p.detail and "v02 2025-05~2025-12" in p.detail
+    need = expected_months(draft(form), res)
+    assert (
+        need["center:4-10"][0] == "2024-01" and need["center:4-10"][-1] == "2025-04"
+    )  # 전년 대비용 앞 해부터
+    assert need["center:4-11"][0] == "2025-05" and res.files.manual == 24
+    # 카드는 v01·v02가 2025-05~06 겹침 → 겹치는 달은 새 판만 (두 번 더하지 않게)
+    card = {**form, "metric_id": "card_amt", "dataset_ids": ["center:1-07"], "period": "M"}
+    need = expected_months(draft(card), check(card))
+    assert need["center:1-07"][-1] == "2025-04" and need["center:1-08"][0] == "2025-05"

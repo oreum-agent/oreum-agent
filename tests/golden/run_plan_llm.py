@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 from oreum.llm import make_client  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from oreum.spec import series_ids  # noqa: E402
 from tests import llm_opts  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "plan_cases.jsonl"
@@ -59,7 +60,7 @@ def judge(case: dict, res) -> bool:
     got_filters = {(f.column, f.contains) for f in d.filters}
     return (
         d.kind == form["kind"]
-        and set(d.dataset_ids) & set(form["dataset_ids"])
+        and set(series_ids(d.dataset_ids)) & set(series_ids(form["dataset_ids"]))  # 판은 같은 계열
         and got_targets == want_targets
         and (form["kind"] != "islandwide" or [d.fetch_range.start.isoformat(), d.fetch_range.end.isoformat()]
              == form["fetch_range"])

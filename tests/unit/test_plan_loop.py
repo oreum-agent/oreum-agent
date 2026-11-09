@@ -258,7 +258,7 @@ def test_Agent_기록과_활용_목적():
     )
     res = session(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객", purpose="논문·사업계획서")
     assert res.log[0].startswith("명세 검색: «방문객» → 후보")
-    assert "고칠 것 있음" in res.log[1] and "DATE_OUT_OF_RANGE" in res.log[1]
+    assert "고칠 것 있음" in res.log[1] and "자료 기간 밖" in res.log[1] and "DATE_" not in res.log[1]
     assert res.log[2].startswith("계획 제출: 통과")
     assert "활용 목적: 논문·사업계획서" in client.requests[0]["messages"][0]["content"]
 
@@ -312,7 +312,24 @@ def test_머리말에_인터넷_보충이_꺼졌는지_적는다():
 
 def test_머리말의_센터_카드_기간은_v01_시작부터():
     head = _header(date(2026, 11, 7), (date(2023, 11, 1), date(2024, 12, 31)))
-    assert "센터 카드(읍면동): 2017-01 ~" in head
+    assert "카드 이용 현황(읍면동), 월: v01 2017-01~2025-06, v02 2025-05~" in head
+
+
+def test_머리말은_분석할_수_있는_센터_데이터를_모두_명세에서_적는다():
+    """손으로 적던 머리말에 유동인구 v02(2025-05~)가 없어 2025년 방어축제를 선택지에서 뺐음 (2026-11-09)."""
+    import re
+
+    from oreum.plan.check import analyzable
+    from oreum.spec import load_spec
+
+    head = _header(date(2026, 11, 9), (date(2023, 11, 1), date(2024, 12, 31)))
+    assert "내국인 유동인구(읍면동), 일: v01 2017-01~2025-04, v02 2025-05~" in head
+    for d in load_spec():
+        if d.source == "center" and d.metrics and analyzable(d):
+            assert re.sub(r"_v\d+$", "", d.name_ko) in head, d.id
+    # 행사표: 해마다 날짜, 아직 안 열린 해 표시
+    assert "방어축제(대정읍): 2024-11-28~2024-12-01, 2025-11-20~2025-11-23" in head
+    assert "2026-11-19~2026-11-22(아직 안 열림" in head
 
 
 # ---------------------------------------------------------------- 사용자가 말한 것과 견주기 (2026-11-08)
