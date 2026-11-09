@@ -317,13 +317,18 @@ def _row(ds, rng, reg: pd.Series, ym: str, day, value: float) -> dict[str, str]:
     return row
 
 
+# 팀원용 시험 CSV는 BOM 붙은 UTF-8: 한국어 윈도우 엑셀은 BOM이 없으면 cp949로 읽어 한글이 깨짐 (2026-11-09).
+# 앱은 BOM 있든 없든 똑같이 읽음 (A8).
+CSV_ENC = "utf-8-sig"
+
+
 def write_center(out_dir: Path, ds_id: str, months: list[str], seed: int) -> list[Path]:
-    """달마다 CSV 하나. UTF-8, 영어 칼럼명 (센터 화면에서 받는 모양)."""
+    """달마다 CSV 하나. UTF-8(BOM), 영어 칼럼명 (센터 화면에서 받는 모양)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for ym, df in make_center(ds_id, months, seed).items():
         path = out_dir / center_filename(ds_id, ym)
-        df.to_csv(path, index=False, encoding="utf-8", lineterminator="\n")
+        df.to_csv(path, index=False, encoding=CSV_ENC, lineterminator="\n")
         paths.append(path)
     return paths
 
@@ -341,7 +346,7 @@ def _csvs(folder: Path) -> list[Path]:
 
 def _edit(path: Path, fn) -> None:
     df = pd.read_csv(path, dtype=str, keep_default_na=False)
-    fn(df).to_csv(path, index=False, encoding="utf-8", lineterminator=NL)
+    fn(df).to_csv(path, index=False, encoding=CSV_ENC, lineterminator=NL)
 
 
 def _value_col(ds_id: str) -> str:
@@ -373,7 +378,7 @@ def _a1(folder, ds_id):
 
 def _a2(folder, ds_id):
     p = _csvs(folder)[0]
-    p.write_text(p.read_text(encoding="utf-8").splitlines()[0] + NL, encoding="utf-8")
+    p.write_text(p.read_text(encoding=CSV_ENC).splitlines()[0] + NL, encoding=CSV_ENC)
 
 
 def _a3(folder, ds_id):
@@ -383,7 +388,7 @@ def _a3(folder, ds_id):
 def _a4(folder, ds_id):
     for p in _csvs(folder):
         df = pd.read_csv(p, dtype=str, keep_default_na=False)
-        df.to_csv(p, index=False, sep="\t", encoding="utf-8", lineterminator=NL)
+        df.to_csv(p, index=False, sep="\t", encoding=CSV_ENC, lineterminator=NL)
 
 
 def _a5(folder, ds_id):
@@ -394,7 +399,7 @@ def _a5(folder, ds_id):
 
 def _a8(folder, ds_id):
     for p in _csvs(folder):
-        p.write_bytes(p.read_text(encoding="utf-8").encode("cp949"))
+        p.write_bytes(p.read_text(encoding=CSV_ENC).encode("cp949"))
 
 
 def _b1(folder, ds_id):
