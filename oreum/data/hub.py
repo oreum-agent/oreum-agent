@@ -75,7 +75,8 @@ def call(api: str, key: str, params: dict, waits: tuple[float, ...] = RETRY_WAIT
             if e.code in (403, 429):  # 한도 초과나 권한 문제라 재시도해도 소용없음
                 raise QuotaExceeded(f"HTTP {e.code}") from None
             if last:
-                raise HubError(f"허브 응답 오류 HTTP {e.code} (키 {mask_key(key)})") from None
+                why = f"허브 서버가 응답하지 않았습니다 (응답 번호 {e.code}, 키 {mask_key(key)})"
+                raise HubError(why) from None
         except (urllib.error.URLError, TimeoutError):
             if last:
                 raise HubError(f"허브에 연결하지 못했습니다 (키 {mask_key(key)})") from None
@@ -164,7 +165,7 @@ def fetch_day(name: str, day: date, key: str, budget: list[int], cache: Path = H
         number += 1
     total = j.get("totCnt")
     if total is not None and total != len(rows):
-        raise HubError(f"{day}: totCnt {total} != 받은 행 {len(rows)}")
+        raise HubError(f"{day}: 허브가 알려 준 행 수({total})와 받은 행 수({len(rows)})가 다릅니다")
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     with tmp.open("w", encoding="utf-8", newline="") as f:
@@ -267,7 +268,9 @@ def fetch_hub(
     used = 0
     note = None
     if todo and allow_network and (key := key or hub_key()):
-        if need > left:
+        if need > quota_stop("pop"):
+            note = msg.HUB_OVER_DAILY.format(need=need, stop=quota_stop("pop"))
+        elif need > left:
             note = msg.HUB_LEFT_SHORT.format(need=need, left=left, have=_have_text(cov))
         else:
             try:

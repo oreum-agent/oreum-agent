@@ -612,3 +612,31 @@ def test_설정에_허브_하루_호출_한도_칸이_있다():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     box = next(n for n in at.sidebar.number_input if n.label == msg.SETTING_HUB_QUOTA)
     assert box.value == 1000
+
+
+def test_재방문_오류는_다른_단계로_넘어가면_지운다():
+    """«코드를 적어 주세요»가 분석을 마친 결과 화면까지 남았음 (2026-11-10 패키지 점검 ②)."""
+    from oreum.report.revisit import encode, format_code
+
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert any(msg.REVISIT_EMPTY in e.value for e in at.sidebar.error)
+    plan = decode_example()
+    at.sidebar.text_input[0].set_value(format_code(encode(plan)))
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert at.session_state.step == "review" and not at.sidebar.error
+
+
+def decode_example():
+    from oreum.report.revisit import decode
+
+    return decode("8G01-D3H3-0GG4-0054")  # 2024 방어축제 (패키지 점검에서 받은 코드)
+
+
+def test_건너뛰기_링크도_한국어():
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
+    assert "stSkipToContent" in ui.CSS and "본문으로 건너뛰기" in ui.CSS

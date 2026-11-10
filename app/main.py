@@ -131,7 +131,7 @@ def sidebar() -> None:
                     raise RevisitCodeError(msg.REVISIT_EMPTY)
                 plan = decode(code)
             except RevisitCodeError as e:
-                ss.revisit_error = str(e)
+                ss.revisit_error = (ss.step, str(e))  # 오류가 난 단계에서만 보임 (넘어가면 지움)
                 st.toast(msg.REVISIT_FAIL.format(why=e))  # 사이드바를 안 보고 있어도 보이게 오른쪽 위에도
             else:
                 ss.pop("revisit_error", None)
@@ -143,8 +143,13 @@ def sidebar() -> None:
                 ss.bundle_pref = plan.bundle
                 st.toast(msg.REVISIT_LOADED)
                 st.rerun()
-        if ss.get("revisit_error"):  # 다시 그려져도 다음에 불러오기를 누를 때까지 남김
-            st.error(ss.revisit_error)
+        # 다시 그려져도 다음에 불러오기를 누를 때까지 남기되, 다른 단계로 넘어가면 지움
+        # (예전엔 분석을 다 마친 결과 화면까지 «코드를 적어 주세요»가 남았음, 2026-11-10 패키지 점검 ②)
+        err = ss.get("revisit_error")
+        if err and err[0] == ss.step:
+            st.error(err[1])
+        elif err:
+            ss.pop("revisit_error")
         _past_runs()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)

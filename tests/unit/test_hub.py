@@ -63,6 +63,15 @@ def test_한도를_넘게_필요하면_받지_않는다(api, tmp_path):
     cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 12, 31), allow_network=True, key="k-test",
                         today=date(2026, 11, 4), cache=tmp_path)  # fmt: skip
     assert api.calls == 0 and len(cov.days_missing) == 365 and "한도" in cov.note
+    # 하루 한도보다 많으면 «내일 다시» 해도 안 됨 (2026-11-10 패키지 점검 ⑥)
+    assert "하루에 다 받을 수 없습니다" in cov.note and "내일" not in cov.note
+
+
+def test_오늘_남은_한도만_모자라면_내일_다시_하라고_한다(api, tmp_path):
+    hub._add_calls("pop", 900, date(2026, 11, 4), tmp_path)  # 오늘 이미 900회 씀 → 50회 남음
+    cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 10), allow_network=True, key="k-test",
+                        today=date(2026, 11, 4), cache=tmp_path)  # fmt: skip
+    assert api.calls == 0 and "내일 다시" in cov.note
 
 
 def test_인터넷을_끄면_부르지_않는다(api, tmp_path):
@@ -104,7 +113,7 @@ def test_totCnt가_다르면_그날은_저장하지_않는다(monkeypatch, tmp_p
         return {"totCnt": 688, "hasMore": False, "data": day_rows(params["startDate"])[:100]}
 
     monkeypatch.setattr(hub, "call", short)
-    with pytest.raises(hub.HubError, match="totCnt"):
+    with pytest.raises(hub.HubError, match="행 수"):
         hub.fetch_day("pop", date(2025, 1, 1), "k", [10], tmp_path)
     assert not (tmp_path / "pop" / "20250101.csv").exists()
 

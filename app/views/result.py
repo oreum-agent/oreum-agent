@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -34,6 +35,7 @@ from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, lim
 from oreum.report.revisit import encode, format_code
 from oreum.spec import get_spec, load_spec
 
+log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은 «오름 서버» 창에
 ss = st.session_state
 
 
@@ -191,7 +193,10 @@ def get_view(rules) -> None:
             st.caption(msg.SYNTHETIC_SKIPS_CSV)
     elif cov and check.files.auto:
         with ui.card(msg.CARD_HUB):
-            st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))
+            if check.hub_calls_needed:  # 내장 기간 밖 날을 받아야 함 («내장으로 분석»이라고 잘못 나왔음)
+                st.write(msg.GET_HUB_FETCH.format(start=cov[0], end=cov[1], n=check.hub_calls_needed))
+            else:
+                st.write(msg.GET_HUB_OK.format(start=cov[0], end=cov[1]))
     if check.files.manual and not synthetic:
         with ui.card(msg.CARD_CENTER):
             _center_box(draft, check)
@@ -221,8 +226,9 @@ def get_view(rules) -> None:
         except NotReady as e:
             ss.analyze_error = str(e)
             return
-        except Exception as e:  # 영어 오류 화면 대신 한국어 한 줄 (값은 문구에 넣지 않음)
-            ss.analyze_error = msg.ERROR_UNEXPECTED.format(what="분석", name=type(e).__name__)
+        except Exception:  # 영어 오류 화면 대신 한국어 한 줄 (값은 문구에 넣지 않음). 자세한 건 서버 창에
+            log.exception("분석 중 예상하지 못한 오류")
+            ss.analyze_error = msg.ERROR_UNEXPECTED.format(what="분석")
             return
         for k in ("render", "render_key", "code"):  # 앞 분석의 보고서는 버림
             ss.pop(k, None)
@@ -507,8 +513,9 @@ def result_view(rules) -> None:
                 client=ss.get("client"),
                 timings={"plan": ss.plan_seconds} if ss.get("plan_seconds") else None,
             )
-        except Exception as e:  # 영어 오류 화면 대신 한국어 한 줄
-            ss.report_error = msg.ERROR_UNEXPECTED.format(what="보고서 만들기", name=type(e).__name__)
+        except Exception:  # 영어 오류 화면 대신 한국어 한 줄. 자세한 건 서버 창에
+            log.exception("보고서 만드는 중 예상하지 못한 오류")
+            ss.report_error = msg.ERROR_UNEXPECTED.format(what="보고서 만들기")
             return
         ss.render_key = (job["choice"], job["add_level"])
 
