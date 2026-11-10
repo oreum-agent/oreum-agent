@@ -656,26 +656,28 @@ def test_건너뛰기_링크도_한국어():
     assert "stSkipToContent" in ui.CSS and "본문으로 건너뛰기" in ui.CSS
 
 
-def test_사건_기간에서_뺀_날은_계획_확인과_결과_한계에_같은_말로_알린다(tmp_path, monkeypatch):
-    """2024-05-16은 허브 표에 한 칸이 빠져 뺀 날. 전에는 아무 말 없이 뺐음 (2026-11-10)."""
+def test_빈_날이_있는_지역은_계획_확인과_결과_한계에_같은_말로_알린다(tmp_path, monkeypatch):
+    """2025-03-09는 추자면의 «남 10세미만» 칸이 빠진 날. 전에는 그날 43곳을 말없이 다 뺐음 (2026-11-10).
+    이제 추자면만 빼고, 사건 기간에 든 날은 한 줄 더 알림. 효과는 막지 않음."""
     from oreum.report.revisit import RevisitPlan, encode, format_code
 
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
     plan = RevisitPlan(
-        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
-        start=date(2024, 5, 16), length=3, rules_version=1, seed=20261120,
+        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50110320",),
+        start=date(2025, 3, 8), length=3, rules_version=1, seed=20261120,
     )  # fmt: skip
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     at.sidebar.text_input[0].set_value(format_code(encode(plan)))
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
-    shown = [c.value for c in at.caption if "뺀 날:" in c.value]
-    assert len(shown) == 2 and all("2024-05-16" in c for c in shown)  # 기간 전체, 사건 기간
+    shown = [c.value.replace("\\", "") for c in at.caption if "뺀 날:" in c.value]
+    assert len(shown) == 2 and shown[0].startswith("추자면: ") and shown[1].endswith("2025-03-09")
     assert not any(msg.EFFECT_FAIL_TITLE in w.value for w in at.warning) and not at.error  # 막지 않음
     next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
     assert at.session_state.step == "result" and not at.exception and not at.error
     a = at.session_state.analysis
-    assert a.effect is not None
-    assert sum("뺀 날:" in n for n in a.notes) == 2
+    assert a.effect is not None and set(shown) <= set(a.notes)  # 보고서 한계도 이 목록
+    text = " ".join(x.value.replace("\\", "") for x in [*at.caption, *at.markdown])
+    assert msg.STATUS_NO_YOY_GAP.format(emds="추자면") in text and msg.STATUS_NO_YOY not in text
 
 
 def test_효과_오류의_제목은_현황이_나온다는_뜻으로():

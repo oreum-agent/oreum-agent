@@ -22,7 +22,9 @@ def raw_day(day: str = "20241130", visit: float = 1.0) -> list[dict]:
 
 
 def test_하루치는_행정동_43행으로_합쳐진다():
-    out = bundle.aggregate_pop_day(raw_day(visit=1.5))
+    day = bundle.aggregate_pop_day(raw_day(visit=1.5))
+    out = day.frame
+    assert day.dropped == {}
     assert len(out) == 43
     assert (out["visit"] == 1.5 * 16).all()  # 성별 2 × 연령대 8
     assert (out["resident"] == 32).all()
@@ -30,9 +32,34 @@ def test_하루치는_행정동_43행으로_합쳐진다():
     assert set(out["emd_cd"]) == set(refs.emd()["emd_cd"])
 
 
-def test_행_수가_다르면_거부():
-    with pytest.raises(bundle.BundleError, match="행 수"):
-        bundle.aggregate_pop_day(raw_day()[:-1])
+def test_한_지역의_칸이_빠지면_그_지역만_그날_뺀다():
+    """전에는 행 수(688)만 보고 하루를 통째로 버려, 추자면 한 칸 때문에 43곳을 다 잃었음 (2026-11-10)."""
+    rows = [
+        r
+        for r in raw_day()
+        if not (r["emd"] == "추자면" and r["gender"] == "여" and r["ageGroup"] == "10세미만")
+    ]
+    day = bundle.aggregate_pop_day(rows)
+    chuja = refs.emd().set_index("emd_nm").loc["추자면", "emd_cd"]
+    assert day.dropped == {chuja: "여 10세미만 칸 없음"}
+    assert len(day.frame) == 42 and chuja not in set(day.frame["emd_cd"])
+
+
+def test_한_지역의_행이_아예_없으면_그_지역만_뺀다():
+    rows = [r for r in raw_day() if r["emd"] != "우도면"]
+    day = bundle.aggregate_pop_day(rows)
+    assert list(day.dropped.values()) == ["행 없음"] and len(day.frame) == 42
+
+
+def test_모든_지역에서_칸이_빠지거나_나이대가_통째로_없거나_같은_칸이_두_번이면_하루를_뺀다():
+    """지역마다 따로 보면 «한 칸 없음»이 43번 나오거나 «다 있음»으로 보일 수 있어, 표 전체로도 봄."""
+    no_girls = [r for r in raw_day() if not (r["ageGroup"] == "10세미만" and r["gender"] == "여")]
+    with pytest.raises(bundle.BundleError, match="모든 행정동"):
+        bundle.aggregate_pop_day(no_girls)
+    with pytest.raises(bundle.BundleError, match="칸 14개"):
+        bundle.aggregate_pop_day([r for r in raw_day() if r["ageGroup"] != "10세미만"])
+    with pytest.raises(bundle.BundleError, match="두 번"):
+        bundle.aggregate_pop_day([*raw_day(), raw_day()[0]])
 
 
 def test_모르는_행정동은_거부():
@@ -65,7 +92,9 @@ def test_내장_유동인구는_표준_패널로_읽힌다():
     assert list(panel.columns) == bundle.PANEL_COLUMNS
     assert set(panel["grade"]) == {"O"} and set(panel["source_id"]) == {"hub:583"}
     per_day = panel.groupby("date")["emd_cd"].nunique()
-    assert (per_day == 43).all()
+    partial = pd.Series([p["date"] for p in bundle.manifest()["pop"]["partial"]]).value_counts()
+    want = 43 - pd.Series({d: partial.get(d.isoformat(), 0) for d in per_day.index})
+    assert (per_day == want).all()  # 그날만 뺀 행정동(manifest의 partial)과 데이터가 같음
     assert not panel.duplicated(["date", "emd_cd"]).any()
     assert (panel["value"] >= 0).all()
     assert panel["emd_nm"].notna().all()

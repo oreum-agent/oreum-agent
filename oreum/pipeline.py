@@ -72,6 +72,7 @@ class Analysis:
     manifest: IngestManifest | None = None  # 반입한 센터 CSV 기록 (실행 기록용, 행 값 없음)
     robust: list[Variant] = field(default_factory=list)  # 다르게 해 봐도 같은가 (민감도)
     timings: dict[str, float] = field(default_factory=dict)  # 단계별 걸린 초 (실행 기록·기획서 실측용)
+    no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
 
 
 class _Clock:
@@ -235,40 +236,91 @@ def _blank_cell(d: date) -> bool:
     return d in bundle.rejected_days() or (hub.HUB_CACHE / "pop" / f"{d:%Y%m%d}.csv").exists()
 
 
-def dropped_days_text(plan: PlanDraft, days: list[date]) -> list[str]:
-    """기간 안에 자료가 없는 날 → 한계로 알릴 안내. 계획 확인 화면과 분석이 같은 말을 씀.
+@dataclass
+class Gaps:
+    """기간 안에서 자료가 없는 칸 (2026-11-10).
 
-    하루를 통째로 빼는 규칙은 그대로이고, 뺀 날과 까닭을 알리기만 합니다. 사건 기간 안의 날이 빠져도
-    효과 엔진은 남은 날로 계산합니다 (기간을 빈칸으로 채운 뒤 평균에서 빠짐, 2026-11-10 실측).
+    whole은 모든 지역이 없는 날(표 자체가 이상해 뺀 날 등), by_emd는 그 지역만 없는 날
+    (허브 표에서 그 지역의 칸이 빠져 그 지역만 뺀 날, oreum.data.bundle.aggregate_pop_day).
     """
-    if not days:
-        return []
-    blank = [d for d in days if _blank_cell(d)]
-    other = [d for d in days if d not in blank]
+
+    whole: list[date] = field(default_factory=list)
+    by_emd: dict[str, list[date]] = field(default_factory=dict)
+
+    def emd_in(self, start: date, end: date) -> list[str]:
+        """start~end 안에 빈 날이 있는 지역."""
+        return sorted(c for c, ds in self.by_emd.items() if any(start <= d <= end for d in ds))
+
+
+def panel_gaps(panel: pd.DataFrame, start: date, end: date) -> Gaps:
+    """패널에서 start~end 안의 빈 칸. 계획 확인 화면(내장 묶음)과 분석(실제 패널)이 같은 함수를 씀."""
+    if start > end or panel.empty:
+        return Gaps()
+    days = list(pd.date_range(start, end, freq="D").date)
+    seen = set(pd.to_datetime(panel["date"]).dt.date)
+    have = pd.to_datetime(panel["date"]).dt.date.groupby(panel["emd_cd"]).agg(set)
+    by_emd = {}
+    for code in refs.emd()["emd_cd"]:
+        h = have.get(code, set())
+        if lack := [d for d in days if d in seen and d not in h]:
+            by_emd[code] = lack
+    return Gaps(whole=[d for d in days if d not in seen], by_emd=by_emd)
+
+
+def _emd_names(codes) -> str:
+    names = refs.emd().set_index("emd_cd")["emd_nm"]
+    return ", ".join(names[c] for c in codes)
+
+
+def gap_notes(plan: PlanDraft, gaps: Gaps, *, island_out: list[str] = ()) -> list[str]:
+    """빈 칸 → 한계로 알릴 안내. 판정에 관계된 지역만 알림 (대상 지역, 제주 전체에서 뺀 지역).
+
+    빈 칸을 0이나 추정값으로 채우지 않고, 효과 엔진은 남은 날로 계산합니다 (기간을 빈칸으로 채운 뒤
+    평균에서 빠짐, 2026-11-10 실측). 비교 지역은 고른 뒤에야 알 수 있어 gap_compare_notes가 따로 알림.
+    """
     notes = []
-    if blank:
-        notes.append(msg.DAYS_BLANK_CELL.format(days=_day_list(blank)))
-    if other:
-        notes.append(msg.DAYS_NO_DATA.format(days=_day_list(other)))
-    hit = [d for d in days if any(t.start <= d <= t.end for t in plan.targets)]
-    if plan.kind in EFFECT_KINDS and hit:
-        notes.append(msg.DAYS_IN_EVENT.format(days=_day_list(hit)))
+    if gaps.whole:
+        blank = [d for d in gaps.whole if _blank_cell(d)]
+        other = [d for d in gaps.whole if d not in blank]
+        if blank:
+            notes.append(msg.DAYS_BLANK_CELL.format(days=_day_list(blank)))
+        if other:
+            notes.append(msg.DAYS_NO_DATA.format(days=_day_list(other)))
+    for code in dict.fromkeys(t.emd_cd for t in plan.targets):
+        if code in gaps.by_emd:
+            notes.append(msg.EMD_BLANK_CELL.format(emd=_emd_names([code]), days=_day_list(gaps.by_emd[code])))
+    if plan.kind in EFFECT_KINDS:
+        hit = set()
+        for t in plan.targets:
+            hit |= {d for d in [*gaps.whole, *gaps.by_emd.get(t.emd_cd, [])] if t.start <= d <= t.end}
+        if hit := sorted(hit):
+            notes.append(msg.DAYS_IN_EVENT.format(days=_day_list(hit)))
+    if island_out:
+        notes.append(
+            msg.EMD_ISLAND_OUT.format(emds=_emd_names(island_out), n=len(refs.emd()) - len(island_out))
+        )
     return notes
 
 
+def gap_compare_notes(gaps: Gaps, compare: list[str]) -> list[str]:
+    """실제로 비교에 쓰인 지역의 빈 날 (그 지역만 그날 비교 평균에서 빠짐)."""
+    return [
+        msg.EMD_COMPARE_BLANK.format(emd=_emd_names([c]), days=_day_list(gaps.by_emd[c]))
+        for c in compare
+        if c in gaps.by_emd
+    ]
+
+
 def hub_dropped(plan: PlanDraft, check: PlanCheck) -> list[str]:
-    """계획 확인 화면용: 내장 기간 안에서 자료가 없는 날 (분석 전에 미리 알림)."""
-    if get_spec(plan.dataset_ids[0]).source != "hub":
+    """계획 확인 화면용: 내장 기간 안의 빈 칸을 분석 전에 미리 알림 (분석과 같은 panel_gaps·gap_notes)."""
+    cov = bundle.coverage()
+    if get_spec(plan.dataset_ids[0]).source != "hub" or cov is None:
         return []
-    return dropped_days_text(plan, bundle.absent_days(check.fetch_range.start, check.fetch_range.end))
-
-
-def _panel_absent(panel: pd.DataFrame, start: date, end: date) -> list[date]:
-    """패널에 한 행도 없는 날 (start~end 안)."""
-    if start > end:
+    lo, hi = max(check.fetch_range.start, cov[0]), min(check.fetch_range.end, cov[1])
+    if lo > hi:
         return []
-    have = set(pd.to_datetime(panel["date"]).dt.date)
-    return [d.date() for d in pd.date_range(start, end, freq="D") if d.date() not in have]
+    gaps = panel_gaps(bundle.load_pop(plan.metric_id, lo, hi), lo, hi)
+    return gap_notes(plan, gaps, island_out=sorted(gaps.by_emd) if plan.kind == "islandwide" else [])
 
 
 def hub_center_alt(plan: PlanDraft, check: PlanCheck) -> list[str]:
@@ -379,9 +431,15 @@ def analyze(
         out.notes.append(
             f"{ko}에 «{f.contains}» 글자가 든 행만 셌습니다 (재방문 코드에는 이 조건이 담기지 않습니다)"
         )
-    if ds.source == "hub" and not synthetic:  # 기간 안에 자료가 없는 날: 빼는 것은 그대로, 알리기만
+    gaps = Gaps()
+    if ds.source == "hub" and not synthetic:  # 기간 안의 빈 칸 (채우지 않고 알림)
         lo, hi = max(check.fetch_range.start, out.data_start), min(check.fetch_range.end, out.data_end)
-        out.notes += dropped_days_text(plan, _panel_absent(panel, lo, hi))
+        gaps = panel_gaps(panel, lo, hi)
+        island_out = sorted(gaps.by_emd) if plan.kind == "islandwide" else []
+        if island_out:  # 한 지역의 빈 날 때문에 도 전체가 사라지지 않게: 그 지역을 올해·예년 모두에서 뺌
+            panel = panel[~panel["emd_cd"].isin(island_out)].reset_index(drop=True)
+            codes = [c for c in codes if c not in island_out]
+        out.notes += gap_notes(plan, gaps, island_out=island_out)
     if ds.region_level == "bjd":
         out.notes.append(
             "법정동 단위 데이터라 정방동·천지동은 따로 셀 수 없습니다 (서귀동이 네 동에 걸쳐 있음)"
@@ -412,6 +470,17 @@ def analyze(
         if out.effect is not None and out.effect.comparison:
             compare = [c.emd_cd for c in out.effect.comparison]
             out.compare_index = compute_status(panel, compare, start, end).index_series
+            out.notes += gap_compare_notes(gaps, compare)
+        if out.status.total_growth_pct is None:  # 전년 대비를 못 낸 까닭이 빈 날이면 그 지역을 적어 둠
+            back = [
+                (pd.Timestamp(d) - pd.DateOffset(years=1)).date() for d in (start, end)
+            ]  # status와 같은 셈
+            hit = set(gaps.emd_in(start, end)) | set(gaps.emd_in(*back))
+            out.no_yoy_gap = [refs.emd().set_index("emd_cd").loc[c, "emd_nm"] for c in codes if c in hit]
+        if out.status.rank is not None and (
+            left_out := [c for c in gaps.emd_in(start, end) if c not in codes]
+        ):
+            out.notes.append(msg.RANK_OUT.format(n=out.status.rank.of, emds=_emd_names(left_out)))
         if plan.kind == "islandwide":
             out.anomaly = compute_anomaly(panel, start, end, rules)
     return out
