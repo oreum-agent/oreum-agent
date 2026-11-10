@@ -19,7 +19,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from oreum.data.hub import DATASETS, HUB_CACHE, QuotaExceeded, fetch_day, hub_key  # noqa: E402
+from oreum.data.hub import (  # noqa: E402
+    DATASETS,
+    HUB_CACHE,
+    QuotaExceeded,
+    _add_calls,
+    calls_left_today,
+    fetch_day,
+    hub_key,
+)
 
 CACHE = HUB_CACHE
 
@@ -42,11 +50,19 @@ def main() -> None:
     todo = [d for d in days if not (CACHE / a.dataset / f"{d:%Y%m%d}.csv").exists()]
     print(f"{a.dataset}: 기간 {len(days)}일 중 남은 {len(todo)}일, 호출 예산 {a.max_calls}회", flush=True)
 
+    left = calls_left_today(a.dataset)
+    if a.max_calls > left:
+        print(f"오늘 남은 한도가 {left}회라 예산을 {left}회로 줄입니다 (앱의 보충과 같은 기록 quota.json)")
+        a.max_calls = left
     budget = [a.max_calls]
-    done = empty = 0
+    done = empty = recorded = 0
     try:
         for d in todo:
             n = fetch_day(a.dataset, d, key, budget)
+            # 하루치마다 오늘 쓴 호출에 더함. 예전엔 이 스크립트가 기록을 안 해
+            # 앱이 남은 한도를 잘못 알았음 (2026-11-10)
+            _add_calls(a.dataset, a.max_calls - budget[0] - recorded, date.today(), CACHE)
+            recorded = a.max_calls - budget[0]
             if n is None:
                 break
             done += 1
@@ -55,6 +71,8 @@ def main() -> None:
                 print(f"  {d} 까지 {done}일 저장, 남은 예산 {budget[0]}회", flush=True)
     except QuotaExceeded as e:
         print(f"한도 또는 권한 문제로 멈춤: {e}", flush=True)
+    finally:
+        _add_calls(a.dataset, a.max_calls - budget[0] - recorded, date.today(), CACHE)
     used = a.max_calls - budget[0]
     print(f"끝: {done}일 저장(빈 날 {empty}), 남은 날 {len(todo) - done}일, 쓴 호출 {used}회", flush=True)
 
