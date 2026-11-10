@@ -222,9 +222,23 @@ def test_finish는_부를_때의_RUNS_DIR에_쓴다(tmp_path, monkeypatch):
     assert result.files and all(tmp_path in p.parents for p in result.files)
 
 
+def _after_bundle(days: int = 4) -> tuple[str, str, date]:
+    """내장 데이터 마지막 날 30일 뒤부터 days일, 그리고 그보다 뒤의 «오늘».
+
+    예전엔 «2025년은 내장 밖»을 날짜로 박아 두어, 허브에서 2025~2026년치를 받아 내장하자 깨졌음
+    (2026-11-10). 내장 기간이 또 늘어도 늘 «내장 밖»이 되게 그때그때 계산합니다.
+    """
+    from datetime import timedelta
+
+    from oreum.data import bundle
+
+    start = bundle.coverage()[1] + timedelta(days=30)
+    end = start + timedelta(days=days - 1)
+    return start.isoformat(), end.isoformat(), end + timedelta(days=90)
+
+
 def test_인터넷_보충이_꺼지면_내장_기간_밖_계획은_HUB_OFFLINE():
     """계획 확인 화면에서야 막히던 것을 AI 계획 점검에서 미리 (2026-11-07 골든셋 실제 기간 실행)."""
-    from datetime import date
 
     from oreum.data import bundle
     from oreum.pipeline import offline_check
@@ -233,26 +247,29 @@ def test_인터넷_보충이_꺼지면_내장_기간_밖_계획은_HUB_OFFLINE()
     from oreum.rules import default_rules
 
     rules = default_rules()
+    start, end, today = _after_bundle(60)
     form = {"kind": "status", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
-            "targets": [{"emd_nm": "노형동", "start": "2025-01-01", "end": "2025-12-31"}],
+            "targets": [{"emd_nm": "노형동", "start": start, "end": end}],
             "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
     d = draft_from_form(form, "q")
-    c = offline_check(rules)(d, plan_check(d, rules, today=date(2026, 11, 7), hub_coverage=bundle.coverage()))
+    c = offline_check(rules)(d, plan_check(d, rules, today=today, hub_coverage=bundle.coverage()))
     assert not c.ok and any(p.code == "HUB_OFFLINE" and p.severity == "error" for p in c.problems)
 
 
 def test_인터넷_보충이_꺼진_허브_계획은_같은_지표의_센터_CSV를_대안으로_알린다():
-    """2025년 방어축제를 «인터넷 보충 켜기»로만 안내하고 센터 유동인구 CSV는 말하지 않았음 (2026-11-09)."""
+    """2025년 방어축제를 «인터넷 보충 켜기»로만 안내하고 센터 유동인구 CSV는 말하지 않았음 (2026-11-09).
+    날짜는 내장 기간 밖으로 그때그때 (2025년은 이제 내장됨, 2026-11-10)."""
     from oreum.pipeline import offline_check
     from oreum.plan.check import plan_check
     from oreum.plan.form import draft_from_form
     from oreum.rules import load_rules
 
     rules = load_rules()
+    start, end, today = _after_bundle()
     form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
-            "targets": [{"emd_nm": "대정읍", "start": "2025-11-20", "end": "2025-11-23"}],
+            "targets": [{"emd_nm": "대정읍", "start": start, "end": end}],
             "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
     d = draft_from_form(form, "q")
-    res = offline_check(rules)(d, plan_check(d, rules))
+    res = offline_check(rules)(d, plan_check(d, rules, today=today))
     p = next(p for p in res.problems if p.code == "HUB_OFFLINE")
     assert "내국인 유동인구(읍면동)" in p.detail and any("center:4-11" in s for s in p.suggest)
