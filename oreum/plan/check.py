@@ -12,6 +12,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from oreum.data import bundle, refs
+from oreum.data.hub import daily_quota, dataset_name, quota_stop
 from oreum.rules import Rules
 from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem
 from oreum.schema.spec import SpecDataset
@@ -19,8 +20,6 @@ from oreum.spec import filter_columns, get_spec, load_spec, series, series_ids, 
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
 HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:613": 64, "hub:612": 0}  # 허브 API 실측 (데이터 설계 3장)
-HUB_DAILY_QUOTA = 1000  # 데이터별 하루 호출 한도 (기본값, 증량 신청 중)
-HUB_QUOTA_STOP = 0.95  # 한도의 95%에서 멈춤 (fetch_hub와 같은 기준)
 HUB_ALT = "hub:583"  # 읍면동별로만 받는 센터 데이터의 대안 지표 (방문인구)
 ROUTE_OF = {"single": "spatial", "multi": "multi", "staggered": "staggered"}
 
@@ -291,16 +290,20 @@ def plan_check(
             "도 전체 사업은 비교 지역이 없어 현황·이례성만 내고, 인과 표현은 쓰지 않습니다",
         )
 
-    calls = sum(_hub_calls(d, rng, coverage, today) for d in datasets if d.source == "hub")
-    if calls > HUB_DAILY_QUOTA * HUB_QUOTA_STOP:
+    # 데이터마다 그 데이터의 하루 한도(설정 «허브 하루 호출 한도», 기본 1,000회)와 비교 (2026-11-10)
+    need = {d.id: _hub_calls(d, rng, coverage, today) for d in datasets if d.source == "hub"}
+    calls = sum(need.values())
+    over = [(n, name) for d_id, n in need.items() if (name := dataset_name(d_id)) and n > quota_stop(name)]
+    for n, name in over[:1]:
         if coverage and rng.start < coverage[0]:
             gap = f"{rng.start}~{coverage[0] - timedelta(days=1)}"
         else:
             gap = f"{coverage[1] + timedelta(days=1) if coverage else rng.start}~{rng.end}"
         have = f"{coverage[0]}~{coverage[1]}" if coverage else "없음"
         msg = (
-            f"내장 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {calls:,}회 필요해 하루 한도를 "
-            "넘습니다. 내장 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+            f"내장 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {n:,}회 필요해 하루 한도"
+            f"({daily_quota(name):,}회)를 넘습니다. 내장 데이터로 분석합니다 "
+            "(판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
         )
         add("HUB_QUOTA", "warn", "fetch_range", msg)
 

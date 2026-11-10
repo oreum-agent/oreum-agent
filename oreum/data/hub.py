@@ -24,11 +24,13 @@ import pandas as pd
 
 from oreum.config import CACHE_DIR, mask_key, read_env
 from oreum.data import bundle
+from oreum.report import messages as msg
 
 HUB_CACHE = CACHE_DIR / "hub"
 PAGE = 100  # API가 허용하는 최대 행 수. 150 이상이면 HTTP 500
-DAILY_QUOTA = 1000  # 데이터별 하루 호출 한도 (기본값, 증량 신청 중)
-QUOTA_STOP = 0.95
+DAILY_QUOTA = 1000  # 데이터별 하루 호출 한도 기본값. 키마다 다르니 .env(설정 화면)에서 바꿈 → daily_quota()
+QUOTA_STOP = 0.95  # 한도의 95%에서 멈춤
+QUOTA_ENV = {"pop": "JEJU_HUB_QUOTA_POP", "bus": "JEJU_HUB_QUOTA_BUS"}
 DATASETS = {
     # 읍면동 단위 내국인 유동인구 (hub data/583)
     "pop": {
@@ -105,8 +107,39 @@ def _add_calls(name: str, n: int, today: date, cache: Path) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def daily_quota(name: str) -> int:
+    """이 PC의 허브 키가 받은 하루 호출 한도. .env(설정 «허브 하루 호출 한도»)에 없거나 이상하면 1,000회.
+
+    예전엔 1,000회가 코드에 박혀 있어, 증량(예: 20,000회)이 승인돼도 950회에서 멈추고 경고했음 (2026-11-10).
+    """
+    raw = read_env(QUOTA_ENV.get(name, ""))
+    try:
+        value = int(str(raw).replace(",", "")) if raw else DAILY_QUOTA
+    except ValueError:
+        return DAILY_QUOTA
+    return value if value > 0 else DAILY_QUOTA
+
+
+def quota_stop(name: str) -> int:
+    """오늘 이만큼 쓰면 멈춤 (한도의 95%)."""
+    return int(daily_quota(name) * QUOTA_STOP)
+
+
+def dataset_name(dataset_id: str) -> str | None:
+    """명세 id(hub:583) → 받기 이름(pop). 날짜별로 받지 않는 데이터(정류소 정보 612)는 None."""
+    return next((n for n, ds in DATASETS.items() if ds["id"] == dataset_id), None)
+
+
 def calls_left_today(name: str, today: date | None = None, cache: Path = HUB_CACHE) -> int:
-    return max(0, int(DAILY_QUOTA * QUOTA_STOP) - calls_used_today(name, today, cache))
+    return max(0, quota_stop(name) - calls_used_today(name, today, cache))
+
+
+def mark_used_up(name: str, today: date | None = None, cache: Path = HUB_CACHE) -> None:
+    """허브가 403·429로 거절하면 오늘 한도를 다 쓴 것으로 적음. 같은 날 다시 불러 또 거절당하지 않게.
+
+    한도는 키 기준이라, 다른 폴더(다른 패키지)에서 이미 다 썼으면 이 폴더의 기록은 모름 (2026-11-10).
+    """
+    _add_calls(name, calls_left_today(name, today, cache), today or date.today(), cache)
 
 
 # ---------------------------------------------------------------- 하루치 받기
@@ -205,6 +238,10 @@ def cached_pop(start: date, end: date, cache: Path = HUB_CACHE) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
+def _have_text(cov: tuple[date, date] | None) -> str:
+    return f"{cov[0]}~{cov[1]}" if cov else "없음"
+
+
 def fetch_hub(
     start: date,
     end: date,
@@ -231,14 +268,15 @@ def fetch_hub(
     note = None
     if todo and allow_network and (key := key or hub_key()):
         if need > left:
-            note = (
-                f"보충 호출이 {need}회 필요해 오늘 남은 한도({left}회)를 넘습니다. 받은 데이터로만 분석합니다"
-            )
+            note = msg.HUB_LEFT_SHORT.format(need=need, left=left, have=_have_text(cov))
         else:
             try:
                 _, used = fetch_days("pop", todo, key, need, today=today, cache=cache)
-            except (QuotaExceeded, HubError) as e:
-                note = f"허브 보충을 멈췄습니다: {e}"
+            except QuotaExceeded:
+                mark_used_up("pop", today, cache)
+                note = msg.HUB_REFUSED.format(quota=daily_quota("pop"), have=_have_text(cov))
+            except HubError as e:
+                note = msg.HUB_ERROR.format(why=e)
             in_cache = {d for d in want if (cache / "pop" / f"{d:%Y%m%d}.csv").exists()}
     elif todo:
         note = "인터넷이나 허브 키가 없어 내장 데이터로만 분석합니다"

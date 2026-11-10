@@ -23,6 +23,7 @@ from views.result import get_view, result_view  # noqa: E402
 from oreum import __version__  # noqa: E402
 from oreum.config import mask_key, read_env, write_env  # noqa: E402
 from oreum.data import bundle  # noqa: E402
+from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
 from oreum.pipeline import clear_runs, draft_from_revisit, list_runs  # noqa: E402
 from oreum.plan.check import plan_check  # noqa: E402
@@ -101,6 +102,14 @@ def _save_key(provider: str, name: str) -> None:
     ss.key_saved = provider
 
 
+def _save_quota() -> None:
+    """«허브 하루 호출 한도» 콜백. 계획 점검의 한도 안내와 보충 멈춤이 이 숫자를 따름."""
+    n = int(ss.get("hub_quota_pop") or 0)
+    if n > 0:
+        write_env(QUOTA_ENV["pop"], str(n))
+        ss.quota_saved = n
+
+
 def sidebar() -> None:
     with st.sidebar:
         if st.button(msg.NEW_QUESTION):
@@ -159,6 +168,18 @@ def sidebar() -> None:
                     st.warning(msg.SETTING_KEY_EMPTY)
             ss.pop("key_saved", None)
             ss.pop("key_empty", None)
+            # 허브 하루 호출 한도: 키마다 달라(증량 승인) 이 PC에서 정함 (2026-11-10)
+            st.number_input(
+                msg.SETTING_HUB_QUOTA,
+                min_value=1,
+                step=1000,
+                value=daily_quota("pop"),
+                key="hub_quota_pop",
+                help=msg.SETTING_HUB_QUOTA_HELP,
+                on_change=_save_quota,
+            )
+            if ss.get("quota_saved"):
+                st.success(msg.SETTING_HUB_QUOTA_DONE.format(n=ss.pop("quota_saved")))
         options = model_options()
         models = list(options)
         default = default_model(default_rules().llm.model)

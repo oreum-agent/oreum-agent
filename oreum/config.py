@@ -20,7 +20,14 @@ RUNS_DIR = ROOT / "runs"
 PROMPTS_DIR = ROOT / "oreum" / "llm" / "prompts"
 ENV_PATH = ROOT / ".env"
 
-KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "JEJU_HUB_KEY")
+KEY_NAMES = (
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "JEJU_HUB_KEY",
+    "JEJU_HUB_QUOTA_POP",
+    "JEJU_HUB_QUOTA_BUS",
+)
+# 허브 하루 호출 한도는 키마다 달라(증량 승인 여부) PC마다 .env에 둠 (oreum.data.hub.daily_quota)
 
 
 def read_env(name: str, env_path: Path = ENV_PATH) -> str | None:

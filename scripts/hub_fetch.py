@@ -27,6 +27,7 @@ from oreum.data.hub import (  # noqa: E402
     calls_left_today,
     fetch_day,
     hub_key,
+    mark_used_up,
 )
 
 CACHE = HUB_CACHE
@@ -70,7 +71,8 @@ def main() -> None:
             if done % 10 == 0:
                 print(f"  {d} 까지 {done}일 저장, 남은 예산 {budget[0]}회", flush=True)
     except QuotaExceeded as e:
-        print(f"한도 또는 권한 문제로 멈춤: {e}", flush=True)
+        mark_used_up(a.dataset)  # 같은 날 다시 불러 또 거절당하지 않게
+        print(f"허브가 거절해 멈춤 ({e}): 오늘 한도를 다 썼거나 이 키에 데이터 권한이 없습니다", flush=True)
     finally:
         _add_calls(a.dataset, a.max_calls - budget[0] - recorded, date.today(), CACHE)
     used = a.max_calls - budget[0]
