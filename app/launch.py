@@ -119,8 +119,26 @@ def main() -> int:
     print(f"[오름] 주소: http://127.0.0.1:{port}")
     from streamlit.web import cli
 
-    sys.argv = ["streamlit", "run", str(ROOT / "app" / "main.py"), "--server.port", str(port)]
+    sys.argv = streamlit_argv(port)
     return cli.main()
+
+
+def streamlit_argv(port: int) -> list[str]:
+    """패키지에서 Streamlit을 띄우는 인자.
+
+    파일 감시(코드를 고치면 다시 불러오는 개발용 기능)를 끕니다 (2026-11-10).
+    패키지는 lib/가 PYTHONPATH에 있어 Streamlit이 자기 자신을 포함한 수천 개 파일을 감시하고,
+    그중 하나라도 «바뀌었다»는 알림이 오면 감시 중인 모듈을 모두 메모리에서 지웁니다.
+    1.3 점검에서 그 뒤 화면이 «계획 확인»에 반응하지 않았음
+    (오류 끝: «NameError: name 'sys' is not defined»). 사용자는 코드를 고치지 않으므로 잃는 것이 없습니다.
+    개발 서버(uv run streamlit run)는 이 함수를 거치지 않아 그대로 감시합니다.
+    """
+    return [
+        "streamlit", "run", str(ROOT / "app" / "main.py"),
+        "--server.port", str(port),
+        "--server.fileWatcherType", "none",
+        "--server.runOnSave", "false",
+    ]  # fmt: skip
 
 
 if __name__ == "__main__":
