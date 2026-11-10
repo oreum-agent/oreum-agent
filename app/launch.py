@@ -54,7 +54,28 @@ def warm_up(app_dir: Path = ROOT / "app") -> None:
         pass
 
 
+WINDOW_TITLE = "오름 서버 - 닫지 마세요"  # 안내 글(loading.html·사용설명서)이 이 이름으로 부름
+INTRO = (
+    "[오름] 시작합니다. 브라우저에 «불러오고 있습니다» 화면이 뜨고, 준비되면 오름으로 바뀝니다.",
+    "[오름] 이 창이 오름 서버입니다. 오름을 쓰는 동안 닫지 마세요. 끝낼 때 이 창을 닫으면 됩니다.",
+    "[오름] 처음 실행할 때는 준비하는 데 1분 가까이 걸릴 수 있습니다.",
+)
+
+
+def set_title(title: str = WINDOW_TITLE) -> bool:
+    """서버 창 제목. start.bat에서 하던 것을 옮김: bat에 한글을 두면 cmd가 줄을 잘못 읽어
+    «'치하는' is not recognized…» 같은 오류를 냈음 (2026-11-10). Windows가 아니면 하지 않음."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    return bool(ctypes.windll.kernel32.SetConsoleTitleW(title))
+
+
 def main() -> int:
+    set_title()
+    for line in INTRO:
+        print(line)
     print("[오름] 준비하는 중입니다. 브라우저의 «불러오고 있습니다» 화면이 곧 오름으로 바뀝니다.")
     warm_up()
     port = free_port()
