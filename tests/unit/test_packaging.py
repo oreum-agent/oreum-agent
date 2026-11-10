@@ -93,11 +93,30 @@ def test_실행기는_서버를_켜기_전에_첫_화면_모듈을_데워_둔다
 
 
 def test_서버_창은_이름으로_부르고_닫지_말라고_안내한다():
-    """«검은 창»이라고만 써서 무슨 창인지 헷갈렸음 (2026-11-10). 창 제목과 안내 글이 같은 이름을 씀."""
-    bat = (ROOT / "packaging" / "start.bat").read_text(encoding="utf-8")
+    """«검은 창»이라고만 써서 무슨 창인지 헷갈렸음 (2026-11-10). 창 제목과 안내 글이 같은 이름을 씀.
+    제목은 실행기가 붙임 (bat에 한글을 두면 cmd가 줄을 잘못 읽음)."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from launch import INTRO, WINDOW_TITLE
+
     html = (ROOT / "packaging" / "loading.html").read_text(encoding="utf-8")
-    assert "title 오름 서버 - 닫지 마세요" in bat
-    assert "«오름 서버 - 닫지 마세요» 창" in html
+    assert WINDOW_TITLE == "오름 서버 - 닫지 마세요" and f"«{WINDOW_TITLE}» 창" in html
+    assert any("닫지 마세요" in line for line in INTRO)
+
+
+def test_start_bat에는_한글이_한_글자도_없다():
+    """chcp 65001 뒤 cmd가 한글 줄의 위치를 잘못 읽어 «'치하는' is not recognized…»를 냈음 (2026-11-10,
+    주석 «설치하는»의 가운데부터 명령으로 읽음). 한국어 안내는 실행기와 start_error.txt가 맡음."""
+    raw = (ROOT / "packaging" / "start.bat").read_bytes()
+    bad = [i for i, line in enumerate(raw.splitlines(), 1) if any(b > 0x7F for b in line)]
+    assert not bad, f"한글 등 ASCII 밖 글자가 있는 줄: {bad}"
+    err = (ROOT / "packaging" / "start_error.txt").read_text(encoding="utf-8")
+    assert "python 폴더가 없습니다" in err and b"start_error.txt" in raw
+    # pause는 «Press any key to continue»를 영어로 냄 → 숨기고 한국어 안내 파일을 보여 줌
+    assert all(line.strip() != b"pause" for line in raw.splitlines()) and raw.count(b"pause >nul") == 2
+    stopped = (ROOT / "packaging" / "start_stopped.txt").read_text(encoding="utf-8")
+    assert "아무 키나" in err and "아무 키나" in stopped and b"start_stopped.txt" in raw
 
 
 def test_첫_화면_가림막을_index_html에_한_번만_넣고_오름의_끝_표시로_걷는다(tmp_path):
