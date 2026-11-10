@@ -264,7 +264,9 @@ def _trend_png(a) -> bytes | None:
 
 
 def _no_yoy_reason(a) -> str:
-    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음."""
+    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 빈 날 / 내장 데이터에 전년 없음."""
+    if a.no_yoy_gap:
+        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
     m = a.manifest
     if m is not None and m.missing:
         return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))

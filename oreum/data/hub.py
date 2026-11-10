@@ -233,7 +233,10 @@ class HubCoverage:
 
 
 def cached_pop(start: date, end: date, cache: Path | None = None) -> pd.DataFrame:
-    """캐시에 있는 유동인구 원본 → 행정동·일 합계 (bundle과 같은 칼럼). 이상한 날은 뺍니다."""
+    """캐시에 있는 유동인구 원본 → 행정동·일 합계 (bundle과 같은 칼럼).
+
+    내장 묶음과 같은 검사를 씁니다: 표가 이상한 날은 빼고, 칸이 빠진 행정동은 그날만 뺍니다.
+    """
     frames = []
     for path in sorted((_dir(cache) / "pop").glob("*.csv")):
         d = date(int(path.stem[:4]), int(path.stem[4:6]), int(path.stem[6:]))
@@ -242,7 +245,7 @@ def cached_pop(start: date, end: date, cache: Path | None = None) -> pd.DataFram
         with path.open(encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
         try:
-            frames.append(bundle.aggregate_pop_day(rows))
+            frames.append(bundle.aggregate_pop_day(rows).frame)
         except bundle.BundleError:
             continue
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()

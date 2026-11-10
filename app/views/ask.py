@@ -447,7 +447,7 @@ def review_view(rules) -> None:
         st.error(msg.problem(" ".join(x for x in (block, alt, msg.HUB_GAP_NETWORK) if x)))
     elif note:
         st.caption(msg.md(note))
-    for n in hub_dropped(draft, check):  # 기간 안에 자료가 없는 날 (분석 전에 미리 알림)
+    for n in [] if block else hub_dropped(draft, check):  # 기간 안의 빈 칸 (막힌 계획엔 군더더기라 뺌)
         st.caption(msg.md(n))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:

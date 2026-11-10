@@ -275,39 +275,39 @@ def test_인터넷_보충이_꺼진_허브_계획은_같은_지표의_센터_CSV
     assert "내국인 유동인구(읍면동)" in p.detail and any("center:4-11" in s for s in p.suggest)
 
 
-def _hub_single(start, end):
-    d = draft_from_form({**SINGLE, "targets": [{"emd_nm": "대정읍", "start": start, "end": end}]}, "q")
+def _hub_single(start, end, emd="대정읍"):
+    d = draft_from_form({**SINGLE, "targets": [{"emd_nm": emd, "start": start, "end": end}]}, "q")
     return d, plan_check(d, R)
 
 
-def test_기간_안에_뺀_날이_있으면_날짜와_까닭을_알린다():
-    """허브 표에 한 칸이 빠진 날(행 수 687)은 하루를 통째로 빼는데,
-    전에는 아무 데도 알리지 않았음 (2026-11-10).
-    빼는 규칙은 그대로이고 계획 확인 화면·결과 한계(보고서·실행 기록)에 같은 말로 알립니다."""
+def test_한_지역의_칸이_빠진_날은_그_지역만_빼서_다른_지역_판정이_바뀌지_않는다():
+    """전에는 추자면 «10세 미만» 한 칸 때문에 그날 43곳을 다 버려, 2025 방어축제 대정읍이 «강함»에서
+    «약함»(사전 추세 경계)으로 떨어졌음 (2026-11-10 A·B·C 비교). 이제 추자면만 그날 뺌."""
     from oreum.pipeline import hub_dropped
     from oreum.report import messages as msg
 
-    d, c = _hub_single("2024-05-13", "2024-05-15")  # 뒤 기간에 2024-05-16(뺀 날)
+    d, c = _hub_single("2025-11-20", "2025-11-23")
+    assert hub_dropped(d, c) == []  # 대정읍엔 빈 날이 없음 → 알릴 것 없음
+    a = analyze(d, c, R)
+    assert a.effect.verdict == "strong" and "PRETREND_BORDER" not in a.effect.downgrades
+    assert not any(msg.DAYS_BLANK_CELL.split("(")[0] in n for n in a.notes)
+    assert any(n.startswith("순위는 빈 날이 없는") for n in a.notes) == (a.status.rank.of < 43)
+
+
+def test_대상_지역의_빈_날과_사건_기간의_빈_날을_알리고_남은_날로_효과를_낸다():
+    """2025-03-09는 추자면의 «남 10세미만» 칸이 빠진 날. 효과 엔진은 남은 날로 계산함 (실측)."""
+    from oreum.pipeline import hub_dropped
+    from oreum.report import messages as msg
+
+    d, c = _hub_single("2025-03-08", "2025-03-10", emd="추자면")
     notes = hub_dropped(d, c)
-    assert len(notes) == 1 and "2024-05-16" in notes[0] and "빈 칸" in notes[0]
+    assert notes[0].startswith("추자면: ") and "이 지역만" in notes[0]
+    assert notes[1].startswith(msg.DAYS_IN_EVENT.split("{")[0]) and notes[1].endswith("2025-03-09")
     a = analyze(d, c, R)
     assert a.effect is not None and not a.errors
-    assert notes[0] in a.notes  # 결과 화면·보고서 한계가 같은 문장
-    assert msg.DAYS_BLANK_CELL.split("{")[0] in notes[0]
-
-
-def test_사건_기간_안의_날이_빠지면_남은_날로_효과를_내고_그_날을_따로_알린다():
-    """사건 시작일(2024-05-16)이 뺀 날이어도 엔진은 남은 날로 계산함 (2026-11-10 실측).
-    한때 이 경우를 막았는데, 엔진이 멈춘다는 잘못된 판단이었음."""
-    from oreum.pipeline import hub_dropped
-    from oreum.report import messages as msg
-
-    d, c = _hub_single("2024-05-16", "2024-05-18")
-    notes = hub_dropped(d, c)
-    assert any(n.startswith(msg.DAYS_IN_EVENT.split("{")[0]) and n.endswith("2024-05-16") for n in notes)
-    a = analyze(d, c, R)
-    assert a.effect is not None and not a.errors and a.status is not None
-    assert set(notes) <= set(a.notes)
+    assert set(notes) <= set(a.notes)  # 계획 확인 화면과 결과·보고서 한계가 같은 문장
+    # 전년 대비를 못 낸 까닭은 «전년이 없어»가 아니라 빈 날 (전에는 잘못 알렸음)
+    assert a.status.total_growth_pct is None and a.no_yoy_gap == ["추자면"]
 
 
 def test_뺀_날_목록은_다섯_개까지_보이고_나머지는_수로():
@@ -318,14 +318,59 @@ def test_뺀_날_목록은_다섯_개까지_보이고_나머지는_수로():
     assert _day_list(days[:2]) == "2024-01-01, 2024-01-02"
 
 
-def test_허브에_없던_날과_빈_칸_날을_나눠_알린다(monkeypatch, tmp_path):
+def test_하루_통째로_빠진_날은_표가_이상한_날과_허브에_없던_날을_나눠_알린다(monkeypatch, tmp_path):
     from oreum.data import bundle, hub
-    from oreum.pipeline import dropped_days_text
+    from oreum.pipeline import Gaps, gap_notes
 
     monkeypatch.setattr(hub, "HUB_CACHE", tmp_path)
     monkeypatch.setattr(bundle, "rejected_days", lambda: {date(2024, 3, 4)})
     d, _ = _hub_single("2024-05-13", "2024-05-15")
-    notes = dropped_days_text(d, [date(2024, 3, 4), date(2024, 3, 5)])
+    notes = gap_notes(d, Gaps(whole=[date(2024, 3, 4), date(2024, 3, 5)]))
     assert len(notes) == 2
-    assert "빈 칸" in notes[0] and "2024-03-04" in notes[0]
+    assert "모든 지역" in notes[0] and "2024-03-04" in notes[0]
     assert "2024-03-05" in notes[1] and "자료가 없는" in notes[1]
+
+
+def test_빈_칸_찾기는_하루_통째와_지역별을_나눈다():
+    import pandas as pd
+
+    from oreum.pipeline import panel_gaps
+
+    p = make_panel(SynthConfig(start=date(2024, 1, 1), days=5), 1).panel.assign(synthetic=False)
+    dates = pd.to_datetime(p["date"]).dt.date
+    some = p["emd_cd"].iloc[0]
+    p = p[(dates != date(2024, 1, 3)) & ~((dates == date(2024, 1, 2)) & (p["emd_cd"] == some))]
+    g = panel_gaps(p, date(2024, 1, 1), date(2024, 1, 5))
+    assert g.whole == [date(2024, 1, 3)] and g.by_emd == {some: [date(2024, 1, 2)]}
+    assert g.emd_in(date(2024, 1, 3), date(2024, 1, 5)) == []
+
+
+def test_비교_지역에_빈_날이_있으면_그_지역만_알린다():
+    from oreum.pipeline import Gaps, gap_compare_notes
+
+    g = Gaps(by_emd={"50110320": [date(2025, 3, 9)]})
+    assert gap_compare_notes(g, ["50130250"]) == []
+    (n,) = gap_compare_notes(g, ["50130250", "50110320"])
+    assert n.startswith("비교 지역 추자면:") and n.endswith("2025-03-09")
+
+
+def test_제주_전체는_빈_날이_있는_지역만_올해와_예년에서_빼고_비교한다(monkeypatch):
+    """전에는 한 지역이 하루만 비어도 도 전체 이례성이 통째로 나오지 않았음 (2026-11-10)."""
+    import pandas as pd
+
+    from oreum import pipeline
+
+    form = {**SINGLE, "kind": "islandwide", "targets": [],
+            "period_range": {"start": "2026-11-01", "end": "2026-11-30"}}  # fmt: skip
+    d = draft_from_form(form, "q")
+    c = plan_check(d, R, today=TODAY, hub_coverage=FULL_HUB)
+    days = (c.fetch_range.end - c.fetch_range.start).days + 1
+    sp = make_panel(SynthConfig(start=c.fetch_range.start, days=days), 7)
+    panel = sp.panel.assign(synthetic=False)
+    hole = (pd.to_datetime(panel["date"]).dt.date == date(2025, 11, 10)) & (panel["emd_cd"] == "50110320")
+    panel = panel[~hole].reset_index(drop=True)
+    monkeypatch.setattr(pipeline, "load_panel", lambda *a, **k: (panel, None))
+    a = pipeline.analyze(d, c, R)
+    assert a.anomaly is not None and "추자면" not in {e.emd_nm for e in a.anomaly.by_emd}
+    assert len(a.anomaly.by_emd) == 42
+    assert any(n.startswith("제주 전체에서 뺀 지역: 추자면.") and "나머지 42곳" in n for n in a.notes)

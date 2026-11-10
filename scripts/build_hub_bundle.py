@@ -1,9 +1,10 @@
 """허브 원본 캐시(data/cache/hub/)를 행정동·일 합계로 줄여 내장 파일(data/hub/)을 만듭니다.
 
 - data/hub/pop_daily.csv.gz  유동인구(data/583) 행정동·일 합계: date, emd_cd, visit, resident, worker
-- data/hub/manifest.json     기간·빠진 날·검사 결과
+- data/hub/manifest.json     기간·빠진 날·검사 결과 (뺀 날 rejected, 그날만 뺀 행정동 partial)
 
-같은 캐시면 같은 파일이 나오도록(gzip 시각 0) 만듭니다. 하루치가 이상하면 그날은 빼고 manifest에 적습니다.
+같은 캐시면 같은 파일이 나오도록(gzip 시각 0) 만듭니다. 하루치 표가 이상하면 그날은 빼고, 어느 행정동의 칸이
+모자라면 그 행정동만 그날 빼고 manifest에 적습니다 (oreum.data.bundle.aggregate_pop_day).
 
 사용 예:
     uv run python scripts/build_hub_bundle.py
@@ -24,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
+from oreum.data import refs  # noqa: E402
 from oreum.data.bundle import (  # noqa: E402
     MANIFEST_FILE,
     POP_FILE,
@@ -39,14 +41,21 @@ OUT = ROOT / "data" / "hub"
 
 def build_pop() -> dict:
     files = sorted((CACHE / "pop").glob("*.csv"))
-    days, rejected = [], []
+    days, rejected, partial = [], [], []
+    names = refs.emd().set_index("emd_cd")["emd_nm"]
     for f in files:
         with f.open(encoding="utf-8", newline="") as fh:
             rows = list(csv.DictReader(fh))
         try:
-            days.append(aggregate_pop_day(rows))
+            day = aggregate_pop_day(rows)
         except BundleError as e:
             rejected.append({"file": f.name, "reason": str(e)})
+            continue
+        days.append(day.frame)
+        d = f"{f.stem[:4]}-{f.stem[4:6]}-{f.stem[6:8]}"
+        partial += [
+            {"date": d, "emd_cd": c, "emd_nm": names[c], "reason": why} for c, why in day.dropped.items()
+        ]
     if not days:
         raise SystemExit("유동인구 캐시가 없습니다. scripts/hub_fetch.py pop 으로 먼저 받으세요.")
     df = pd.concat(days, ignore_index=True).sort_values(["date", "emd_cd"])
@@ -74,12 +83,14 @@ def build_pop() -> dict:
         "n_days": len(dates),
         "missing_days": missing_days(dates),
         "rejected": rejected,
+        "partial": [p for p in partial if p["date"] <= last],
         "rows": len(df),
         "emd_per_day": 43,
     }
     print(
         f"{POP_FILE}: {info['start']} ~ {info['end']}, {info['n_days']}일, "
-        f"빠진 날 {len(info['missing_days'])}일, 제외 {len(rejected)}일"
+        f"빠진 날 {len(info['missing_days'])}일, 제외 {len(rejected)}일, "
+        f"그날만 뺀 행정동 {len(info['partial'])}건"
     )
     if later:
         print(

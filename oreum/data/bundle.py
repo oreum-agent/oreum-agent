@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -21,7 +22,8 @@ from oreum.data import refs
 POP_FILE = "pop_daily.csv.gz"
 RAIN_FILE = "rain_daily.csv.gz"  # 기상청 ASOS 일강수 (scripts/build_rain_bundle.py)
 MANIFEST_FILE = "manifest.json"
-POP_ROWS_PER_DAY = {688, 774}  # 2023년부터 688, 2021년 이전 774 (연령대 체계 변경)
+# 행정동 하나의 성별 × 나이대 칸: 2023년부터 16(하루 688행), 2021년 이전 18(774행)
+POP_CELLS_PER_EMD = {16, 18}
 POP_METRICS = {"pop_visit": "visit", "pop_resident": "resident", "pop_worker": "worker"}
 PANEL_COLUMNS = [
     "period", "date", "emd_cd", "emd_nm", "metric_id", "value", "count", "source_id", "grade", "synthetic",
@@ -32,16 +34,27 @@ class BundleError(ValueError):
     """원본 하루치가 기대한 모양이 아님."""
 
 
-def aggregate_pop_day(rows: Iterable[dict]) -> pd.DataFrame:
-    """허브 유동인구 하루치 원본 행 → 행정동 43행 (date, emd_cd, visit, resident, worker).
+@dataclass
+class PopDay:
+    """하루치 원본을 행정동별로 합친 결과. 칸이 빠진 행정동은 frame에 없고 dropped에 까닭과 함께 있습니다."""
 
-    행 수, 행정동 이름, 날짜가 하나인지 검사하고 맞지 않으면 BundleError.
+    frame: pd.DataFrame  # date, emd_cd, visit, resident, worker (칸이 다 있는 행정동만)
+    dropped: dict[str, str] = field(default_factory=dict)  # emd_cd → 까닭 («여 10세미만 칸 없음»)
+
+
+def aggregate_pop_day(rows: Iterable[dict]) -> PopDay:
+    """허브 유동인구 하루치 원본 행 → 행정동별 합계.
+
+    검사는 두 층입니다 (2026-11-10).
+    - 표 자체가 이상하면 하루를 통째로 뺍니다 (BundleError): 빈 날, 날짜가 여럿, 모르는 행정동,
+      숫자가 아닌 값, 성별 × 나이대 칸 수가 16(2023년부터)·18(2021년 이전)이 아님, 같은 칸이 두 번.
+    - 어느 행정동의 칸이 모자라면 그 행정동만 그날 뺍니다. 전에는 한 칸(추자면 «10세 미만» 등) 때문에
+      43곳 전부를 버려, 상관없는 지역의 판정까지 바뀌었음 (2025 방어축제 대정읍 «강함»→«약함»).
+      0이나 추정값으로 채우지 않습니다.
     """
     df = pd.DataFrame(list(rows))
     if df.empty:
         raise BundleError("빈 날")
-    if len(df) not in POP_ROWS_PER_DAY:
-        raise BundleError(f"행 수 {len(df)} (기대 {sorted(POP_ROWS_PER_DAY)})")
     days = df["baseDate"].unique()
     if len(days) != 1:
         raise BundleError(f"날짜가 여러 개: {sorted(days)[:3]}")
@@ -53,16 +66,27 @@ def aggregate_pop_day(rows: Iterable[dict]) -> pd.DataFrame:
     df["emd_cd"] = [names[k] for k in keys]
     for src in ("visitPop", "resdPop", "workPop"):
         df[src] = pd.to_numeric(df[src], errors="raise")
+    cells = {(g, a) for g in df["gender"].unique() for a in df["ageGroup"].unique()}
+    if len(cells) not in POP_CELLS_PER_EMD:
+        raise BundleError(f"성별 × 나이대 칸 {len(cells)}개 (기대 {sorted(POP_CELLS_PER_EMD)})")
+    if df.duplicated(["emd_cd", "gender", "ageGroup"]).any():
+        raise BundleError("같은 칸이 두 번 있음")
+    dropped = {}
+    for code in refs.emd()["emd_cd"]:
+        have = set(zip(*(df.loc[df["emd_cd"] == code, c] for c in ("gender", "ageGroup")), strict=True))
+        if lack := sorted(cells - have):
+            dropped[code] = "행 없음" if not have else ", ".join(f"{g} {a}" for g, a in lack) + " 칸 없음"
+    if len(dropped) == len(refs.emd()):  # 모든 지역에서 칸이 빠짐 → 표 자체의 문제
+        raise BundleError(f"모든 행정동에서 칸이 빠짐 (예: {next(iter(dropped.values()))})")
+    keep = df[~df["emd_cd"].isin(dropped)]
     out = (
-        df.groupby("emd_cd", as_index=False)[["visitPop", "resdPop", "workPop"]]
+        keep.groupby("emd_cd", as_index=False)[["visitPop", "resdPop", "workPop"]]
         .sum()
         .rename(columns={"visitPop": "visit", "resdPop": "resident", "workPop": "worker"})
     )
-    if len(out) != len(refs.emd()):
-        raise BundleError(f"행정동 {len(out)}곳 (기대 {len(refs.emd())})")
     d = str(days[0])
     out.insert(0, "date", f"{d[:4]}-{d[4:6]}-{d[6:]}")
-    return out
+    return PopDay(out, dropped)
 
 
 MAX_GAP_DAYS = 7  # 내장 기간 안에서 봐주는 빈 날 수 (검사에서 뺀 날 등). 이보다 길게 비면 거기서 끊음
@@ -172,21 +196,6 @@ def rejected_days(bundle_dir: Path = HUB_BUNDLE_DIR) -> set[date]:
         stem = Path(r["file"]).stem
         out.add(date(int(stem[:4]), int(stem[4:6]), int(stem[6:8])))
     return out
-
-
-@lru_cache(maxsize=4)
-def _pop_dates(bundle_dir: Path) -> frozenset[date]:
-    return frozenset(pd.to_datetime(_pop_raw(bundle_dir)["date"].drop_duplicates()).dt.date)
-
-
-def absent_days(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> list[date]:
-    """내장 기간 안인데 자료가 없는 날 (검사에서 뺀 날·허브에 없던 날). 내장 기간 밖은 셈하지 않음."""
-    cov = coverage(bundle_dir)
-    if cov is None or not (bundle_dir / POP_FILE).exists():
-        return []
-    a, b = max(start, cov[0]), min(end, cov[1])
-    have = _pop_dates(bundle_dir)
-    return [d.date() for d in pd.date_range(a, b, freq="D") if d.date() not in have] if a <= b else []
 
 
 def coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:
