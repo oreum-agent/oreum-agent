@@ -200,3 +200,53 @@ def test_0_9_다음_1_0이_가장_최근으로_정렬된다(tmp_path):
         (tmp_path / f"oreum-{n}.zip").write_bytes(b"")
     assert bp.prune(tmp_path) == ["oreum-0.8"]
     assert bp.label(bp.next_number(bp.packages(tmp_path))) == "1.2"
+
+
+def test_실행기는_고른_포트를_파일에_쓰고_옛_파일은_지운다(tmp_path):
+    """loading.html이 포트 10개를 찔러 «모두 답할 때까지» 기다려 한 바퀴 3초였음 (2026-11-10)."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import launch
+
+    f = tmp_path / "loading_port.js"
+    assert launch.write_port_file(8503, f)
+    text = f.read_text(encoding="utf-8")
+    assert "window.OREUM_LAUNCH" in text and "port: 8503" in text
+    launch.clear_port_file(f)
+    assert not f.exists()
+    launch.clear_port_file(f)  # 없어도 오류 없음
+    assert not launch.write_port_file(8503, tmp_path / "없는 폴더" / "loading_port.js")  # 못 쓰면 False
+
+
+def test_실행기는_미리_불러오기_전에_포트_파일부터_쓴다(tmp_path, monkeypatch):
+    """미리 불러오는 1.4초 동안에도 loading.html이 어느 포트를 기다릴지 알게."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import launch
+    from streamlit.web import cli
+
+    f = tmp_path / "loading_port.js"
+    f.write_text("window.OREUM_LAUNCH = {port: 8510, startedAt: 0};", encoding="utf-8")  # 지난번 것
+    seen = {}
+    monkeypatch.setattr(launch, "PORT_FILE", f)
+    monkeypatch.setattr(launch, "set_title", lambda *a: True)
+    monkeypatch.setattr(launch, "warm_up", lambda *a: seen.update(file=f.read_text(encoding="utf-8")))
+    monkeypatch.setattr(launch, "free_port", lambda *a: 8504)
+    monkeypatch.setattr(cli, "main", lambda: 0)
+    monkeypatch.setattr(sys, "argv", ["launch"])
+    assert launch.main() == 0
+    assert "port: 8504" in seen["file"]  # 미리 불러오기 때는 이미 이번 포트가 적혀 있음 (옛 8510 아님)
+
+
+def test_start_bat은_불러오는_중_화면을_열기_전에_옛_포트_파일을_지운다():
+    """그래야 loading.html이 읽는 파일은 늘 이번 실행의 것 (오름을 둘 켜 두면 옛 오름으로 넘어갔음)."""
+    lines = (ROOT / "packaging" / "start.bat").read_text(encoding="ascii").splitlines()
+    delete = next(i for i, x in enumerate(lines) if 'del /q "loading_port.js"' in x)
+    open_page = next(i for i, x in enumerate(lines) if 'start "" "loading.html"' in x)
+    launch_line = next(i for i, x in enumerate(lines) if "launch.py" in x and "python.exe" in x)
+    assert delete < open_page < launch_line
+    html = (ROOT / "packaging" / "loading.html").read_text(encoding="utf-8")
+    assert "loading_port.js" in html and "OREUM_LAUNCH" in html and "PORT_FILE_WAIT" in html
+    assert "Promise.all" not in html  # 모두 답할 때까지 기다리지 않음
