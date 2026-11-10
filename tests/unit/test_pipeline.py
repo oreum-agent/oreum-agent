@@ -271,23 +271,26 @@ def test_기간_안에_뺀_날이_있으면_날짜와_까닭을_알린다():
     from oreum.report import messages as msg
 
     d, c = _hub_single("2024-05-13", "2024-05-15")  # 뒤 기간에 2024-05-16(뺀 날)
-    block, notes = hub_dropped(d, c)
-    assert block is None and len(notes) == 1 and "2024-05-16" in notes[0] and "빈 칸" in notes[0]
+    notes = hub_dropped(d, c)
+    assert len(notes) == 1 and "2024-05-16" in notes[0] and "빈 칸" in notes[0]
     a = analyze(d, c, R)
     assert a.effect is not None and not a.errors
     assert notes[0] in a.notes  # 결과 화면·보고서 한계가 같은 문장
     assert msg.DAYS_BLANK_CELL.split("{")[0] in notes[0]
 
 
-def test_사건_시작일이_뺀_날이면_효과는_까닭과_함께_막고_현황은_낸다():
-    """전에는 효과 엔진이 «패널에 사건 시작(…)이 없습니다»로 멈췄음."""
+def test_사건_기간_안의_날이_빠지면_남은_날로_효과를_내고_그_날을_따로_알린다():
+    """사건 시작일(2024-05-16)이 뺀 날이어도 엔진은 남은 날로 계산함 (2026-11-10 실측).
+    한때 이 경우를 막았는데, 엔진이 멈춘다는 잘못된 판단이었음."""
     from oreum.pipeline import hub_dropped
+    from oreum.report import messages as msg
 
     d, c = _hub_single("2024-05-16", "2024-05-18")
-    block, _ = hub_dropped(d, c)
-    assert block and "2024-05-16" in block and "빈 칸" in block
+    notes = hub_dropped(d, c)
+    assert any(n.startswith(msg.DAYS_IN_EVENT.split("{")[0]) and n.endswith("2024-05-16") for n in notes)
     a = analyze(d, c, R)
-    assert a.effect is None and a.errors == [block] and a.status is not None
+    assert a.effect is not None and not a.errors and a.status is not None
+    assert set(notes) <= set(a.notes)
 
 
 def test_뺀_날_목록은_다섯_개까지_보이고_나머지는_수로():
@@ -305,7 +308,7 @@ def test_허브에_없던_날과_빈_칸_날을_나눠_알린다(monkeypatch, tm
     monkeypatch.setattr(hub, "HUB_CACHE", tmp_path)
     monkeypatch.setattr(bundle, "rejected_days", lambda: {date(2024, 3, 4)})
     d, _ = _hub_single("2024-05-13", "2024-05-15")
-    block, notes = dropped_days_text(d, [date(2024, 3, 4), date(2024, 3, 5)])
-    assert block is None and len(notes) == 2
+    notes = dropped_days_text(d, [date(2024, 3, 4), date(2024, 3, 5)])
+    assert len(notes) == 2
     assert "빈 칸" in notes[0] and "2024-03-04" in notes[0]
     assert "2024-03-05" in notes[1] and "자료가 없는" in notes[1]

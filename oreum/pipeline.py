@@ -235,14 +235,14 @@ def _blank_cell(d: date) -> bool:
     return d in bundle.rejected_days() or (hub.HUB_CACHE / "pop" / f"{d:%Y%m%d}.csv").exists()
 
 
-def dropped_days_text(plan: PlanDraft, days: list[date]) -> tuple[str | None, list[str]]:
-    """기간 안에 자료가 없는 날 → (효과를 막을 이유, 한계로 알릴 안내). 계획 확인 화면과 분석이 같은 말을 씀.
+def dropped_days_text(plan: PlanDraft, days: list[date]) -> list[str]:
+    """기간 안에 자료가 없는 날 → 한계로 알릴 안내. 계획 확인 화면과 분석이 같은 말을 씀.
 
-    하루를 통째로 빼는 규칙은 그대로이고, 뺀 날과 까닭을 알리기만 합니다. 사건 시작일이 빠지면
-    효과 엔진이 «패널에 사건 시작이 없습니다»로 멈추므로 그 전에 까닭과 함께 막습니다.
+    하루를 통째로 빼는 규칙은 그대로이고, 뺀 날과 까닭을 알리기만 합니다. 사건 기간 안의 날이 빠져도
+    효과 엔진은 남은 날로 계산합니다 (기간을 빈칸으로 채운 뒤 평균에서 빠짐, 2026-11-10 실측).
     """
     if not days:
-        return None, []
+        return []
     blank = [d for d in days if _blank_cell(d)]
     other = [d for d in days if d not in blank]
     notes = []
@@ -250,17 +250,16 @@ def dropped_days_text(plan: PlanDraft, days: list[date]) -> tuple[str | None, li
         notes.append(msg.DAYS_BLANK_CELL.format(days=_day_list(blank)))
     if other:
         notes.append(msg.DAYS_NO_DATA.format(days=_day_list(other)))
-    block = None
-    if plan.kind in EFFECT_KINDS and (hit := sorted({t.start for t in plan.targets} & set(days))):
-        why = msg.DAYS_WHY_BLANK if hit[0] in blank else msg.DAYS_WHY_NO_DATA
-        block = msg.DAYS_EVENT_START.format(day=hit[0], why=why)
-    return block, notes
+    hit = [d for d in days if any(t.start <= d <= t.end for t in plan.targets)]
+    if plan.kind in EFFECT_KINDS and hit:
+        notes.append(msg.DAYS_IN_EVENT.format(days=_day_list(hit)))
+    return notes
 
 
-def hub_dropped(plan: PlanDraft, check: PlanCheck) -> tuple[str | None, list[str]]:
+def hub_dropped(plan: PlanDraft, check: PlanCheck) -> list[str]:
     """계획 확인 화면용: 내장 기간 안에서 자료가 없는 날 (분석 전에 미리 알림)."""
     if get_spec(plan.dataset_ids[0]).source != "hub":
-        return None, []
+        return []
     return dropped_days_text(plan, bundle.absent_days(check.fetch_range.start, check.fetch_range.end))
 
 
@@ -380,20 +379,16 @@ def analyze(
         out.notes.append(
             f"{ko}에 «{f.contains}» 글자가 든 행만 셌습니다 (재방문 코드에는 이 조건이 담기지 않습니다)"
         )
-    blocked = None
     if ds.source == "hub" and not synthetic:  # 기간 안에 자료가 없는 날: 빼는 것은 그대로, 알리기만
         lo, hi = max(check.fetch_range.start, out.data_start), min(check.fetch_range.end, out.data_end)
-        blocked, day_notes = dropped_days_text(plan, _panel_absent(panel, lo, hi))
-        out.notes += day_notes
+        out.notes += dropped_days_text(plan, _panel_absent(panel, lo, hi))
     if ds.region_level == "bjd":
         out.notes.append(
             "법정동 단위 데이터라 정방동·천지동은 따로 셀 수 없습니다 (서귀동이 네 동에 걸쳐 있음)"
         )
     if plan.kind in EFFECT_KINDS:
         out.event = (min(t.start for t in plan.targets), max(t.end for t in plan.targets))
-    if plan.kind in EFFECT_KINDS and blocked:
-        out.errors.append(blocked)
-    elif plan.kind in EFFECT_KINDS:
+    if plan.kind in EFFECT_KINDS:
         try:
             if plan.kind == "staggered":
                 cohorts = [Event((t.emd_cd,), t.start, t.end, plan.direction) for t in plan.targets]
