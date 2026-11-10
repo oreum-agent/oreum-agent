@@ -87,11 +87,20 @@ def call(api: str, key: str, params: dict, waits: tuple[float, ...] = RETRY_WAIT
 # ---------------------------------------------------------------- 하루 호출 수 기록
 
 
-def _quota_path(cache: Path) -> Path:
-    return cache / "quota.json"
+def _dir(cache: Path | None) -> Path:
+    """캐시 폴더. 기본값은 부를 때의 HUB_CACHE.
+
+    예전엔 기본값을 함수를 만들 때 굳혀(cache=HUB_CACHE) 시험이 이 PC의 실제 캐시를 읽었고, 허브에서
+    2025년치를 받자 «캐시에 없다»를 전제한 시험이 실패했음 (2026-11-10). 시험은 conftest가 빈 폴더로 바꿈.
+    """
+    return HUB_CACHE if cache is None else cache
 
 
-def calls_used_today(name: str, today: date | None = None, cache: Path = HUB_CACHE) -> int:
+def _quota_path(cache: Path | None) -> Path:
+    return _dir(cache) / "quota.json"
+
+
+def calls_used_today(name: str, today: date | None = None, cache: Path | None = None) -> int:
     path = _quota_path(cache)
     if not path.exists():
         return 0
@@ -99,7 +108,7 @@ def calls_used_today(name: str, today: date | None = None, cache: Path = HUB_CAC
     return int(data.get(str(today or date.today()), {}).get(name, 0))
 
 
-def _add_calls(name: str, n: int, today: date, cache: Path) -> None:
+def _add_calls(name: str, n: int, today: date, cache: Path | None) -> None:
     path = _quota_path(cache)
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     day = data.setdefault(str(today), {})
@@ -131,11 +140,11 @@ def dataset_name(dataset_id: str) -> str | None:
     return next((n for n, ds in DATASETS.items() if ds["id"] == dataset_id), None)
 
 
-def calls_left_today(name: str, today: date | None = None, cache: Path = HUB_CACHE) -> int:
+def calls_left_today(name: str, today: date | None = None, cache: Path | None = None) -> int:
     return max(0, quota_stop(name) - calls_used_today(name, today, cache))
 
 
-def mark_used_up(name: str, today: date | None = None, cache: Path = HUB_CACHE) -> None:
+def mark_used_up(name: str, today: date | None = None, cache: Path | None = None) -> None:
     """허브가 403·429로 거절하면 오늘 한도를 다 쓴 것으로 적음. 같은 날 다시 불러 또 거절당하지 않게.
 
     한도는 키 기준이라, 다른 폴더(다른 패키지)에서 이미 다 썼으면 이 폴더의 기록은 모름 (2026-11-10).
@@ -146,10 +155,10 @@ def mark_used_up(name: str, today: date | None = None, cache: Path = HUB_CACHE) 
 # ---------------------------------------------------------------- 하루치 받기
 
 
-def fetch_day(name: str, day: date, key: str, budget: list[int], cache: Path = HUB_CACHE) -> int | None:
+def fetch_day(name: str, day: date, key: str, budget: list[int], cache: Path | None = None) -> int | None:
     """하루치를 받아 CSV로 저장하고 행 수를 돌려줍니다. 예산이 모자라면 None (그날은 저장 안 함)."""
     ds = DATASETS[name]
-    out = cache / name / f"{day:%Y%m%d}.csv"
+    out = _dir(cache) / name / f"{day:%Y%m%d}.csv"
     rows: list[dict] = []
     number = 1
     while True:
@@ -183,7 +192,7 @@ def fetch_days(
     max_calls: int,
     *,
     today: date | None = None,
-    cache: Path = HUB_CACHE,
+    cache: Path | None = None,
 ) -> tuple[int, int]:
     """캐시에 없는 날만 받습니다. 돌려주는 값: (저장한 날 수, 쓴 호출 수).
 
@@ -196,7 +205,7 @@ def fetch_days(
     recorded = 0
     try:
         for d in days:
-            if (cache / name / f"{d:%Y%m%d}.csv").exists():
+            if (_dir(cache) / name / f"{d:%Y%m%d}.csv").exists():
                 continue
             got = fetch_day(name, d, key, budget, cache)
             used = max_calls - budget[0]
@@ -223,10 +232,10 @@ class HubCoverage:
     note: str | None = None  # 화면에 보일 한 줄 (받지 못한 이유 등)
 
 
-def cached_pop(start: date, end: date, cache: Path = HUB_CACHE) -> pd.DataFrame:
+def cached_pop(start: date, end: date, cache: Path | None = None) -> pd.DataFrame:
     """캐시에 있는 유동인구 원본 → 행정동·일 합계 (bundle과 같은 칼럼). 이상한 날은 뺍니다."""
     frames = []
-    for path in sorted((cache / "pop").glob("*.csv")):
+    for path in sorted((_dir(cache) / "pop").glob("*.csv")):
         d = date(int(path.stem[:4]), int(path.stem[4:6]), int(path.stem[6:]))
         if not start <= d <= end:
             continue
@@ -250,7 +259,7 @@ def fetch_hub(
     allow_network: bool,
     key: str | None = None,
     today: date | None = None,
-    cache: Path = HUB_CACHE,
+    cache: Path | None = None,
 ) -> HubCoverage:
     """내장 데이터(+이미 받은 캐시)로 덮지 못하는 날을 허브 API로 보충합니다 (유동인구).
 
@@ -261,7 +270,7 @@ def fetch_hub(
     want = pd.date_range(start, min(end, last_day), freq="D").date
     cov = bundle.coverage()
     in_bundle = {d for d in want if cov and cov[0] <= d <= cov[1]}
-    in_cache = {d for d in want if (cache / "pop" / f"{d:%Y%m%d}.csv").exists()}
+    in_cache = {d for d in want if (_dir(cache) / "pop" / f"{d:%Y%m%d}.csv").exists()}
     todo = [d for d in want if d not in in_bundle and d not in in_cache]
     left = calls_left_today("pop", today, cache)
     need = len(todo) * 7  # 하루치 688행 = 7회
@@ -280,7 +289,7 @@ def fetch_hub(
                 note = msg.HUB_REFUSED.format(quota=daily_quota("pop"), have=_have_text(cov))
             except HubError as e:
                 note = msg.HUB_ERROR.format(why=e)
-            in_cache = {d for d in want if (cache / "pop" / f"{d:%Y%m%d}.csv").exists()}
+            in_cache = {d for d in want if (_dir(cache) / "pop" / f"{d:%Y%m%d}.csv").exists()}
     elif todo:
         note = "인터넷이나 허브 키가 없어 내장 데이터로만 분석합니다"
     have = sorted(in_bundle | in_cache)

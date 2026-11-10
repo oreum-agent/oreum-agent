@@ -37,3 +37,6 @@ data/cache/
 
 # 패키지 결과물 (scripts/build_package.py)
 dist/
+
+# app/launch.py가 실행할 때 쓰는 포트 파일 (loading.html이 읽음)
+loading_port.js

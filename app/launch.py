@@ -1,18 +1,47 @@
 """start.bat이 부르는 실행기: 비어 있는 포트를 골라 오름(Streamlit)을 띄웁니다.
 
 예전엔 8501 포트를 고정으로 써서, 다른 프로그램(또는 이미 켜 둔 오름)이 그 포트를 쓰면 오름이 뜨지 않았습니다.
-8501부터 8510까지 차례로 보고 처음 비어 있는 포트를 씁니다. 불러오는 중 화면(loading.html)도 같은 범위를
-차례로 보며 오름만 가진 그림(app/static/oreum-ping.png)이 받아지는 포트로 넘어갑니다.
+8501부터 8510까지 차례로 보고 처음 비어 있는 포트를 씁니다. 고른 포트는 loading_port.js에 적어 불러오는 중
+화면(loading.html)이 그 포트만 기다리게 합니다. 그 파일이 없을 때만 loading.html이 같은 범위를 찾으며,
+어느 쪽이든 오름만 가진 그림(app/static/oreum-ping.png)이 받아지는 포트로 넘어갑니다.
 """
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = range(8501, 8511)  # loading.html의 PORTS와 같아야 함
+# 실행기가 고른 포트를 loading.html에 알리는 파일 (loading.html과 같은 폴더). 예전엔 loading.html이 포트
+# 10개를 한꺼번에 찔러 «모두 답할 때까지» 기다렸는데, Windows는 닫힌 포트마다 실패까지 2초가 걸려 한 바퀴가
+# 3초였고, 오름을 둘 켜 두면 먼저 켠(옛) 오름으로 넘어갔음 (2026-11-10 실측). 옛 파일은 start.bat이 지움.
+PORT_FILE = ROOT / "loading_port.js"
+
+
+def write_port_file(port: int, path: Path | None = None) -> bool:
+    """loading.html이 읽을 «이번에 연 포트». 쓰지 못하면 False (그러면 loading.html이 10개를 찾음).
+
+    켠 시각(startedAt)은 기록으로만 둠: 옛 파일은 start.bat이 loading.html을 열기 전에 지우므로 시각으로
+    거르지 않음 (시각으로 거르면 브라우저가 늦게 뜰 때 새 파일까지 버려짐).
+    """
+    started = int(time.time() * 1000)
+    try:
+        (path or PORT_FILE).write_text(
+            f"window.OREUM_LAUNCH = {{port: {port}, startedAt: {started}}};\n", encoding="utf-8"
+        )
+    except OSError:
+        return False
+    return True
+
+
+def clear_port_file(path: Path | None = None) -> None:
+    """지난번 실행이 남긴 파일을 지움 (start.bat도 지우지만, launch.py만 따로 실행할 때를 위해)."""
+    with contextlib.suppress(OSError):
+        (path or PORT_FILE).unlink(missing_ok=True)
 
 
 def free_port(ports=PORTS, host: str = "127.0.0.1") -> int | None:
@@ -77,12 +106,14 @@ def main() -> int:
     for line in INTRO:
         print(line)
     print("[오름] 준비하는 중입니다. 브라우저의 «불러오고 있습니다» 화면이 곧 오름으로 바뀝니다.")
-    warm_up()
-    port = free_port()
+    clear_port_file()
+    port = free_port()  # 미리 불러오기보다 먼저: loading.html이 그동안 이 포트만 기다리게
     if port is None:
         print(f"[오름] {PORTS.start}~{PORTS.stop - 1}번 포트를 모두 다른 프로그램이 쓰고 있습니다.")
         print("[오름] 켜 둔 오름 창이나 다른 프로그램을 닫고 start.bat을 다시 실행해 주세요.")
         return 1
+    write_port_file(port)
+    warm_up()
     if port != PORTS.start:
         print(f"[오름] {PORTS.start}번 포트를 다른 프로그램이 쓰고 있어 {port}번 포트로 엽니다.")
     print(f"[오름] 주소: http://127.0.0.1:{port}")
