@@ -1,6 +1,7 @@
 /* 첫 화면 가림막 (2026-11-10). scripts/build_package.py가 패키지의 lib/streamlit/static/index.html <head>에 넣음.
    브라우저가 화면 부품을 다 그리기 전엔 반쯤 그린 화면(빈 회색 박스) 대신 «불러오는 중»만 보이고,
-   app/main.py가 맨 끝에 그리는 표시(.or-ready, views.ui.ready)가 나오면 한 번에 보임.
+   app/main.py가 화면 맨 위(CSS 바로 다음)에 그리는 표시(.or-ready, views.ui.ready)가 나오면 걷힘.
+   (맨 끝에 두었더니 분석·AI 계획·보고서가 도는 동안 표시가 없어 진행 상자를 가렸음, 2026-11-10)
    표시가 끝내 안 나와도(예상 못 한 오류) 90초 뒤엔 저절로 걷힘. */
 body:not(:has(.or-ready))::before {
   content: "오름 화면을 불러오고 있습니다…";

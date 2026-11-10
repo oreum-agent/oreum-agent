@@ -443,7 +443,7 @@ def review_view(rules) -> None:
     block, note = (None, None) if network else hub_gap(draft, check, rules)
     if block:  # 분석 실행에서야 «덮지 않습니다»로 막히던 것을 여기서 미리 (2026-11-05 점검)
         alt = hub_center_text(hub_center_alt(draft, check))  # 같은 지표의 센터 CSV로는 되면 그 길도
-        st.error(msg.md(" ".join(x for x in (block, alt, msg.HUB_GAP_NETWORK) if x)))
+        st.error(msg.problem(" ".join(x for x in (block, alt, msg.HUB_GAP_NETWORK) if x)))
     elif note:
         st.caption(msg.md(note))
     agent_log()

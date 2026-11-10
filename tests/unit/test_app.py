@@ -16,8 +16,10 @@ def test_첫_화면이_오류_없이_뜬다():
     assert any(msg.APP_TITLE in m.value for m in at.markdown)  # 머리글은 로고 칸과 함께 HTML로
 
 
-def test_다_그렸음_표시가_맨_끝에_있어_불러오는_중_가림막이_걷힌다():
-    """첫 실행에 반쯤 그린 화면(빈 회색 박스)이 버그처럼 보였음 (2026-11-10)."""
+def test_다_그렸음_표시가_맨_위에_있어_오래_도는_동안에도_가림막이_덮지_않는다():
+    """첫 실행에 반쯤 그린 화면(빈 회색 박스)이 버그처럼 보였음 (2026-11-10). 표시를 맨 끝에 두었더니
+    분석·AI 계획·보고서가 화면 가운데서 도는 동안(분석 6초) 표시가 없어 가림막이 진행 상자를 덮었음 →
+    CSS 바로 다음, 머리글보다 앞에 그림 (가림막은 packaging/first_load.css, test_packaging에서 확인)."""
     import sys
 
     sys.path.insert(0, str(MAIN.parent))
@@ -25,8 +27,20 @@ def test_다_그렸음_표시가_맨_끝에_있어_불러오는_중_가림막이
 
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     assert not at.exception
-    # 본문의 마지막 요소 (가림막은 packaging/first_load.css, test_packaging에서 확인)
-    assert at.main.markdown[-1].value == ui.READY
+    values = [m.value for m in at.main.markdown]
+    assert values.index(ui.READY) == 1  # 0번은 CSS
+    assert values.index(ui.READY) < next(i for i, v in enumerate(values) if 'class="or-head"' in v)
+    assert values.count(ui.READY) == 1
+
+
+def test_막힘_안내는_굵은_제목과_문장마다_한_줄():
+    """«진행할 수 없습니다: 이유. 허브 사정. 할 수 있는 일…»이 한 덩어리라 읽기 힘들었음 (2026-11-10)."""
+    body = "사건 기간이 내장 데이터(2023-11-01~2025-02-20) 밖입니다. 내일 다시 하세요. 또는 줄이세요."
+    text = msg.problem(body)
+    rows = text.split(msg.LINE_BREAK)
+    assert rows[0] == f"**{msg.ERROR_TITLE}**" and len(rows) == 4
+    assert rows[1].endswith("밖입니다.") and r"\~" in rows[1]  # «~»는 글자 그대로 (취소선 막기)
+    assert "1,000회" in msg.lines("한도(1,000회)를 넘습니다.")  # 숫자의 쉼표·마침표에서 끊지 않음
 
 
 def test_사용법은_첫_화면에_없고_머리글_버튼을_누르면_팝업으로():
