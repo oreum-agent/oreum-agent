@@ -97,8 +97,9 @@ READY = '<span class="or-ready"></span>'
 
 
 def ready() -> None:
-    """화면 맨 끝에 «다 그렸음» 표시. 패키지에서는 이게 그려지기 전까지 index.html에 넣은
-    packaging/first_load.css가 «불러오는 중»으로 화면을 가림 (첫 실행의 반쯤 그린 화면, 2026-11-10)."""
+    """«다 그렸음» 표시. app/main.py가 CSS 바로 다음(화면 맨 위)에 그림. 패키지에서는 이게 그려지기 전까지
+    index.html에 넣은 packaging/first_load.css가 «불러오는 중»으로 화면을 가림 (첫 실행, 2026-11-10).
+    맨 끝에 두었더니 분석·AI 계획·보고서처럼 화면 가운데서 오래 도는 동안 표시가 없어 진행 상자를 가렸음."""
     st.markdown(READY, unsafe_allow_html=True)
 
 

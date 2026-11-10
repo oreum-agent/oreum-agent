@@ -211,18 +211,19 @@ def sidebar() -> None:
 
 
 ui.inject_css()
-try:
-    header()
-    sidebar()
-    if ss.step == "ask":
-        ask_view(rules)
-    elif ss.step == "review":
-        review_view(rules)
-    elif ss.step == "get":
-        get_view(rules)
-    else:
-        result_view(rules)
-    st.divider()
-    st.caption(f"{msg.FOOTER_DATA_STAYS}  \n앱 {__version__}, 규칙 v{rules.version} ({rules.hash})")
-finally:
-    ui.ready()  # 오류가 나도 «불러오는 중» 가림막을 걷어 오류 안내가 보이게
+# «다 그렸음» 표시는 맨 위에 (2026-11-10): 맨 끝에 두었더니 분석·AI 계획·보고서처럼 화면 가운데서 오래 도는
+# 동안엔 표시가 없어, 첫 화면 가림막(packaging/first_load.css)이 진행 상자를 덮었음 (분석 6초 내내).
+# 맨 위는 어느 화면에서나 같은 자리라 화면을 다시 그려도 바로 다시 그려짐.
+ui.ready()
+header()
+sidebar()
+if ss.step == "ask":
+    ask_view(rules)
+elif ss.step == "review":
+    review_view(rules)
+elif ss.step == "get":
+    get_view(rules)
+else:
+    result_view(rules)
+st.divider()
+st.caption(f"{msg.FOOTER_DATA_STAYS}  \n앱 {__version__}, 규칙 v{rules.version} ({rules.hash})")

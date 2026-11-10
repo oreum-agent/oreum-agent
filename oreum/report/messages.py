@@ -18,6 +18,23 @@ def md(text: str) -> str:
     return str(text).replace("~", r"\~")
 
 
+_SENTENCE_END = re.compile(r"(?<=[.?!])\s+(?=\S)")
+LINE_BREAK = "  " + chr(10)  # 마크다운 줄바꿈 (줄 끝 공백 두 칸 + 줄바꿈)
+
+
+def lines(text: str) -> str:
+    """긴 안내를 문장마다 줄을 나눠 화면(마크다운)에 냅니다 («~»도 글자 그대로).
+
+    «진행할 수 없습니다: 이유. 허브 사정. 할 수 있는 일…»이 한 덩어리로 붙어 읽기 힘들었음 (2026-11-10).
+    """
+    return LINE_BREAK.join(md(part) for part in _SENTENCE_END.split(str(text).strip()) if part)
+
+
+def problem(body: str, title: str | None = None) -> str:
+    """막힘·오류 상자 글: 굵은 제목 한 줄 + 문장마다 한 줄 (제목 기본은 «진행할 수 없습니다»)."""
+    return f"**{md(title or ERROR_TITLE)}**" + LINE_BREAK + lines(body)
+
+
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+\-.!|~<>=:])")
 
 

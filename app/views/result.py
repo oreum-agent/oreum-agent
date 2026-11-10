@@ -236,7 +236,7 @@ def get_view(rules) -> None:
 
     jobs.run("analyze", msg.JOB_ANALYZE, msg.JOB_ANALYZE_DONE, work)
     if err := ss.pop("analyze_error", None):
-        st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
+        st.error(msg.problem(err))
 
 
 def _trend_png(a) -> bytes | None:
@@ -465,7 +465,7 @@ def result_view(rules) -> None:
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:
-        st.error(msg.md(f"{msg.ERROR_TITLE}: {err}"))
+        st.error(msg.problem(err))
     if a.effect is not None:
         _verdict_card(a.effect, rules, a)
     else:
@@ -521,7 +521,7 @@ def result_view(rules) -> None:
 
     jobs.run("report", msg.JOB_REPORT, msg.JOB_REPORT_DONE, work)
     if err := ss.pop("report_error", None):
-        st.error(msg.md(err))
+        st.error(msg.problem(err))
     render = ss.get("render")
     if render is not None:
         if render.gate.passed:
