@@ -94,11 +94,25 @@ def copy_python(dst: Path) -> None:
 
 
 def install_lib(python: Path, dst: Path) -> None:
+    """lib/에 패키지를 설치합니다. 복사본으로 (--link-mode copy).
+
+    uv는 기본으로 캐시 파일을 하드링크로 붙입니다. 그러면 add_first_load가 lib/의 index.html을 고칠 때
+    uv 캐시·개발 환경(.venv)·전에 묶은 패키지의 같은 파일까지 함께 바뀌었고,
+    다음 묶기에서는 «이미 들어 있음»으로 보고 옛 안내 문구가 그대로 남았음
+    (2026-11-10, 1.5 점검에서 «지난 결과» 문구가 남아 있어 찾음).
+    """
     subprocess.run(
-        ["uv", "pip", "install", "--offline", "--no-deps", "--python", str(python), "--target", str(dst),
-         "-r", str(ROOT / "requirements.lock")],
+        ["uv", "pip", "install", "--offline", "--no-deps", "--link-mode", "copy", "--python", str(python),
+         "--target", str(dst), "-r", str(ROOT / "requirements.lock")],
         check=True,
     )  # fmt: skip
+
+
+_OREUM_BLOCKS = re.compile(
+    r'<style id="oreum-first-load">.*?</style>\r?\n?'
+    r'|<script id="oreum-server-closed">.*?</script>\r?\n?',
+    re.S,
+)
 
 
 def add_first_load(
@@ -112,19 +126,22 @@ def add_first_load(
     화면 안의 CSS(st.markdown)는 그 부품이 그려진 뒤에야 걸려서, 첫 실행에 반쯤 그린 화면이 그대로 보였음
     (2026-11-10). index.html에 넣으면 첫 화면부터 걸리고, 오름이 맨 끝 표시를 그리면 걷힙니다.
     서버 창을 닫으면 Streamlit이 영어 창(«Connection error»)을 띄워, 그 창의 글자를 한국어로 바꾸는
-    스크립트도 같은 곳에 넣습니다 (2026-11-10). 두 번 불러도 한 번만 들어갑니다.
+    스크립트도 같은 곳에 넣습니다 (2026-11-10).
+
+    부를 때마다 전에 넣은 덩어리를 빼고 지금 파일 내용으로 다시 넣습니다 (한 번만, 늘 최신).
+    쓰기 전에 파일을 지웠다 새로 만들어, 다른 곳과 하드링크로 이어져 있어도 그쪽은 바뀌지 않게 합니다.
     """
     index = lib / "streamlit" / "static" / "index.html"
-    html = index.read_text(encoding="utf-8")
+    raw = index.read_bytes().decode("utf-8")
+    html = _OREUM_BLOCKS.sub("", raw)
     if "</head>" not in html:
         raise SystemExit(f"{index}에 </head>가 없어 첫 화면 가림막을 넣지 못했습니다 (Streamlit 버전 확인)")
-    add = ""
-    if 'id="oreum-first-load"' not in html:
-        add += f'<style id="oreum-first-load">\n{css.read_text(encoding="utf-8")}</style>\n'
-    if 'id="oreum-server-closed"' not in html:
-        add += f'<script id="oreum-server-closed">\n{js.read_text(encoding="utf-8")}</script>\n'
-    if add:
-        index.write_text(html.replace("</head>", add + "</head>", 1), encoding="utf-8")
+    add = (
+        f'<style id="oreum-first-load">\n{css.read_text(encoding="utf-8")}</style>\n'
+        f'<script id="oreum-server-closed">\n{js.read_text(encoding="utf-8")}</script>\n'
+    )
+    index.unlink()  # 하드링크를 끊음 (같은 내용을 가리키는 다른 파일은 그대로)
+    index.write_bytes(html.replace("</head>", add + "</head>", 1).encode("utf-8"))  # 줄 끝도 그대로
     return index
 
 

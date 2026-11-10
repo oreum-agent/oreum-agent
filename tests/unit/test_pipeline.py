@@ -378,13 +378,16 @@ def test_제주_전체는_빈_날이_있는_지역만_올해와_예년에서_빼
 
 def test_목록은_이번에_켠_오름_것만_보이고_전_기록은_따로_찾아_지운다(tmp_path):
     """같은 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 사이드바에 보였음 (2026-11-10)."""
+    import time
     from datetime import datetime
 
     from oreum.pipeline import list_runs, older_runs, remove_runs
 
     a = analyze(*planned(SINGLE), R, synthetic=True)
     finish(a, R, runs_dir=tmp_path, run_id="20261110-090000-aaaaaa")
+    time.sleep(0.05)  # Windows 시계는 약 16ms 단위라 연달아 찍으면 같은 시각이 됨
     launched = datetime.now()
+    time.sleep(0.05)
     finish(a, R, runs_dir=tmp_path, run_id="20261110-100000-bbbbbb")
     assert [r.run_id for r in list_runs(tmp_path, since=launched)] == ["20261110-100000-bbbbbb"]
     old = older_runs(launched, tmp_path)
