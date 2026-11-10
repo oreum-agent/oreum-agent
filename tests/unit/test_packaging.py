@@ -283,3 +283,47 @@ def test_패키지_실행기는_파일_감시를_끈다():
     argv = streamlit_argv(8501)
     assert argv[argv.index("--server.fileWatcherType") + 1] == "none"
     assert argv[argv.index("--server.port") + 1] == "8501" and argv[:2] == ["streamlit", "run"]
+
+
+def _index_with(tmp_path, body: bytes) -> Path:
+    index = tmp_path / "streamlit" / "static" / "index.html"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_bytes(body)
+    return index
+
+
+def test_넣는_덩어리는_묶을_때마다_최신으로_바뀐다(tmp_path):
+    """전에 넣은 덩어리가 있으면 «이미 들어 있음»으로 건너뛰어,
+    1.5에 옛 문구(«지난 결과»)가 남았음 (2026-11-10)."""
+    old = (b'<html><head><title>x</title>\n<style id="oreum-first-load">\nOLD-CSS</style>\n'
+           b'<script id="oreum-server-closed">\nOLD-JS</script>\n</head><body></body></html>\n')  # fmt: skip
+    index = _index_with(tmp_path, old)
+    bp.add_first_load(tmp_path)
+    html = index.read_bytes().decode("utf-8")
+    assert "OLD-CSS" not in html and "OLD-JS" not in html
+    assert html.count('id="oreum-first-load"') == 1 and html.count('id="oreum-server-closed"') == 1
+    js = (ROOT / "packaging" / "server_closed.js").read_text(encoding="utf-8")
+    assert js in html and b"\r\n" not in index.read_bytes()  # 줄 끝도 원본(LF) 그대로
+
+
+def test_하드링크로_이어진_다른_파일은_바뀌지_않는다(tmp_path):
+    """uv가 캐시 파일을 하드링크로 붙여,
+    패키지 index.html을 고치면 uv 캐시와 개발 환경까지 바뀌었음 (2026-11-10)."""
+    import os
+
+    original = b"<html><head></head><body></body></html>\n"
+    shared = tmp_path / "uv_cache_index.html"
+    shared.write_bytes(original)
+    index = tmp_path / "streamlit" / "static" / "index.html"
+    index.parent.mkdir(parents=True)
+    os.link(shared, index)
+    bp.add_first_load(tmp_path)
+    assert shared.read_bytes() == original and b"oreum-first-load" in index.read_bytes()
+
+
+def test_lib는_복사본으로_설치한다(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(bp.subprocess, "run", lambda cmd, **kw: seen.setdefault("cmd", cmd))
+    bp.install_lib(tmp_path / "python.exe", tmp_path / "lib")
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--link-mode") + 1] == "copy" and "--offline" in cmd

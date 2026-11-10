@@ -718,7 +718,7 @@ def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
 
 def _old_run(monkeypatch, tmp_path):
     """이번에 켠 오름 전에 만든 보고서 하나가 남은 상태."""
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     from oreum import pipeline
     from oreum.plan.check import plan_check
@@ -733,7 +733,8 @@ def _old_run(monkeypatch, tmp_path):
     runs = tmp_path / "runs"
     monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
     pipeline.finish(pipeline.analyze(d, plan_check(d, rules), rules, synthetic=True), rules, run_id="old")
-    monkeypatch.setattr(pipeline, "LAUNCHED_AT", datetime.now())
+    # Windows 시계는 같은 값을 연달아 줄 수 있어(약 16ms 단위) 켠 시각을 1초 뒤로 잡음
+    monkeypatch.setattr(pipeline, "LAUNCHED_AT", datetime.now() + timedelta(seconds=1))
     return runs / "old"
 
 
