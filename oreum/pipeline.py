@@ -668,7 +668,7 @@ def draft_from_revisit(rp: RevisitPlan, question: str = "(재방문 코드로 �
 
 @dataclass
 class PastRun:
-    """사이드바 «지난 결과» 한 줄 (run.json에서 읽음, 데이터 값 없음)."""
+    """사이드바 «만든 보고서 다시 보기» 한 줄 (run.json에서 읽음, 데이터 값 없음)."""
 
     run_id: str
     created_at: datetime

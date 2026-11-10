@@ -198,7 +198,7 @@ def test_내장_허브_판정에_기상청_강수가_붙는다():
 
 
 def test_지난_결과_목록과_이번_결과_지우기(tmp_path):
-    """사이드바 «지난 결과»·결과 화면 «이번 결과 지우기» (2026-11-05 고도화 3·4)."""
+    """사이드바 «만든 보고서 다시 보기»·결과 화면 «이번 결과 지우기» (2026-11-05 고도화 3·4)."""
     from oreum.pipeline import list_runs, remove_run
 
     a = analyze(*planned(SINGLE), R, synthetic=True)
