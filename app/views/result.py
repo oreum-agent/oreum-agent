@@ -464,8 +464,8 @@ def result_view(rules) -> None:
     _back_button("back_result")
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
-    for err in a.errors:
-        st.error(msg.problem(err))
+    for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
+        st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:
         _verdict_card(a.effect, rules, a)
     else:

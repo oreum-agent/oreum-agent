@@ -165,6 +165,30 @@ def load_rain(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> pd.D
     return df[(df["date"] >= start) & (df["date"] <= end)].reset_index(drop=True)
 
 
+def rejected_days(bundle_dir: Path = HUB_BUNDLE_DIR) -> set[date]:
+    """묶을 때 검사에 걸려 뺀 날 (manifest의 rejected, 예: 행 수 687 — 허브 표에 한 칸이 빠짐)."""
+    out = set()
+    for r in manifest(bundle_dir).get("pop", {}).get("rejected", []):
+        stem = Path(r["file"]).stem
+        out.add(date(int(stem[:4]), int(stem[4:6]), int(stem[6:8])))
+    return out
+
+
+@lru_cache(maxsize=4)
+def _pop_dates(bundle_dir: Path) -> frozenset[date]:
+    return frozenset(pd.to_datetime(_pop_raw(bundle_dir)["date"].drop_duplicates()).dt.date)
+
+
+def absent_days(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> list[date]:
+    """내장 기간 안인데 자료가 없는 날 (검사에서 뺀 날·허브에 없던 날). 내장 기간 밖은 셈하지 않음."""
+    cov = coverage(bundle_dir)
+    if cov is None or not (bundle_dir / POP_FILE).exists():
+        return []
+    a, b = max(start, cov[0]), min(end, cov[1])
+    have = _pop_dates(bundle_dir)
+    return [d.date() for d in pd.date_range(a, b, freq="D") if d.date() not in have] if a <= b else []
+
+
 def coverage(bundle_dir: Path = HUB_BUNDLE_DIR) -> tuple[date, date] | None:
     """내장 유동인구가 덮는 기간 (첫날, 마지막 날). 화면의 «데이터 기간» 표시용."""
     m = manifest(bundle_dir).get("pop")

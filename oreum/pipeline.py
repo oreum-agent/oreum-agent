@@ -30,6 +30,7 @@ from oreum.llm.explain import build_payload, explain
 from oreum.plan.check import center_alternatives
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
+from oreum.report import messages as msg
 from oreum.report.messages import HUB_GAP_CENTER, HUB_GAP_NETWORK
 from oreum.report.render import RenderResult, ReportInput, limits_for, render_report, template_explanation
 from oreum.report.revisit import RevisitPlan, encode
@@ -219,6 +220,57 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     return gap_text(plan, rules, cov), None
 
 
+def _day_list(days: list[date], shown: int = 5) -> str:
+    text = ", ".join(str(d) for d in days[:shown])
+    return f"{text} 외 {len(days) - shown}일 (모두 {len(days)}일)" if len(days) > shown else text
+
+
+def _blank_cell(d: date) -> bool:
+    """허브가 표를 보냈지만 검사에 걸려 뺀 날.
+
+    내장 묶음의 rejected이거나, 받아 둔 캐시 파일이 있는데 패널에서 빠진 날.
+    """
+    from oreum.data import hub
+
+    return d in bundle.rejected_days() or (hub.HUB_CACHE / "pop" / f"{d:%Y%m%d}.csv").exists()
+
+
+def dropped_days_text(plan: PlanDraft, days: list[date]) -> list[str]:
+    """기간 안에 자료가 없는 날 → 한계로 알릴 안내. 계획 확인 화면과 분석이 같은 말을 씀.
+
+    하루를 통째로 빼는 규칙은 그대로이고, 뺀 날과 까닭을 알리기만 합니다. 사건 기간 안의 날이 빠져도
+    효과 엔진은 남은 날로 계산합니다 (기간을 빈칸으로 채운 뒤 평균에서 빠짐, 2026-11-10 실측).
+    """
+    if not days:
+        return []
+    blank = [d for d in days if _blank_cell(d)]
+    other = [d for d in days if d not in blank]
+    notes = []
+    if blank:
+        notes.append(msg.DAYS_BLANK_CELL.format(days=_day_list(blank)))
+    if other:
+        notes.append(msg.DAYS_NO_DATA.format(days=_day_list(other)))
+    hit = [d for d in days if any(t.start <= d <= t.end for t in plan.targets)]
+    if plan.kind in EFFECT_KINDS and hit:
+        notes.append(msg.DAYS_IN_EVENT.format(days=_day_list(hit)))
+    return notes
+
+
+def hub_dropped(plan: PlanDraft, check: PlanCheck) -> list[str]:
+    """계획 확인 화면용: 내장 기간 안에서 자료가 없는 날 (분석 전에 미리 알림)."""
+    if get_spec(plan.dataset_ids[0]).source != "hub":
+        return []
+    return dropped_days_text(plan, bundle.absent_days(check.fetch_range.start, check.fetch_range.end))
+
+
+def _panel_absent(panel: pd.DataFrame, start: date, end: date) -> list[date]:
+    """패널에 한 행도 없는 날 (start~end 안)."""
+    if start > end:
+        return []
+    have = set(pd.to_datetime(panel["date"]).dt.date)
+    return [d.date() for d in pd.date_range(start, end, freq="D") if d.date() not in have]
+
+
 def hub_center_alt(plan: PlanDraft, check: PlanCheck) -> list[str]:
     """허브 계획이 내장 기간 밖일 때, 같은 지표로 그 기간을 덮는 센터 데이터.
     oreum.plan.check.center_alternatives."""
@@ -327,12 +379,16 @@ def analyze(
         out.notes.append(
             f"{ko}에 «{f.contains}» 글자가 든 행만 셌습니다 (재방문 코드에는 이 조건이 담기지 않습니다)"
         )
+    if ds.source == "hub" and not synthetic:  # 기간 안에 자료가 없는 날: 빼는 것은 그대로, 알리기만
+        lo, hi = max(check.fetch_range.start, out.data_start), min(check.fetch_range.end, out.data_end)
+        out.notes += dropped_days_text(plan, _panel_absent(panel, lo, hi))
     if ds.region_level == "bjd":
         out.notes.append(
             "법정동 단위 데이터라 정방동·천지동은 따로 셀 수 없습니다 (서귀동이 네 동에 걸쳐 있음)"
         )
     if plan.kind in EFFECT_KINDS:
         out.event = (min(t.start for t in plan.targets), max(t.end for t in plan.targets))
+    if plan.kind in EFFECT_KINDS:
         try:
             if plan.kind == "staggered":
                 cohorts = [Event((t.emd_cd,), t.start, t.end, plan.direction) for t in plan.targets]
