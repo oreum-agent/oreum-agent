@@ -27,7 +27,36 @@ def free_port(ports=PORTS, host: str = "127.0.0.1") -> int | None:
     return None
 
 
+def warm_up(app_dir: Path = ROOT / "app") -> None:
+    """서버를 켜기 전에 무거운 모듈을 불러오고 Streamlit 화면 파일을 한 번 읽어 둡니다.
+
+    압축을 막 푼 첫 실행은 디스크·백신 검사가 차가워서, 예전엔 서버가 먼저 뜬 뒤 브라우저가
+    빈 회색 박스만 띄운 채 1분 가까이 멈춘 것처럼 보였습니다 (2026-11-10 실측). 여기서 미리 데워 두면
+    그동안 loading.html의 «불러오고 있습니다» 화면이 계속 보이고, 서버가 뜬 뒤에는 오름 화면이
+    한 번에 나옵니다.
+    데우다 실패해도 오름은 그대로 켭니다 (첫 화면이 조금 느릴 뿐).
+    """
+    try:
+        if str(app_dir) not in sys.path:
+            sys.path.insert(0, str(app_dir))
+        # pandas·matplotlib·docx 등 첫 화면이 부르는 모듈 (화면 스크립트와 같은 sys.modules를 씀)
+        import views.ask
+        import views.result  # noqa: F401
+    except Exception as e:
+        print(f"[오름] 미리 불러오기를 건너뜁니다: {type(e).__name__}")
+    try:
+        import streamlit
+
+        for f in (Path(streamlit.__file__).parent / "static").rglob("*"):
+            if f.is_file():
+                f.read_bytes()  # 브라우저가 처음 받아 갈 화면 파일 (OS 캐시에 올림)
+    except OSError:
+        pass
+
+
 def main() -> int:
+    print("[오름] 준비하는 중입니다. 브라우저의 «불러오고 있습니다» 화면이 곧 오름으로 바뀝니다.")
+    warm_up()
     port = free_port()
     if port is None:
         print(f"[오름] {PORTS.start}~{PORTS.stop - 1}번 포트를 모두 다른 프로그램이 쓰고 있습니다.")

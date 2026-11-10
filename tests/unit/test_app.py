@@ -16,11 +16,28 @@ def test_첫_화면이_오류_없이_뜬다():
     assert any(msg.APP_TITLE in m.value for m in at.markdown)  # 머리글은 로고 칸과 함께 HTML로
 
 
-def test_처음_안내는_알겠습니다를_누르면_숨는다():
+def test_다_그렸음_표시가_맨_끝에_있어_불러오는_중_가림막이_걷힌다():
+    """첫 실행에 반쯤 그린 화면(빈 회색 박스)이 버그처럼 보였음 (2026-11-10)."""
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    assert any(msg.INTRO_TITLE in m.value for m in at.markdown)
+    assert not at.exception
+    # 본문의 마지막 요소 (가림막은 packaging/first_load.css, test_packaging에서 확인)
+    assert at.main.markdown[-1].value == ui.READY
+
+
+def test_사용법은_첫_화면에_없고_머리글_버튼을_누르면_팝업으로():
+    """예전엔 첫 화면에 늘 떠 있어 질문 칸이 아래로 밀렸음 (2026-11-10)."""
+    step = msg.INTRO_STEPS[0][1]
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert not any(step in m.value for m in at.markdown)
+    at.button(key="help").click().run(timeout=30)
+    assert not at.exception and any(step in m.value for m in at.markdown)
     at.button(key="intro_ok").click().run(timeout=30)
-    assert not at.exception and not any(msg.INTRO_TITLE in m.value for m in at.markdown)
+    assert not at.exception and not any(step in m.value for m in at.markdown)
 
 
 @pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
@@ -149,7 +166,7 @@ def test_재방문_코드로_계획을_불러온다():
     )  # fmt: skip
     code = encode(plan)
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
-    at.sidebar.text_input[0].set_value(format_code(code)).run(timeout=30)
+    at.sidebar.text_input[0].set_value(format_code(code))  # 양식이라 누를 때 함께 넘어감
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert not at.exception and at.subheader[0].value == msg.REVIEW_TITLE
     shown = " ".join(m.value for m in at.markdown)
@@ -157,15 +174,28 @@ def test_재방문_코드로_계획을_불러온다():
 
 
 def test_재방문_코드_오타는_불러오기를_누르면_바로_알린다():
-    """Enter 대신 «불러오기» 버튼 (2026-11-05). 빈 칸이어도 버튼은 잠그지 않고 안내."""
+    """빈 칸이어도 버튼은 잠그지 않고 안내 (2026-11-05). 안내는 오른쪽 위 알림으로도 띄우고,
+    다른 곳을 눌러 화면이 다시 그려져도 다음에 불러오기를 누를 때까지 남김 (2026-11-10 «반응이 없다»)."""
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     go = next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO)
     go.click().run(timeout=30)
     assert any(msg.REVISIT_EMPTY in e.value for e in at.sidebar.error)
-    at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK").run(timeout=30)
-    assert not at.sidebar.error  # 적기만 해서는 아무것도 하지 않음
+    assert any(msg.REVISIT_EMPTY in t.value for t in at.toast)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)  # 다른 곳을 눌러 다시 그림
+    assert any(msg.REVISIT_EMPTY in e.value for e in at.sidebar.error)
+    at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK")
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert any("맞지 않습니다" in e.value for e in at.sidebar.error)
+    assert not any(msg.REVISIT_EMPTY in e.value for e in at.sidebar.error)  # 앞 안내는 바뀜
+
+
+def test_모델_목록은_가격_없이_이름과_키_여부만():
+    """1회 가격까지 보일 필요는 없음 (2026-11-10)."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    box = next(s for s in at.sidebar.selectbox if s.label == msg.SETTING_MODEL)
+    labels = box.options  # AppTest는 format_func을 거친 글자를 줌
+    assert labels and all("$" not in x and "1회" not in x for x in labels)
+    assert all(x.endswith((msg.SETTING_MODEL_HAS_KEY, msg.SETTING_MODEL_NO_KEY)) for x in labels)
 
 
 @pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
@@ -500,7 +530,7 @@ def test_재방문_코드로_불러온_계획에는_앞_AI_계획의_안내와_�
         kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
         start=date(2024, 11, 28), length=4, rules_version=1, seed=20261120,
     )  # fmt: skip
-    at.sidebar.text_input[0].set_value(format_code(encode(plan))).run(timeout=30)
+    at.sidebar.text_input[0].set_value(format_code(encode(plan)))
     next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
     assert not at.exception and "loop" not in at.session_state
     assert not any(msg.NOTE_TITLE in w.value for w in [*at.warning, *at.caption])

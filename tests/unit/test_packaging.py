@@ -74,6 +74,56 @@ def test_불러오는_중_화면과_실행기는_같은_포트와_오름_그림�
     assert "/app/static/oreum-ping.png" in html and (ROOT / "app" / "static" / "oreum-ping.png").exists()
 
 
+def test_실행기는_서버를_켜기_전에_첫_화면_모듈을_데워_둔다(tmp_path, capsys):
+    """첫 실행에 빈 회색 박스만 1분 가까이 보였음 (2026-11-10). 미리 불러오고, 실패해도 멈추지 않음."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from launch import warm_up
+
+    warm_up()
+    assert "views.ask" in sys.modules and "views.result" in sys.modules
+    saved = sys.modules.pop("views.ask")
+    sys.modules["views.ask"] = None  # import가 실패하는 경우
+    try:
+        warm_up(tmp_path)
+    finally:
+        sys.modules["views.ask"] = saved
+    assert "건너뜁니다" in capsys.readouterr().out
+
+
+def test_서버_창은_이름으로_부르고_닫지_말라고_안내한다():
+    """«검은 창»이라고만 써서 무슨 창인지 헷갈렸음 (2026-11-10). 창 제목과 안내 글이 같은 이름을 씀."""
+    bat = (ROOT / "packaging" / "start.bat").read_text(encoding="utf-8")
+    html = (ROOT / "packaging" / "loading.html").read_text(encoding="utf-8")
+    assert "title 오름 서버 - 닫지 마세요" in bat
+    assert "«오름 서버 - 닫지 마세요» 창" in html
+
+
+def test_첫_화면_가림막을_index_html에_한_번만_넣고_오름의_끝_표시로_걷는다(tmp_path):
+    """화면 안 CSS는 부품이 그려진 뒤에야 걸려 반쯤 그린 화면이 보였음 (2026-11-10)."""
+    import streamlit
+
+    real = Path(streamlit.__file__).parent / "static" / "index.html"
+    index = tmp_path / "streamlit" / "static" / "index.html"
+    index.parent.mkdir(parents=True)
+    index.write_text(real.read_text(encoding="utf-8"), encoding="utf-8")  # 지금 Streamlit의 진짜 index.html
+    bp.add_first_load(tmp_path)
+    bp.add_first_load(tmp_path)  # 두 번 불러도 한 번만
+    html = index.read_text(encoding="utf-8")
+    assert html.count('id="oreum-first-load"') == 1
+    assert html.index('id="oreum-first-load"') < html.index("</head>")
+    css = (ROOT / "packaging" / "first_load.css").read_text(encoding="utf-8")
+    assert "body:not(:has(.or-ready))" in css and "90s" in css  # 표시가 끝내 안 나와도 걷힘
+
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from views import ui
+
+    assert 'class="or-ready"' in ui.READY  # 가림막이 기다리는 표시와 같은 이름
+
+
 def _notice() -> str:
     return (ROOT / "출처와_라이선스.md").read_text(encoding="utf-8")
 

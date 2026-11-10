@@ -40,6 +40,7 @@ INTRO_NOTE = (
     "원본 데이터는 이 PC 밖으로 나가지 않습니다. 판정은 공개된 규칙이 하고, AI는 계획과 설명 문장만 돕습니다."
 )
 INTRO_OK = "알겠습니다"
+HELP_BUTTON = "오름 사용법"
 FOOTER_DATA_STAYS = "원본 데이터는 이 PC 밖으로 나가지 않습니다."
 UNDER_CONSTRUCTION = "화면을 만드는 중입니다."
 
@@ -317,6 +318,7 @@ ADD_LEVEL_FIGURE = "수준 그림도 넣기 (시연용: 묶음 A에 넣으면 �
 SIDEBAR_REVISIT = "재방문 코드 입력"
 SIDEBAR_REVISIT_GO = "불러오기"
 SETTING_MODEL_NO_KEY = " (키 없음)"
+SETTING_MODEL_HAS_KEY = " (키 있음)"
 SETTINGS = "설정"
 SETTING_NETWORK = "인터넷으로 허브 데이터 보충"
 SETTING_NETWORK_HELP = (
@@ -335,7 +337,8 @@ SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
 SETTING_AI_KEY_DONE = "키를 이 PC의 오름 폴더(.env)에 저장했습니다. 화면에는 앞 4자리만 보입니다."
 SETTING_MODEL = "AI 모델"
-SETTING_MODEL_OPTION = "{name}, 1회 {cost}"
+SETTING_MODEL_OPTION = "{name}"  # 가격은 빼고 이름만 (2026-11-10 화면 점검). 키 여부는 뒤에 붙음
+REVISIT_FAIL = "재방문 코드를 불러오지 못했습니다: {why}"
 REVISIT_LOADED = "재방문 코드로 계획을 불러왔습니다. 같은 파일을 넣으면 같은 결과가 나옵니다."
 SETTING_SYNTHETIC = "가상 데이터로 미리 보기"
 SETTING_SYNTHETIC_HELP = (
@@ -350,18 +353,21 @@ ERROR_UNEXPECTED = (
 
 # 오래 걸리는 작업 (여러 번 눌러도 한 번만 돌고, 도는 동안 버튼은 잠김)
 JOB_PLAN = "계획을 세우는 중입니다…"
-JOB_PLAN_NOTE = "AI가 데이터 명세를 찾아 계획을 짭니다. 끝날 때까지 버튼은 잠기니 기다려 주세요."
+JOB_PLAN_NOTE = (
+    "AI가 데이터 명세를 찾아 계획을 짭니다. AI 응답 속도에 따라 최대 1분까지 걸릴 수 있습니다. "
+    "끝날 때까지 버튼은 잠기니 기다려 주세요."
+)
 JOB_PLAN_DONE = "계획을 세웠습니다"
 JOB_ANALYZE = "분석하는 중입니다…"
 JOB_ANALYZE_NOTE = (
     "데이터 합치기 → 비교 지역 고르기 → 가짜 사건 계산 → 검사 순서로 돕니다. "
-    "끝날 때까지 버튼은 잠기니 기다려 주세요."
+    "PC 사양과 데이터 양에 따라 최대 2분까지 걸릴 수 있습니다. 끝날 때까지 버튼은 잠기니 기다려 주세요."
 )
 JOB_ANALYZE_DONE = "분석을 마쳤습니다"
 JOB_REPORT = "보고서를 만드는 중입니다…"
 JOB_REPORT_NOTE = (
     "쉬운 설명 쓰기(AI) → 그림·표 그리기 → 반출 점검 → 보고서 저장 순서로 돕니다. "
-    "끝날 때까지 버튼은 잠기니 기다려 주세요."
+    "PC 사양과 AI 응답 속도에 따라 최대 1분까지 걸릴 수 있습니다. 끝날 때까지 버튼은 잠기니 기다려 주세요."
 )
 JOB_REPORT_DONE = "보고서를 만들었습니다"
 REPORT_ALREADY = (
@@ -445,7 +451,8 @@ PAST_RUNS = "지난 결과 ({n})"
 PAST_OPEN = "보고서"
 PAST_PLAN = "계획 열기"
 APP_LOADING = (
-    "오름을 불러오고 있습니다… 처음 실행할 때는 1분 가까이 걸릴 수 있습니다. 창을 닫지 말고 기다려 주세요."
+    "오름을 불러오고 있습니다… PC 사양에 따라 처음 실행할 때는 최대 1분까지 걸릴 수 있습니다. "
+    "«오름 서버» 창을 닫지 말고 기다려 주세요."
 )
 CARD_ROBUST = "다르게 해 봐도 같은가?"
 ROBUST_DETAIL = "바꿔 본 조건과 판정"

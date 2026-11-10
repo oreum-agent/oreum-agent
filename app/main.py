@@ -105,23 +105,27 @@ def sidebar() -> None:
     with st.sidebar:
         if st.button(msg.NEW_QUESTION):
             for k in list(ss.keys()):
-                if k not in ("synthetic", "intro_seen"):
+                if k != "synthetic":
                     del ss[k]
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
-        # 입력칸(사이드바 폭 전체, 코드가 잘리지 않게) + 아래 «불러오기» (Enter 없이 버튼만 누르면 됨).
-        # 버튼을 «빈 칸이면 잠금»으로 두면 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 채로 눌려 반응이 없음.
-        code = st.text_input(
-            msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-XXXX-XXXX"
-        )
-        if st.button(msg.SIDEBAR_REVISIT_GO, key="revisit_go"):
+        # 입력칸(사이드바 폭 전체, 코드가 잘리지 않게) + 아래 «불러오기». 한 양식(form)이라 Enter로도
+        # 불러오고, 글자를 치다 바로 버튼을 눌러도 친 값이 함께 넘어감 (예전엔 Enter에 반응 없음, 2026-11-10)
+        with st.form("revisit", border=False):
+            code = st.text_input(
+                msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-XXXX-XXXX"
+            )
+            go = st.form_submit_button(msg.SIDEBAR_REVISIT_GO, key="revisit_go")
+        if go:
             try:
                 if not code.strip():
                     raise RevisitCodeError(msg.REVISIT_EMPTY)
                 plan = decode(code)
             except RevisitCodeError as e:
-                st.error(str(e))
+                ss.revisit_error = str(e)
+                st.toast(msg.REVISIT_FAIL.format(why=e))  # 사이드바를 안 보고 있어도 보이게 오른쪽 위에도
             else:
+                ss.pop("revisit_error", None)
                 draft = draft_from_revisit(plan)
                 # 불러온 계획이라 AI 계획 시간·기록이 없음 (전엔 앞 AI 계획의 «n번 고쳤고»가 남았음)
                 for k in ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters"):
@@ -130,6 +134,8 @@ def sidebar() -> None:
                 ss.bundle_pref = plan.bundle
                 st.toast(msg.REVISIT_LOADED)
                 st.rerun()
+        if ss.get("revisit_error"):  # 다시 그려져도 다음에 불러오기를 누를 때까지 남김
+            st.error(ss.revisit_error)
         _past_runs()
         st.subheader(msg.SETTINGS)
         st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
@@ -162,7 +168,11 @@ def sidebar() -> None:
             index=models.index(default) if default in models else 0,
             format_func=lambda m: (
                 msg.SETTING_MODEL_OPTION.format(**options[m])
-                + ("" if read_env(KEY_OF[options[m]["provider"]]) else msg.SETTING_MODEL_NO_KEY)
+                + (
+                    msg.SETTING_MODEL_HAS_KEY
+                    if read_env(KEY_OF[options[m]["provider"]])
+                    else msg.SETTING_MODEL_NO_KEY
+                )
             ),
             key="model",
             placeholder=msg.FORM_PICK,  # 기본값 «Choose an option»이 화면 읽기에 영어로 나왔음 (2026-11-08)
@@ -175,15 +185,18 @@ def sidebar() -> None:
 
 
 ui.inject_css()
-header()
-sidebar()
-if ss.step == "ask":
-    ask_view(rules)
-elif ss.step == "review":
-    review_view(rules)
-elif ss.step == "get":
-    get_view(rules)
-else:
-    result_view(rules)
-st.divider()
-st.caption(f"{msg.FOOTER_DATA_STAYS}  \n앱 {__version__}, 규칙 v{rules.version} ({rules.hash})")
+try:
+    header()
+    sidebar()
+    if ss.step == "ask":
+        ask_view(rules)
+    elif ss.step == "review":
+        review_view(rules)
+    elif ss.step == "get":
+        get_view(rules)
+    else:
+        result_view(rules)
+    st.divider()
+    st.caption(f"{msg.FOOTER_DATA_STAYS}  \n앱 {__version__}, 규칙 v{rules.version} ({rules.hash})")
+finally:
+    ui.ready()  # 오류가 나도 «불러오는 중» 가림막을 걷어 오류 안내가 보이게
