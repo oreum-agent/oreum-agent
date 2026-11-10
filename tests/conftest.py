@@ -25,3 +25,15 @@ def _hub_cache_empty(monkeypatch, tmp_path_factory):
     from oreum.data import hub
 
     monkeypatch.setattr(hub, "HUB_CACHE", tmp_path_factory.mktemp("hub_cache"))
+
+
+@pytest.fixture(autouse=True)
+def _runs_empty(monkeypatch, tmp_path_factory):
+    """시험은 이 PC의 실제 결과 폴더(runs)를 읽거나 쓰지 않고 빈 폴더를 봅니다 (2026-11-10).
+
+    첫 화면이 «전에 만든 보고서» 안내를 내면서, 실제 runs에 남은 점검 기록 때문에 화면 시험이 PC마다 달라질 수
+    있게 됨. runs를 쓰는 시험은 runs_dir=tmp_path를 직접 넘기거나 RUNS_DIR을 다시 바꿈.
+    """
+    from oreum import pipeline
+
+    monkeypatch.setattr(pipeline, "RUNS_DIR", tmp_path_factory.mktemp("runs"))

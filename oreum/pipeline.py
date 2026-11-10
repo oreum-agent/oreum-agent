@@ -679,17 +679,33 @@ class PastRun:
     code: str | None = None
 
 
-def list_runs(runs_dir: Path = RUNS_DIR, limit: int = 10) -> list[PastRun]:
-    """최근 실행 (새것부터). 읽지 못하는 run.json은 건너뜁니다."""
+# 이 오름(서버)을 켠 시각. 사이드바 «만든 보고서 다시 보기»는 이 뒤에 만든 것만 보입니다 (2026-11-10).
+# 센터 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 화면에 보였음. 그 전 기록은 첫 화면에서 묻습니다.
+LAUNCHED_AT = datetime.now()
+
+
+def _runs(runs_dir: Path | None) -> Path:
+    """부를 때 RUNS_DIR을 읽음.
+    기본값으로 묶으면 시험이 바꾼 폴더를 못 봐서 실제 runs를 읽었음 (2026-11-10)."""
+    return runs_dir or RUNS_DIR
+
+
+def _read_run(f: Path) -> RunRecord | None:
+    try:
+        return RunRecord.model_validate_json(f.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
+def list_runs(runs_dir: Path | None = None, limit: int = 10, since: datetime | None = None) -> list[PastRun]:
+    """최근 실행 (새것부터). since를 주면 그 뒤에 만든 것만. 읽지 못하는 run.json은 건너뜁니다."""
+    runs_dir = _runs(runs_dir)
     from oreum.report.render import VERDICT_KO
 
     out = []
-    for f in sorted(runs_dir.glob("*/run.json"), reverse=True)[: limit * 2]:
-        try:
-            rec = RunRecord.model_validate_json(f.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            continue
-        if rec.plan is None:
+    for f in sorted(runs_dir.glob("*/run.json"), reverse=True):
+        rec = _read_run(f)
+        if rec is None or rec.plan is None or (since is not None and rec.created_at < since):
             continue
         plan = PlanDraft.model_validate(rec.plan.model_dump(include=set(PlanDraft.model_fields)))
         if rec.effect is not None:
@@ -714,8 +730,29 @@ def list_runs(runs_dir: Path = RUNS_DIR, limit: int = 10) -> list[PastRun]:
     return out
 
 
-def remove_run(run_dir: Path, runs_dir: Path = RUNS_DIR) -> int:
+def older_runs(since: datetime, runs_dir: Path | None = None) -> list[Path]:
+    """since 전에 만든 실행 폴더 (첫 화면 «전에 만든 보고서» 안내용).
+    기록(run.json)을 못 읽는 폴더는 폴더 수정 시각으로 봅니다."""
+    runs_dir = _runs(runs_dir)
+    if not runs_dir.exists():
+        return []
+    out = []
+    for d in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
+        rec = _read_run(d / "run.json")
+        when = rec.created_at if rec is not None else datetime.fromtimestamp(d.stat().st_mtime)
+        if when < since:
+            out.append(d)
+    return out
+
+
+def remove_runs(dirs: list[Path], runs_dir: Path | None = None) -> int:
+    """실행 폴더 여럿을 지웁니다. 지운 파일 수 (runs 밖 경로는 건드리지 않음, remove_run)."""
+    return sum(remove_run(d, runs_dir) for d in dirs)
+
+
+def remove_run(run_dir: Path, runs_dir: Path | None = None) -> int:
     """실행 하나의 폴더를 지웁니다 (결과 화면 «이번 결과 지우기»). runs 밖 경로는 지우지 않습니다."""
+    runs_dir = _runs(runs_dir)
     run_dir, runs_dir = run_dir.resolve(), runs_dir.resolve()
     if run_dir.parent != runs_dir or not run_dir.is_dir():
         return 0
@@ -724,8 +761,9 @@ def remove_run(run_dir: Path, runs_dir: Path = RUNS_DIR) -> int:
     return len(files)
 
 
-def clear_runs(runs_dir: Path = RUNS_DIR) -> int:
+def clear_runs(runs_dir: Path | None = None) -> int:
     """실행 결과 폴더를 비웁니다 (퇴실 전 «기록 지우기»). 지운 파일 수를 돌려줍니다. 허브 캐시는 남깁니다."""
+    runs_dir = _runs(runs_dir)
     if not runs_dir.exists():
         return 0
     files = [p for p in runs_dir.rglob("*") if p.is_file()]

@@ -710,7 +710,49 @@ def test_계획_확인에_비_온_날_확인_설정이_보인다(kind, rain, wan
         assert msg.PLAN_RAIN.format(state=want) in text
 
 
-def test_서버_꺼짐_안내와_사이드바가_같은_이름을_쓴다():
+def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
     js = (MAIN.parents[1] / "packaging" / "server_closed.js").read_text(encoding="utf-8")
-    name = msg.PAST_RUNS.split(" (")[0]
-    assert f"«{name}»" in js and "지난 결과" not in js
+    # 다시 켜면 목록엔 이번 것만 보이므로(앞 기록은 첫 화면에서 물음) 안내는 runs 폴더를 가리킴
+    assert "runs 폴더" in js and "지난 결과" not in js and msg.PAST_RUNS.split(" (")[0] not in js
+
+
+def _old_run(monkeypatch, tmp_path):
+    """이번에 켠 오름 전에 만든 보고서 하나가 남은 상태."""
+    from datetime import datetime
+
+    from oreum import pipeline
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from oreum.rules import default_rules
+
+    rules = default_rules()
+    form = {"kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+            "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": True}  # fmt: skip
+    d = draft_from_form(form, "앞 사람의 질문")
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
+    pipeline.finish(pipeline.analyze(d, plan_check(d, rules), rules, synthetic=True), rules, run_id="old")
+    monkeypatch.setattr(pipeline, "LAUNCHED_AT", datetime.now())
+    return runs / "old"
+
+
+def test_전에_만든_보고서는_목록에_없고_첫_화면에서_확인_뒤에만_지운다(tmp_path, monkeypatch):
+    """센터 PC를 여러 사람이 쓰면 앞 사람의 보고서가 다음 사람 사이드바에 보였음 (2026-11-10).
+    저절로 지우면 반출 신청 전 파일을 잃을 수 있어 확인 뒤에만 지움."""
+    old = _old_run(monkeypatch, tmp_path)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert any("전에 만든 보고서 1건" in w.value for w in at.warning)
+    assert not [e for e in at.sidebar.expander if e.label.startswith(msg.PAST_RUNS.split(" (")[0])]
+    go = at.button(key="old_runs_go")
+    assert go.disabled  # 확인 상자를 먼저
+    at.checkbox(key="old_runs_ok").check().run(timeout=30)
+    at.button(key="old_runs_go").click().run(timeout=30)
+    assert not old.exists() and not any("전에 만든 보고서" in w.value for w in at.warning)
+
+
+def test_전에_만든_보고서를_그대로_두면_파일은_남고_다시_묻지_않는다(tmp_path, monkeypatch):
+    old = _old_run(monkeypatch, tmp_path)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.button(key="old_runs_keep").click().run(timeout=30)
+    assert old.exists() and not any("전에 만든 보고서" in w.value for w in at.warning)

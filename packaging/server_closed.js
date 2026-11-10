@@ -13,7 +13,7 @@
   ];
   var KO =
     "서버 창(«오름 서버 - 닫지 마세요»)이 닫혔거나 멈췄습니다. " +
-    "오름 폴더의 start.bat을 다시 실행해 주세요. 앞에서 만든 보고서는 사이드바 «만든 보고서 다시 보기»에 있습니다.";
+    "오름 폴더의 start.bat을 다시 실행해 주세요. 앞에서 만든 보고서 파일은 오름 폴더 안 runs 폴더에 남아 있습니다.";
   var HIDE = "streamlit run yourscript.py";
 
   function fix(dialog) {
