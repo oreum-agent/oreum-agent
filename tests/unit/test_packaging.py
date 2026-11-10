@@ -132,6 +132,8 @@ def test_첫_화면_가림막을_index_html에_한_번만_넣고_오름의_끝_�
     html = index.read_text(encoding="utf-8")
     assert html.count('id="oreum-first-load"') == 1
     assert html.index('id="oreum-first-load"') < html.index("</head>")
+    assert html.count('id="oreum-server-closed"') == 1  # 서버 꺼짐 안내도 한 번만
+    assert html.index('id="oreum-server-closed"') < html.index("</head>")
     css = (ROOT / "packaging" / "first_load.css").read_text(encoding="utf-8")
     assert "body:not(:has(.or-ready))" in css and "90s" in css  # 표시가 끝내 안 나와도 걷힘
 
@@ -250,3 +252,34 @@ def test_start_bat은_불러오는_중_화면을_열기_전에_옛_포트_파일
     html = (ROOT / "packaging" / "loading.html").read_text(encoding="utf-8")
     assert "loading_port.js" in html and "OREUM_LAUNCH" in html and "PORT_FILE_WAIT" in html
     assert "Promise.all" not in html  # 모두 답할 때까지 기다리지 않음
+
+
+def test_서버가_꺼지면_뜨는_영어_창의_문장을_한국어_안내가_모두_알고_있다():
+    """서버 창을 닫으면 Streamlit이 «Connection error … streamlit run yourscript.py»를 영어로 띄웠음
+    (2026-11-10). packaging/server_closed.js가 그 창의 글자를 바꾸는데, Streamlit을 올려 문장이 바뀌면
+    말없이 영어로 돌아가므로
+    지금 Streamlit 화면 파일에 그 문장이 그대로 있는지 봅니다."""
+    import streamlit
+
+    js = (ROOT / "packaging" / "server_closed.js").read_text(encoding="utf-8")
+    bundle = "".join(
+        f.read_text(encoding="utf-8", errors="ignore")
+        for f in (Path(streamlit.__file__).parent / "static" / "static" / "js").glob("*.js")
+    )
+    for english in ("Connection error", "Is Streamlit still running?", "Streamlit server is not responding.",
+                    "streamlit run yourscript.py"):  # fmt: skip
+        assert english in bundle, f"Streamlit 문구가 바뀜: {english}"
+        assert english in js, english
+    assert "start.bat을 다시 실행해 주세요" in js and "오름 서버가 꺼졌습니다" in js
+
+
+def test_패키지_실행기는_파일_감시를_끈다():
+    """lib/의 파일 하나만 «바뀌어도» Streamlit이 자기 모듈까지 지워 화면이 멈췄음 (2026-11-10, 1.3 점검)."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    from launch import streamlit_argv
+
+    argv = streamlit_argv(8501)
+    assert argv[argv.index("--server.fileWatcherType") + 1] == "none"
+    assert argv[argv.index("--server.port") + 1] == "8501" and argv[:2] == ["streamlit", "run"]

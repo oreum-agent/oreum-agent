@@ -101,20 +101,30 @@ def install_lib(python: Path, dst: Path) -> None:
     )  # fmt: skip
 
 
-def add_first_load(lib: Path, css: Path = ROOT / "packaging" / "first_load.css") -> Path:
-    """Streamlit index.html <head>에 첫 화면 가림막(first_load.css)을 넣습니다.
+def add_first_load(
+    lib: Path,
+    css: Path = ROOT / "packaging" / "first_load.css",
+    js: Path = ROOT / "packaging" / "server_closed.js",
+) -> Path:
+    """Streamlit index.html <head>에 첫 화면 가림막(first_load.css)과
+    서버 꺼짐 안내(server_closed.js)를 넣습니다.
 
     화면 안의 CSS(st.markdown)는 그 부품이 그려진 뒤에야 걸려서, 첫 실행에 반쯤 그린 화면이 그대로 보였음
     (2026-11-10). index.html에 넣으면 첫 화면부터 걸리고, 오름이 맨 끝 표시를 그리면 걷힙니다.
+    서버 창을 닫으면 Streamlit이 영어 창(«Connection error»)을 띄워, 그 창의 글자를 한국어로 바꾸는
+    스크립트도 같은 곳에 넣습니다 (2026-11-10). 두 번 불러도 한 번만 들어갑니다.
     """
     index = lib / "streamlit" / "static" / "index.html"
     html = index.read_text(encoding="utf-8")
-    if 'id="oreum-first-load"' in html:
-        return index
     if "</head>" not in html:
         raise SystemExit(f"{index}에 </head>가 없어 첫 화면 가림막을 넣지 못했습니다 (Streamlit 버전 확인)")
-    style = f'<style id="oreum-first-load">\n{css.read_text(encoding="utf-8")}</style>\n'
-    index.write_text(html.replace("</head>", style + "</head>", 1), encoding="utf-8")
+    add = ""
+    if 'id="oreum-first-load"' not in html:
+        add += f'<style id="oreum-first-load">\n{css.read_text(encoding="utf-8")}</style>\n'
+    if 'id="oreum-server-closed"' not in html:
+        add += f'<script id="oreum-server-closed">\n{js.read_text(encoding="utf-8")}</script>\n'
+    if add:
+        index.write_text(html.replace("</head>", add + "</head>", 1), encoding="utf-8")
     return index
 
 
