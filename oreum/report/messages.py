@@ -106,6 +106,10 @@ FORM_HOW_OPTIONS = {
     "islandwide": "제주 전체 대상 사업 (예년 같은 기간과 견주기)",
 }
 FORM_RAIN = "비 온 날을 빼고도 결과가 같은지 확인"
+# 계획 확인 카드에도 같은 말로 (전에는 «최대 근거 강함»으로만 짐작할 수 있었음, 2026-11-10)
+PLAN_RAIN = FORM_RAIN + ": {state}"
+PLAN_RAIN_ON = "켬 (기상청 강수)"
+PLAN_RAIN_OFF = "끔"
 FORM_RAIN_HELP = "기상청 강수 자료로 비 온 날(1mm 이상)을 빼고 다시 계산합니다. 하루 단위 데이터만 됩니다."
 FORM_COMMERCIAL = "가게 홍보 같은 영리 목적으로 씀"
 FORM_SUBMIT = "계획 확인"
@@ -532,9 +536,10 @@ LEAVE_CSV = "센터에서 내려받은 CSV 폴더({path})는 오름이 지우지
 LEAVE_CONFIRM = "반출 신청을 마쳤고, 이번 결과 파일을 지워도 됩니다"
 LEAVE_GO = "이번 결과 지우기"
 LEAVE_DONE = "이번 결과 파일 {n}개를 지웠습니다."
-PAST_RUNS = "지난 결과 ({n})"
-PAST_OPEN = "보고서"
-PAST_PLAN = "계획 열기"
+# «지난 결과»는 분석만 한 것도 남는 것처럼 읽혀 헷갈렸음. 실제로는 보고서를 만든 것만 남음 (2026-11-10)
+PAST_RUNS = "만든 보고서 다시 보기 ({n})"
+PAST_OPEN = "보고서 열기"
+PAST_PLAN = "계획 다시 보기"
 APP_LOADING = (
     "오름을 불러오고 있습니다… PC 사양에 따라 처음 실행할 때는 최대 1분까지 걸릴 수 있습니다. "
     "«오름 서버» 창을 닫지 말고 기다려 주세요."

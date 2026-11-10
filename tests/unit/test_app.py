@@ -685,3 +685,32 @@ def test_효과_오류의_제목은_현황이_나온다는_뜻으로():
     «진행할 수 없습니다»는 결과가 아예 없다는 말로 읽혔음."""
     src = (MAIN.parent / "views" / "result.py").read_text(encoding="utf-8")
     assert "st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))" in src
+
+
+@pytest.mark.parametrize(("kind", "rain", "want"), [
+    ("single", True, msg.PLAN_RAIN_ON), ("single", False, msg.PLAN_RAIN_OFF), ("status", True, None),
+])  # fmt: skip
+def test_계획_확인에_비_온_날_확인_설정이_보인다(kind, rain, want):
+    """전에는 «최대 근거 강함»으로만 짐작할 수 있었음 (2026-11-10 사용자 시험). 현황엔 쓰지 않아 안 보임."""
+    from oreum.report.revisit import RevisitPlan, encode, format_code
+
+    plan = RevisitPlan(
+        kind=kind, dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
+        start=date(2024, 11, 28), length=4 if kind == "single" else 1, rules_version=1, seed=20261120,
+        rain=rain,
+    )  # fmt: skip
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.text_input[0].set_value(format_code(encode(plan)))
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    text = " ".join(c.value.replace("\\", "") for c in at.caption)
+    head = msg.PLAN_RAIN.split("{")[0]
+    if want is None:
+        assert head not in text
+    else:
+        assert msg.PLAN_RAIN.format(state=want) in text
+
+
+def test_서버_꺼짐_안내와_사이드바가_같은_이름을_쓴다():
+    js = (MAIN.parents[1] / "packaging" / "server_closed.js").read_text(encoding="utf-8")
+    name = msg.PAST_RUNS.split(" (")[0]
+    assert f"«{name}»" in js and "지난 결과" not in js

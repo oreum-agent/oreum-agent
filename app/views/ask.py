@@ -428,7 +428,11 @@ def review_view(rules) -> None:
             data = msg.DATA_READY
         rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
         cap = msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])
-        st.caption(msg.md(f"{data}  \n{cap}  \n{rng}"))
+        lines = [data, cap]
+        if draft.kind in EFFECT_KINDS and draft.period == "D":  # 강수 확인은 일 단위 효과 판정에만 씀
+            on = draft.rain.use and draft.rain.source != "none"
+            lines.append(msg.PLAN_RAIN.format(state=msg.PLAN_RAIN_ON if on else msg.PLAN_RAIN_OFF))
+        st.caption(msg.md("  \n".join([*lines, rng])))
     # 날짜가 달로 묶이는 안내는 계획 점검(MONTHLY_ROUNDED·MONTHLY_SHORT_EVENT)이 냄.
     # AI도 같은 주의를 봄 (2026-11-09)
     if dropped := ss.pop("filters_dropped", None):
