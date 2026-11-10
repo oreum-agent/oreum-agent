@@ -13,3 +13,15 @@ def _hub_quota_default(monkeypatch):
     from oreum.data import hub
 
     monkeypatch.setattr(hub, "QUOTA_ENV", {n: f"OREUM_TEST_UNSET_QUOTA_{n.upper()}" for n in hub.QUOTA_ENV})
+
+
+@pytest.fixture(autouse=True)
+def _hub_cache_empty(monkeypatch, tmp_path_factory):
+    """시험은 이 PC의 실제 허브 캐시(data/cache/hub)를 읽지 않고 빈 폴더를 봅니다.
+
+    허브에서 2025년치를 받아 캐시가 차자, «2025년 11월은 내장 데이터에도 캐시에도 없다»를 전제한 시험이
+    실패했음 (2026-11-10, 받기와 시험을 같이 돌리다 드러남). 캐시를 쓰는 시험은 cache=tmp_path를 직접 넘김.
+    """
+    from oreum.data import hub
+
+    monkeypatch.setattr(hub, "HUB_CACHE", tmp_path_factory.mktemp("hub_cache"))

@@ -13,6 +13,9 @@ if not exist "python\python.exe" (
   pause >nul
   exit /b 1
 )
+rem Delete the port file of the last run BEFORE opening the loading page, so the page only ever
+rem sees the port that this run writes (launch.py writes it right after picking a free port).
+if exist "loading_port.js" del /q "loading_port.js"
 rem Open the loading page first; it switches to Oreum by itself when the server is up.
 if exist "loading.html" (start "" "loading.html") else (start "" /b cmd /c "timeout /t 5 >nul & start http://127.0.0.1:8501")
 rem launch.py picks a free port in 8501-8510.

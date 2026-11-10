@@ -32,28 +32,65 @@
 </div>
 <script>
   // 오름 서버가 뜨면 오름만 가진 그림(app/static/oreum-ping.png)을 받아 올 수 있음 → 그 포트로 넘어감.
-  // 포트는 8501부터 8510까지 차례로 봄 (app/launch.py가 그중 비어 있는 포트로 엶). 다른 프로그램이 8501을
-  // 쓰고 있어도 그 그림이 없으니 넘어가지 않음.
+  // 다른 프로그램이 같은 포트를 쓰고 있어도 그 그림이 없으니 넘어가지 않음.
+  //
+  // 어느 포트를 볼까 (2026-11-10): app/launch.py가 고른 포트를 같은 폴더의 loading_port.js에 적고,
+  // start.bat은 이 화면을 열기 전에 옛 loading_port.js를 지움 → 여기서 읽히는 파일은 늘 이번 실행의 것.
+  // 예전엔 포트 10개를 한꺼번에 찔러 «모두 답할 때까지» 기다렸는데, Windows는 닫힌 포트마다 실패까지
+  // 2초가 걸려 한 바퀴가 3초였고, 오름을 둘 켜 두면 먼저 켠(옛) 오름으로 넘어갔음.
+  // 파일을 15초 안에 못 읽으면(폴더에 쓸 수 없음, 브라우저가 막음) 예전처럼 10개를 보되, 하나라도 답하면 바로 넘어감.
   const PORTS = [8501, 8502, 8503, 8504, 8505, 8506, 8507, 8508, 8509, 8510];
-  const started = Date.now();
+  const PORT_FILE_WAIT = 15000;
+  const opened = Date.now();
+  const watching = new Set();
+  let done = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   function probe(port) {
     return new Promise((ok) => {
       const img = new Image();
-      img.onload = () => ok(port);
-      img.onerror = () => ok(null);
+      img.onload = () => ok(true);
+      img.onerror = () => ok(false);
       img.src = "http://127.0.0.1:" + port + "/app/static/oreum-ping.png?t=" + Date.now();
     });
   }
-  async function check() {
-    const found = (await Promise.all(PORTS.map(probe))).find((p) => p !== null);
-    if (found) {
-      location.replace("http://127.0.0.1:" + found + "/");
-      return;
+  async function watch(port) {
+    // 포트마다 «앞의 확인이 끝나야 다음 확인»: 실패까지 2초 걸리는 연결이 쌓이지 않게
+    if (watching.has(port)) return;
+    watching.add(port);
+    while (!done) {
+      if (await probe(port)) {
+        done = true;
+        location.replace("http://127.0.0.1:" + port + "/");
+        return;
+      }
+      await sleep(300);
     }
-    if (Date.now() - started > 120000) document.getElementById("slow").style.display = "block";
-    setTimeout(check, 1000);
   }
-  check();
+  function readPortFile() {
+    return new Promise((ok) => {
+      window.OREUM_LAUNCH = undefined;
+      const s = document.createElement("script");
+      s.src = "loading_port.js?t=" + Date.now();
+      s.onload = () => { s.remove(); const L = window.OREUM_LAUNCH; ok(L && PORTS.includes(L.port) ? L.port : null); };
+      s.onerror = () => { s.remove(); ok(null); };
+      document.head.appendChild(s);
+    });
+  }
+  async function main() {
+    while (!done) {
+      const port = await readPortFile();
+      if (port) return watch(port);
+      if (Date.now() - opened > PORT_FILE_WAIT) {
+        PORTS.forEach(watch);
+        return;
+      }
+      await sleep(300);
+    }
+  }
+  setInterval(() => {
+    if (!done && Date.now() - opened > 120000) document.getElementById("slow").style.display = "block";
+  }, 5000);
+  main();
 </script>
 </body>
 </html>
