@@ -21,6 +21,7 @@ import pandas as pd
 
 from oreum.data import refs
 from oreum.data.bundle import PANEL_COLUMNS
+from oreum.report import messages as msg
 from oreum.schema.ingest import IngestFile, IngestManifest, MissingItem
 from oreum.schema.plan import DimFilter, PlanCheck, PlanDraft
 from oreum.schema.spec import SpecDataset
@@ -509,7 +510,8 @@ def center_panel(
         codes_s, read["ambiguous"] = _bjd_emd(df, ds)
         df = df.assign(emd_cd=codes_s)
     else:
-        raise IngestError(f"{ds.name_ko}는 읍면동으로 합칠 수 없는 단위({ds.region_level})입니다")
+        unit = msg.REGION_LEVEL_KO.get(ds.region_level, ds.region_level)
+        raise IngestError(f"{ds.name_ko}는 읍면동으로 합칠 수 없는 단위({unit})입니다")
     unmapped = int(df["emd_cd"].isna().sum()) - read["ambiguous"]
     if len(df) and df["emd_cd"].isna().all():
         raise IngestError(

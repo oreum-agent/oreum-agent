@@ -77,6 +77,10 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 [data-testid="InputInstructions"] span::after {content: "Enter로 적용"; font-size: 0.75rem;}
 [data-testid="stTextArea"] [data-testid="InputInstructions"] span::after {content: "Ctrl+Enter로 적용";}
 [data-testid="stForm"] [data-testid="InputInstructions"] span::after {content: "Enter로 불러오기";}
+/* 키보드 Tab을 누르면 왼쪽 위에 뜨는 Streamlit 영어 링크 «Skip to main content»를 한국어로
+   (2026-11-10 패키지 점검 ①) */
+[data-testid="stSkipToContent"] {font-size: 0;}
+[data-testid="stSkipToContent"]::after {content: "본문으로 건너뛰기"; font-size: 0.9rem;}
 /* «오름 사용법» 버튼은 머리글 오른쪽 끝 */
 .st-key-help {margin-left: auto;}
 /* «다 그렸음» 표시(ready())는 자리를 차지하지 않게. 첫 화면 가림막은 packaging/first_load.css */

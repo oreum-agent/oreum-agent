@@ -153,7 +153,7 @@ def ask_view(rules) -> None:
             for label, text in examples.items():
                 st.button(label, key=f"ex_{label}", type="tertiary", on_click=_use_example,
                           args=(label, text, not ai))  # fmt: skip
-        st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_FORM_NOTE)
+        st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_EDIT_NOTE if client else msg.ASK_FORM_NOTE)
         # 활용 목적은 늘 보이게: 영리 여부(R등급 반출 안내)도 여기서 정함 (폼의 «영리» 체크는 없앰)
         st.radio(msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True)
 
@@ -419,7 +419,12 @@ def review_view(rules) -> None:
         c1.markdown(f"**{msg.CARD_PLAN_WHAT}**  \n{names}  \n지표 {metric}")
         c2.markdown(msg.md(f"**{msg.CARD_PLAN_WHERE}**  \n{where}"))
         c3.markdown(msg.md(f"**{when}**  \n{_when(draft)}"))
-        data = msg.DATA_CENTER.format(n=check.files.manual) if check.files.manual else msg.DATA_READY
+        if check.files.manual:
+            data = msg.DATA_CENTER.format(n=check.files.manual)
+        elif check.hub_calls_needed:
+            data = msg.DATA_HUB_FETCH.format(n=check.hub_calls_needed)
+        else:
+            data = msg.DATA_READY
         rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
         cap = msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])
         st.caption(msg.md(f"{data}  \n{cap}  \n{rng}"))

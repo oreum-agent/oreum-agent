@@ -302,9 +302,22 @@ def plan_check(
         have = f"{coverage[0]}~{coverage[1]}" if coverage else "없음"
         msg = (
             f"내장 데이터({have})에 없는 {gap}를 받으려면 허브 호출이 {n:,}회 필요해 하루 한도"
-            f"({daily_quota(name):,}회)를 넘습니다. 내장 데이터로 분석합니다 "
-            "(판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+            f"({daily_quota(name):,}회)를 넘습니다. "
         )
+        if draft.targets:
+            core = (min(t.start for t in draft.targets), max(t.end for t in draft.targets))
+        else:
+            core = (rng.start, rng.end)
+        if coverage and coverage[0] <= core[0] and core[1] <= coverage[1]:
+            msg += "내장 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+        else:  # 사건 기간 자체가 내장 밖이면 «내장 데이터로 분석합니다»는 틀림 (2026-11-10 패키지 점검 ⑤)
+            alts = center_alternatives(draft.metric_id, rng.start, rng.end, today, draft.period)
+            names = ", ".join(series_name(get_spec(a)) for a in alts)
+            alt = f"같은 지표의 센터 CSV({names})로 보거나, " if alts else ""
+            msg += (
+                f"사건 기간({core[0]}~{core[1]})이 내장 데이터 밖이라 이대로는 분석할 수 없습니다. "
+                f"{alt}기간을 내장 데이터 안으로 옮겨 주세요"
+            )
         add("HUB_QUOTA", "warn", "fetch_range", msg)
 
     months = _months(rng.start, rng.end)

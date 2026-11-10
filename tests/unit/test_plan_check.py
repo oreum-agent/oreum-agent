@@ -287,3 +287,12 @@ def test_같은_계열의_판을_둘_다_넣어도_한_번만_본다():
            "targets": [["애월읍", "2025-11-01", "2026-10-31"]], "commercial": True}  # fmt: skip
     a, b = check(one), check({**one, "dataset_ids": ["center:1-07", "center:1-08"]})
     assert [p.code for p in a.problems] == [p.code for p in b.problems] and a.files.manual == b.files.manual
+
+
+def test_사건_기간이_내장_밖이면_한도_안내가_내장으로_분석한다고_하지_않는다():
+    """«내장 데이터로 분석합니다»라고 했지만 사건 기간이 없어 막혔음 (2026-11-10 패키지 점검 ⑤)."""
+    form = {**FORM_CASES[0]["form"], "targets": [["대정읍", "2025-11-20", "2025-11-23"]]}
+    res = check(form, hub_coverage=(date(2023, 11, 1), date(2025, 2, 20)))
+    text = next(p.detail for p in res.problems if p.code == "HUB_QUOTA")
+    assert "분석할 수 없습니다" in text and "내장 데이터로 분석합니다" not in text
+    assert "센터 CSV" in text  # 같은 지표의 센터 대안을 함께 안내
