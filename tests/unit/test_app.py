@@ -605,3 +605,10 @@ def test_새_AI_질문이면_앞_계획의_기억을_버린다(monkeypatch):
     assert "ai_plan" in at.session_state
     next(b for b in at.sidebar.button if b.label == msg.NEW_QUESTION).click().run(timeout=30)
     assert "ai_plan" not in at.session_state and "keep_filters" not in at.session_state
+
+
+def test_설정에_허브_하루_호출_한도_칸이_있다():
+    """증량이 승인되면 이 PC에서 숫자를 바꿈 (2026-11-10). 저장은 .env라 여기서는 칸만 확인."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    box = next(n for n in at.sidebar.number_input if n.label == msg.SETTING_HUB_QUOTA)
+    assert box.value == 1000

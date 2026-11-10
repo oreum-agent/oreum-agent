@@ -70,6 +70,18 @@ def test_내장_데이터_밖은_허브_호출_수를_세고_한도를_넘으면
     gap = (date(2024, 8, 19) - date(2023, 11, 1)).days
     assert res.hub_calls_needed == gap * 7
     assert "HUB_QUOTA" in [p.code for p in res.problems] and res.ok  # 경고일 뿐
+    assert "1,000회" in next(p.detail for p in res.problems if p.code == "HUB_QUOTA")
+
+
+def test_허브_한도를_늘리면_한도_경고도_그만큼_늦게(monkeypatch):
+    """증량이 승인돼 설정에 적으면 계획 점검의 «한도를 넘습니다»도 그 숫자를 따름 (2026-11-10)."""
+    from oreum.data import hub
+
+    monkeypatch.setattr(hub, "QUOTA_ENV", {"pop": "Q_POP", "bus": "Q_BUS"})
+    monkeypatch.setattr(hub, "read_env", lambda name: "20000" if name == "Q_POP" else None)
+    res = check(FORM_CASES[0]["form"], hub_coverage=(date(2024, 8, 19), date(2024, 12, 31)))
+    assert res.hub_calls_needed == 292 * 7  # 2,044회: 950회는 넘고 19,000회는 안 넘음
+    assert "HUB_QUOTA" not in [p.code for p in res.problems]
 
 
 def test_센터_데이터는_읍면동을_고르지_않고_달마다_한_파일():

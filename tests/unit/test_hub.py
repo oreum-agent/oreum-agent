@@ -70,7 +70,7 @@ def test_인터넷을_끄면_부르지_않는다(api, tmp_path):
     assert api.calls == 0 and len(cov.days_missing) == 3 and "내장 데이터로만" in cov.note
 
 
-def test_403이면_바로_멈추고_키를_남기지_않는다(monkeypatch, tmp_path):
+def test_403이면_바로_멈추고_쉬운_말로_알리고_키를_남기지_않는다(monkeypatch, tmp_path):
     def deny(api, key, params):
         raise hub.QuotaExceeded("HTTP 429")
 
@@ -78,7 +78,25 @@ def test_403이면_바로_멈추고_키를_남기지_않는다(monkeypatch, tmp_
     monkeypatch.setattr(hub.bundle, "coverage", lambda: None)
     cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 1), allow_network=True, key="secret-key-value",
                         today=date(2026, 11, 4), cache=tmp_path)  # fmt: skip
-    assert cov.days_missing == [date(2025, 1, 1)] and "429" in cov.note and "secret-key-value" not in cov.note
+    assert cov.days_missing == [date(2025, 1, 1)] and "secret-key-value" not in cov.note
+    # «HTTP 429» 숫자 대신 쉬운 말과 할 수 있는 일, 그리고 오늘은 다시 부르지 않게 한도를 다 쓴 것으로 적음
+    assert "HTTP" not in cov.note and "오늘 호출 한도" in cov.note and "내일" in cov.note
+    assert hub.calls_left_today("pop", date(2026, 11, 4), tmp_path) == 0
+
+
+def test_하루_한도는_설정에서_바꾸고_경고와_멈춤이_따라간다(api, tmp_path, monkeypatch):
+    """증량(예: 20,000회)이 승인돼도 1,000회가 박혀 있어 950회에서 멈췄음 (2026-11-10)."""
+    monkeypatch.setattr(hub, "QUOTA_ENV", {"pop": "Q_POP", "bus": "Q_BUS"})
+    values = {"Q_POP": "20,000"}
+    monkeypatch.setattr(hub, "read_env", lambda name: values.get(name))
+    assert hub.daily_quota("pop") == 20000 and hub.quota_stop("pop") == 19000
+    assert hub.daily_quota("bus") == hub.DAILY_QUOTA  # 안 적은 데이터는 기본값
+    cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 12, 31), allow_network=True, key="k-test",
+                        today=date(2026, 11, 4), cache=tmp_path)  # fmt: skip
+    assert cov.days_missing == [] and api.calls == 365 * 7  # 예전 한도(950회)였으면 받지 않았을 양
+    for bad in ("", "0", "-5", "많이"):  # 이상한 값은 기본값
+        values["Q_POP"] = bad
+        assert hub.daily_quota("pop") == hub.DAILY_QUOTA
 
 
 def test_totCnt가_다르면_그날은_저장하지_않는다(monkeypatch, tmp_path):
