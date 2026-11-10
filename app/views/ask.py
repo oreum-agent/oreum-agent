@@ -137,23 +137,8 @@ def _plan_job(job, box) -> None:
     ss.plan_seconds = round(ss.get("plan_seconds", 0) + time.perf_counter() - t0, 2)
 
 
-def _intro() -> None:
-    """처음 실행 안내 (화면 설계 7장). «알겠습니다»를 누르면 이번 실행 동안 숨깁니다."""
-    if ss.get("intro_seen"):
-        return
-    with st.container(border=True):
-        st.markdown(f"**{msg.INTRO_TITLE}**")
-        for col, (step, text) in zip(st.columns(len(msg.INTRO_STEPS)), msg.INTRO_STEPS, strict=True):
-            col.markdown(f"**{step}**  \n{text}")
-        st.caption(msg.INTRO_NOTE)
-        if st.button(msg.INTRO_OK, key="intro_ok"):
-            ss.intro_seen = True
-            st.rerun()
-
-
 def ask_view(rules) -> None:
     client = ss.get("client")
-    _intro()
     if "question" not in ss:
         ss.question = ""
     ai = client is not None and not ss.get("form_mode")

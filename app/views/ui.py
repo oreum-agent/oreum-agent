@@ -71,6 +71,16 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 [data-testid="stFileUploaderDropzoneInstructions"] * {display: none;}
 [data-testid="stFileUploaderDropzoneInstructions"]::after
   {content: "파일 하나당 1GB까지 · CSV"; font-size: 0.8rem; color: #5F635F;}
+/* 입력칸의 Streamlit 영어 안내(«Press Enter to apply», «… to submit form»)를 한국어로 (2026-11-10).
+   양식(form)은 사이드바의 재방문 코드 칸 하나뿐 */
+[data-testid="InputInstructions"] span {font-size: 0;}
+[data-testid="InputInstructions"] span::after {content: "Enter로 적용"; font-size: 0.75rem;}
+[data-testid="stTextArea"] [data-testid="InputInstructions"] span::after {content: "Ctrl+Enter로 적용";}
+[data-testid="stForm"] [data-testid="InputInstructions"] span::after {content: "Enter로 불러오기";}
+/* «오름 사용법» 버튼은 머리글 오른쪽 끝 */
+.st-key-help {margin-left: auto;}
+/* «다 그렸음» 표시(ready())는 자리를 차지하지 않게. 첫 화면 가림막은 packaging/first_load.css */
+[data-testid="stElementContainer"]:has(.or-ready) {display: none;}
 </style>
 """
 
@@ -79,18 +89,40 @@ def inject_css() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
 
+READY = '<span class="or-ready"></span>'
+
+
+def ready() -> None:
+    """화면 맨 끝에 «다 그렸음» 표시. 패키지에서는 이게 그려지기 전까지 index.html에 넣은
+    packaging/first_load.css가 «불러오는 중»으로 화면을 가림 (첫 실행의 반쯤 그린 화면, 2026-11-10)."""
+    st.markdown(READY, unsafe_allow_html=True)
+
+
+@st.dialog(msg.INTRO_TITLE, width="large")
+def help_dialog() -> None:
+    """«오름 사용법» 팝업 (화면 설계 7장). 예전엔 첫 화면에 늘 떠 있어 질문 칸이 밀렸음 (2026-11-10)."""
+    for col, (step, text) in zip(st.columns(len(msg.INTRO_STEPS)), msg.INTRO_STEPS, strict=True):
+        col.markdown(f"**{step}**  \n{text}")
+    st.caption(msg.INTRO_NOTE)
+    if st.button(msg.INTRO_OK, key="intro_ok", type="primary"):
+        st.rerun()
+
+
 def header(caption: str) -> None:
-    """로고 칸 + 이름 + 부제 한 줄, 그 아래 데이터·AI 상태."""
+    """로고 칸 + 이름 + 부제 한 줄 (오른쪽 위에 «오름 사용법»), 그 아래 데이터·AI 상태."""
     logo = (
         '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E1F5EE" stroke-width="2" '
         'stroke-linejoin="round"><path d="M2 19 L9 8 L13 14 L16 10 L22 19 Z"/></svg>'
     )
-    st.markdown(
-        f'<div class="or-head"><div class="or-logo">{logo}</div><div>'
-        f'<p class="or-title">{escape(msg.APP_TITLE)}</p><p class="or-sub">{escape(msg.APP_SUBTITLE)}</p>'
-        "</div></div>",
-        unsafe_allow_html=True,
-    )
+    with st.container(horizontal=True, vertical_alignment="top"):
+        st.markdown(
+            f'<div class="or-head"><div class="or-logo">{logo}</div><div>'
+            f'<p class="or-title">{escape(msg.APP_TITLE)}</p><p class="or-sub">{escape(msg.APP_SUBTITLE)}</p>'
+            "</div></div>",
+            unsafe_allow_html=True,
+        )
+        if st.button(msg.HELP_BUTTON, key="help", icon=":material/help:", type="tertiary", width="content"):
+            help_dialog()
     st.caption(caption)
 
 

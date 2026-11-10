@@ -101,6 +101,23 @@ def install_lib(python: Path, dst: Path) -> None:
     )  # fmt: skip
 
 
+def add_first_load(lib: Path, css: Path = ROOT / "packaging" / "first_load.css") -> Path:
+    """Streamlit index.html <head>에 첫 화면 가림막(first_load.css)을 넣습니다.
+
+    화면 안의 CSS(st.markdown)는 그 부품이 그려진 뒤에야 걸려서, 첫 실행에 반쯤 그린 화면이 그대로 보였음
+    (2026-11-10). index.html에 넣으면 첫 화면부터 걸리고, 오름이 맨 끝 표시를 그리면 걷힙니다.
+    """
+    index = lib / "streamlit" / "static" / "index.html"
+    html = index.read_text(encoding="utf-8")
+    if 'id="oreum-first-load"' in html:
+        return index
+    if "</head>" not in html:
+        raise SystemExit(f"{index}에 </head>가 없어 첫 화면 가림막을 넣지 못했습니다 (Streamlit 버전 확인)")
+    style = f'<style id="oreum-first-load">\n{css.read_text(encoding="utf-8")}</style>\n'
+    index.write_text(html.replace("</head>", style + "</head>", 1), encoding="utf-8")
+    return index
+
+
 def precompile(python: Path, dirs: list[Path]) -> None:
     """.pyc를 미리 만들어 둡니다. 깨끗한 PC의 첫 실행에서 수천 개 파일을 컴파일하느라 1분 가까이 걸리던 것.
 
@@ -172,6 +189,7 @@ def main() -> None:
     copy_python(root / "python")
     print("패키지 설치 중 (오프라인)")
     install_lib(root / "python" / "python.exe", root / "lib")
+    add_first_load(root / "lib")
     print("미리 컴파일 중 (첫 실행이 느리지 않게)")
     precompile(root / "python" / "python.exe", [root / "lib", root / "app", root / "oreum"])
     print("zip 만드는 중")
