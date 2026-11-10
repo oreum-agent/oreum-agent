@@ -65,6 +65,27 @@ def aggregate_pop_day(rows: Iterable[dict]) -> pd.DataFrame:
     return out
 
 
+MAX_GAP_DAYS = 7  # 내장 기간 안에서 봐주는 빈 날 수 (검사에서 뺀 날 등). 이보다 길게 비면 거기서 끊음
+
+
+def continuous_span(dates: Iterable[str], max_gap: int = MAX_GAP_DAYS) -> tuple[str, str] | None:
+    """첫날부터 끊기지 않고 이어지는 기간 (첫날, 마지막 날). max_gap일보다 길게 비면 그 앞에서 끝냅니다.
+
+    허브 한도 때문에 며칠에 나눠 받으면 캐시에 떨어진 날이 생길 수 있음 (2026-11-10, 2025년을 뒤쪽부터 받음).
+    그대로 첫날~마지막 날로 묶으면 화면은 빈 몇 달까지 «내장 데이터 기간»으로 보이고, 보충도 그 빈 날을
+    내장에 있다고 여겨 받지 않았음. 떨어진 날은 캐시에 남겨 두었다가 사이가 채워지면 묶습니다.
+    """
+    have = sorted({pd.Timestamp(d) for d in dates})
+    if not have:
+        return None
+    end = have[0]
+    for d in have[1:]:
+        if (d - end).days - 1 > max_gap:
+            break
+        end = d
+    return have[0].strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")
+
+
 def missing_days(dates: Iterable[str]) -> list[str]:
     """첫날~마지막 날 사이에 빠진 날짜 (YYYY-MM-DD)."""
     have = sorted(set(dates))

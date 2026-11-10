@@ -133,3 +133,30 @@ def test_내장_강수는_관측소_4곳_매일():
     assert bundle.load_rain(cov[0], cov[1] + pd.Timedelta(days=1)) is None  # 기간을 못 덮으면 없음
     m = bundle.manifest()["rain"]
     assert m["rows"] == 4 * ((cov[1] - cov[0]).days + 1) and "기상청" in m["source"]
+
+
+def test_나눠_받아_떨어진_날은_내장_기간에_넣지_않는다():
+    """2025년을 뒤쪽부터 받았을 때 빈 몇 달까지 «내장 데이터 기간»으로 보이던 것 (2026-11-10)."""
+    from oreum.data.bundle import MAX_GAP_DAYS, continuous_span
+
+    old = [d.strftime("%Y-%m-%d") for d in pd.date_range("2024-11-01", "2024-12-31")]
+    later = [d.strftime("%Y-%m-%d") for d in pd.date_range("2025-08-19", "2025-12-31")]
+    assert continuous_span(old + later) == ("2024-11-01", "2024-12-31")
+    # 검사에서 뺀 날처럼 며칠 비는 것은 이어진 것으로 봄
+    short_gap = old[:10] + old[10 + MAX_GAP_DAYS :]
+    assert continuous_span(short_gap) == ("2024-11-01", "2024-12-31")
+    long_gap = old[:10] + old[11 + MAX_GAP_DAYS :]
+    assert continuous_span(long_gap) == ("2024-11-01", "2024-11-10")
+    assert continuous_span([]) is None
+
+
+def test_지금_내장_묶음은_빠진_날이_길게_이어지지_않는다():
+    """manifest의 빠진 날이 MAX_GAP_DAYS보다 길게 이어지면 묶을 때 끊겼어야 함."""
+    from oreum.data.bundle import MAX_GAP_DAYS, manifest
+
+    missing = sorted(pd.Timestamp(d) for d in manifest()["pop"]["missing_days"])
+    run = longest = 0
+    for a, b in zip([None, *missing], missing, strict=False):
+        run = run + 1 if a is not None and (b - a).days == 1 else 1
+        longest = max(longest, run)
+    assert longest <= MAX_GAP_DAYS

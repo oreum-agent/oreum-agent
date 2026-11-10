@@ -16,9 +16,16 @@
 다시 만들기 (원본 캐시 `data/cache/hub/pop/`가 있어야 함):
 
 ```powershell
-uv run python scripts/hub_fetch.py pop --start 2023-11-01 --end 2024-12-31 --max-calls 950 --newest-first
+uv run python scripts/hub_fetch.py pop --start 2023-11-01 --end 2026-08-31 --max-calls 950
 uv run python scripts/build_hub_bundle.py
 ```
+
+- 하루 한도(950회, 약 135일치) 안에서 받고 멈춥니다. 같은 명령을 다음 날 다시 실행하면 받은 날은 건너뛰고 이어 받습니다.
+  쓴 호출은 `data/cache/hub/quota.json`에 하루치마다 적고, 남은 한도보다 많이 쓰지 않습니다.
+- **앞에서부터 받으세요** (`--newest-first` 없이). 묶을 때는 첫날부터 끊기지 않고 이어지는 기간만 넣고
+  (7일 넘게 비면 거기서 끊음), 떨어진 날은 캐시에만 둡니다. 화면의 «내장 데이터 기간»은 묶인 기간 그대로입니다.
+- 허브의 유동인구는 2026-08-31까지 올라와 있습니다 (2026-11-10 확인, 2026-09-30은 아직 없음).
+- 2025년치를 받기 시작한 날: 2026-11-10 (하루 한도로 나눠 받는 중, 쿼터 증량 승인 대기)
 
 강수 다시 만들기 (`.env`에 `DATA_GO_KR_KEY`, 호출 약 32회):
 

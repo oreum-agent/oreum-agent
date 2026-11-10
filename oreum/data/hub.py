@@ -158,15 +158,21 @@ def fetch_days(
     today = today or date.today()
     budget = [max_calls]
     done = 0
+    # 하루치마다 바로 적음: 예전엔 끝에서만 적어, 도중에 끊으면 쓴 호출이 0회로 남았음 (2026-11-10)
+    recorded = 0
     try:
         for d in days:
             if (cache / name / f"{d:%Y%m%d}.csv").exists():
                 continue
-            if fetch_day(name, d, key, budget, cache) is None:
+            got = fetch_day(name, d, key, budget, cache)
+            used = max_calls - budget[0]
+            _add_calls(name, used - recorded, today, cache)
+            recorded = used
+            if got is None:
                 break
             done += 1
     finally:
-        _add_calls(name, max_calls - budget[0], today, cache)
+        _add_calls(name, max_calls - budget[0] - recorded, today, cache)
     return done, max_calls - budget[0]
 
 
