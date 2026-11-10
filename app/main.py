@@ -5,6 +5,7 @@
 
 import os
 import sys
+from datetime import datetime
 
 import streamlit as st
 
@@ -20,12 +21,12 @@ from views import ui  # noqa: E402
 from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
-from oreum import __version__  # noqa: E402
+from oreum import __version__, pipeline  # noqa: E402
 from oreum.config import mask_key, read_env, write_env  # noqa: E402
 from oreum.data import bundle  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
-from oreum.pipeline import clear_runs, draft_from_revisit, list_runs  # noqa: E402
+from oreum.pipeline import clear_runs, draft_from_revisit, list_runs, older_runs, remove_runs  # noqa: E402
 from oreum.plan.check import plan_check  # noqa: E402
 from oreum.report.revisit import RevisitCodeError, decode, format_code  # noqa: E402
 from oreum.rules import default_rules  # noqa: E402
@@ -59,8 +60,9 @@ def header() -> None:
 
 def _past_runs() -> None:
     """만든 보고서 다시 보기 (고도화 3): 같은 날 여러 분석을 해도 앞 결과의 보고서·계획으로 돌아갈 수 있게.
-    보고서를 만들 때 생기는 run.json으로 목록을 만들므로, 분석만 한 것은 남지 않습니다."""
-    runs = list_runs()
+    보고서를 만들 때 생기는 run.json으로 목록을 만들므로, 분석만 한 것은 남지 않습니다.
+    이번에 켠 오름에서 만든 것만 보입니다 (앞 사람의 질문·판정이 보이지 않게, 2026-11-10)."""
+    runs = list_runs(since=pipeline.LAUNCHED_AT)
     if not runs:
         return
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
@@ -211,6 +213,32 @@ def sidebar() -> None:
                 st.success(msg.CLEAR_RUNS_DONE.format(n=clear_runs()))
 
 
+def old_runs_notice() -> None:
+    """이번에 켠 오름 전에 만든 보고서가 남아 있으면 첫 화면에서 묻습니다 (2026-11-10).
+
+    같은 PC를 여러 사람이 쓰면 앞 사람의 결과가 남습니다. 저절로 지우면 반출 신청 전 파일을 잃을 수 있어,
+    확인을 받은 뒤에만 지웁니다. «그대로 두기»는 이 브라우저 화면에서만 다시 묻지 않습니다.
+    """
+    if ss.step != "ask" or ss.get("old_runs_kept"):
+        return
+    old = older_runs(pipeline.LAUNCHED_AT)
+    if not old:
+        return
+    last = max(datetime.fromtimestamp(d.stat().st_mtime) for d in old)
+    with st.container(border=True):
+        st.warning(msg.lines(msg.OLD_RUNS_NOTE.format(n=len(old), last=last)))  # 문장마다 한 줄
+        ok = st.checkbox(msg.OLD_RUNS_OK, key="old_runs_ok")
+        c1, c2 = st.columns(2)
+        if c1.button(msg.OLD_RUNS_GO, disabled=not ok, key="old_runs_go"):
+            files = remove_runs(old)
+            ss.old_runs_kept = True
+            st.toast(msg.OLD_RUNS_DONE.format(n=len(old), files=files))
+            st.rerun()
+        if c2.button(msg.OLD_RUNS_KEEP, key="old_runs_keep"):
+            ss.old_runs_kept = True
+            st.rerun()
+
+
 ui.inject_css()
 # «다 그렸음» 표시는 맨 위에 (2026-11-10): 맨 끝에 두었더니 분석·AI 계획·보고서처럼 화면 가운데서 오래 도는
 # 동안엔 표시가 없어, 첫 화면 가림막(packaging/first_load.css)이 진행 상자를 덮었음 (분석 6초 내내).
@@ -218,6 +246,7 @@ ui.inject_css()
 ui.ready()
 header()
 sidebar()
+old_runs_notice()
 if ss.step == "ask":
     ask_view(rules)
 elif ss.step == "review":

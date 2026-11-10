@@ -374,3 +374,20 @@ def test_제주_전체는_빈_날이_있는_지역만_올해와_예년에서_빼
     assert a.anomaly is not None and "추자면" not in {e.emd_nm for e in a.anomaly.by_emd}
     assert len(a.anomaly.by_emd) == 42
     assert any(n.startswith("제주 전체에서 뺀 지역: 추자면.") and "나머지 42곳" in n for n in a.notes)
+
+
+def test_목록은_이번에_켠_오름_것만_보이고_전_기록은_따로_찾아_지운다(tmp_path):
+    """같은 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 사이드바에 보였음 (2026-11-10)."""
+    from datetime import datetime
+
+    from oreum.pipeline import list_runs, older_runs, remove_runs
+
+    a = analyze(*planned(SINGLE), R, synthetic=True)
+    finish(a, R, runs_dir=tmp_path, run_id="20261110-090000-aaaaaa")
+    launched = datetime.now()
+    finish(a, R, runs_dir=tmp_path, run_id="20261110-100000-bbbbbb")
+    assert [r.run_id for r in list_runs(tmp_path, since=launched)] == ["20261110-100000-bbbbbb"]
+    old = older_runs(launched, tmp_path)
+    assert old == [tmp_path / "20261110-090000-aaaaaa"]
+    assert remove_runs(old, tmp_path) > 0
+    assert [r.run_id for r in list_runs(tmp_path)] == ["20261110-100000-bbbbbb"]  # 이번 것은 그대로
