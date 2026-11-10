@@ -256,3 +256,56 @@ def test_인터넷_보충이_꺼진_허브_계획은_같은_지표의_센터_CSV
     res = offline_check(rules)(d, plan_check(d, rules))
     p = next(p for p in res.problems if p.code == "HUB_OFFLINE")
     assert "내국인 유동인구(읍면동)" in p.detail and any("center:4-11" in s for s in p.suggest)
+
+
+def _hub_single(start, end):
+    d = draft_from_form({**SINGLE, "targets": [{"emd_nm": "대정읍", "start": start, "end": end}]}, "q")
+    return d, plan_check(d, R)
+
+
+def test_기간_안에_뺀_날이_있으면_날짜와_까닭을_알린다():
+    """허브 표에 한 칸이 빠진 날(행 수 687)은 하루를 통째로 빼는데,
+    전에는 아무 데도 알리지 않았음 (2026-11-10).
+    빼는 규칙은 그대로이고 계획 확인 화면·결과 한계(보고서·실행 기록)에 같은 말로 알립니다."""
+    from oreum.pipeline import hub_dropped
+    from oreum.report import messages as msg
+
+    d, c = _hub_single("2024-05-13", "2024-05-15")  # 뒤 기간에 2024-05-16(뺀 날)
+    block, notes = hub_dropped(d, c)
+    assert block is None and len(notes) == 1 and "2024-05-16" in notes[0] and "빈 칸" in notes[0]
+    a = analyze(d, c, R)
+    assert a.effect is not None and not a.errors
+    assert notes[0] in a.notes  # 결과 화면·보고서 한계가 같은 문장
+    assert msg.DAYS_BLANK_CELL.split("{")[0] in notes[0]
+
+
+def test_사건_시작일이_뺀_날이면_효과는_까닭과_함께_막고_현황은_낸다():
+    """전에는 효과 엔진이 «패널에 사건 시작(…)이 없습니다»로 멈췄음."""
+    from oreum.pipeline import hub_dropped
+
+    d, c = _hub_single("2024-05-16", "2024-05-18")
+    block, _ = hub_dropped(d, c)
+    assert block and "2024-05-16" in block and "빈 칸" in block
+    a = analyze(d, c, R)
+    assert a.effect is None and a.errors == [block] and a.status is not None
+
+
+def test_뺀_날_목록은_다섯_개까지_보이고_나머지는_수로():
+    from oreum.pipeline import _day_list
+
+    days = [date(2024, 1, i) for i in range(1, 9)]
+    assert _day_list(days) == "2024-01-01, 2024-01-02, 2024-01-03, 2024-01-04, 2024-01-05 외 3일 (모두 8일)"
+    assert _day_list(days[:2]) == "2024-01-01, 2024-01-02"
+
+
+def test_허브에_없던_날과_빈_칸_날을_나눠_알린다(monkeypatch, tmp_path):
+    from oreum.data import bundle, hub
+    from oreum.pipeline import dropped_days_text
+
+    monkeypatch.setattr(hub, "HUB_CACHE", tmp_path)
+    monkeypatch.setattr(bundle, "rejected_days", lambda: {date(2024, 3, 4)})
+    d, _ = _hub_single("2024-05-13", "2024-05-15")
+    block, notes = dropped_days_text(d, [date(2024, 3, 4), date(2024, 3, 5)])
+    assert block is None and len(notes) == 2
+    assert "빈 칸" in notes[0] and "2024-03-04" in notes[0]
+    assert "2024-03-05" in notes[1] and "자료가 없는" in notes[1]

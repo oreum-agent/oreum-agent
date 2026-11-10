@@ -654,3 +654,26 @@ def test_건너뛰기_링크도_한국어():
     from views import ui
 
     assert "stSkipToContent" in ui.CSS and "본문으로 건너뛰기" in ui.CSS
+
+
+def test_시작일이_뺀_날이면_두_화면_모두_효과만_못_낸다고_알리고_현황은_낸다(tmp_path, monkeypatch):
+    """2024-05-16은 허브 표에 한 칸이 빠져 뺀 날. 전에는 아무 말 없이 빼거나 «진행할 수 없습니다»로 보였음
+    (2026-11-10). 현황은 나오므로 제목은 «효과는 판정할 수 없습니다»."""
+    from oreum.report.revisit import RevisitPlan, encode, format_code
+
+    monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
+    plan = RevisitPlan(
+        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
+        start=date(2024, 5, 16), length=3, rules_version=1, seed=20261120,
+    )  # fmt: skip
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.text_input[0].set_value(format_code(encode(plan)))
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    warn = " ".join(w.value for w in at.warning)
+    assert msg.EFFECT_FAIL_TITLE in warn and "2024-05-16" in warn and msg.ERROR_TITLE not in warn
+    assert any("뺀 날:" in c.value and "2024-05-16" in c.value for c in at.caption)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert at.session_state.step == "result" and not at.exception
+    err = " ".join(e.value for e in at.error)
+    assert msg.EFFECT_FAIL_TITLE in err and msg.ERROR_TITLE not in err
+    assert at.session_state.analysis.status is not None

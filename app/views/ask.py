@@ -12,6 +12,7 @@ from oreum.data import bundle, refs
 from oreum.pipeline import (
     hub_center_alt,
     hub_center_text,
+    hub_dropped,
     hub_gap,
     offline_check,
     plan_summary,
@@ -446,6 +447,11 @@ def review_view(rules) -> None:
         st.error(msg.problem(" ".join(x for x in (block, alt, msg.HUB_GAP_NETWORK) if x)))
     elif note:
         st.caption(msg.md(note))
+    day_block, day_notes = hub_dropped(draft, check)  # 기간 안에 자료가 없는 날 (분석 전에 미리 알림)
+    if day_block:  # 현황은 나오므로 «진행할 수 없습니다»가 아님
+        st.warning(msg.problem(day_block, msg.EFFECT_FAIL_TITLE))
+    for n in day_notes:
+        st.caption(msg.md(n))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
         st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤고, 도구를 {ss.loop.tool_calls}번 썼습니다.")
