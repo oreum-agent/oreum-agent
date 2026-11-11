@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextvars
 import hashlib
 import io
+import warnings
 from datetime import date
 from pathlib import Path
 
@@ -149,11 +150,22 @@ def _read(
     path: str | Path, encoding: str, usecols=None, column_map: dict[str, str] | None = None, sep: str = ","
 ) -> pd.DataFrame:
     """CSV를 문자열로 읽고 칼럼 이름을 정리합니다. column_map(명세 → 파일)이 있으면 명세 이름으로 바꿉니다.
-    값이 모자라거나 남는 깨진 줄은 건너뜁니다 (마지막 줄이 잘린 파일 등). 빈칸은 빈 문자열로 둡니다."""
-    df = pd.read_csv(
-        io.BytesIO(_bytes(path)), encoding=encoding, dtype=str, usecols=usecols, sep=sep, on_bad_lines="skip",
-        keep_default_na=False,
-    )  # fmt: skip
+
+    칸이 남는 줄(헤더보다 값이 많음)은 읽지 못해 버리고, 그 줄 수를 df.attrs["bad_lines"]에 남깁니다
+    (전에는 세지 않아 조용히 사라졌음, 2026-11-11 설계 점검 B4). 칸이 모자란 줄(끝이 잘린 줄)은 버리지 않고
+    빈칸으로 읽어, 뒤에서 값·날짜가 빈 행으로 세어집니다. 빈칸은 빈 문자열로 둡니다."""
+    with warnings.catch_warnings(record=True) as caught:  # pandas는 버린 줄을 경고로만 알림
+        warnings.simplefilter("always", pd.errors.ParserWarning)
+        df = pd.read_csv(
+            io.BytesIO(_bytes(path)), encoding=encoding, dtype=str, usecols=usecols, sep=sep,
+            on_bad_lines="warn", keep_default_na=False,
+        )  # fmt: skip
+    bad = sum(
+        str(w.message).count("Skipping line")
+        for w in caught
+        if issubclass(w.category, pd.errors.ParserWarning)
+    )
+    df.attrs["bad_lines"] = bad
     df.columns = [_norm(c) for c in df.columns]
     if column_map:
         df = df.rename(columns={_norm(v): k for k, v in column_map.items()})
@@ -501,8 +513,9 @@ def center_panel(
     frames = [_read(f.path, f.encoding, column_map=f.column_map, sep=f.sep) for f in files]
     if not frames:
         raise IngestError(f"{ds.name_ko} 파일이 없습니다")
+    bad_lines = sum(f.attrs.get("bad_lines", 0) for f in frames)  # 합치면 attrs가 사라지므로 먼저 셈
     df = pd.concat(frames, ignore_index=True)
-    read: dict[str, int] = {"rows": len(df)}
+    read: dict[str, int] = {"rows": len(df), "bad_lines": bad_lines}
     before = len(df)
     df = df.drop_duplicates()
     read["duplicates"] = before - len(df)
@@ -578,6 +591,8 @@ def read_notes(read: dict[str, int], unmapped: int, metric_ko: str) -> list[str]
         )
     if read.get("bad_dates"):
         out.append(f"날짜를 읽지 못한 행 {read['bad_dates']:,}개는 뺐습니다")
+    if read.get("bad_lines"):
+        out.append(f"칸 수가 맞지 않는 줄 {read['bad_lines']:,}개는 읽지 못해 뺐습니다")
     for key, what in (
         ("missing", "비어 있는"),
         ("masked", "가림 표시(«*»·«10 미만» 등)인"),
