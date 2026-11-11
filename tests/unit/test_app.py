@@ -713,7 +713,7 @@ def test_계획_확인에_비_온_날_확인_설정이_보인다(kind, rain, wan
 def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
     js = (MAIN.parents[1] / "packaging" / "server_closed.js").read_text(encoding="utf-8")
     # 다시 켜면 목록엔 이번 것만 보이므로(앞 기록은 첫 화면에서 물음) 안내는 runs 폴더를 가리킴
-    assert "runs 폴더" in js and "지난 결과" not in js and msg.PAST_RUNS.split(" (")[0] not in js
+    assert "runs 폴더" in js and "지난 결과" not in js and "사이드바" not in js
 
 
 def _old_run(monkeypatch, tmp_path):
@@ -757,3 +757,23 @@ def test_전에_만든_보고서를_그대로_두면_파일은_남고_다시_묻
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     at.button(key="old_runs_keep").click().run(timeout=30)
     assert old.exists() and not any("전에 만든 보고서" in w.value for w in at.warning)
+
+
+def test_만든_보고서_목록은_계획_다시_보기_단추_하나와_끊기지_않는_코드(tmp_path, monkeypatch):
+    """«보고서 열기»·«계획 다시 보기» 두 칸이라 글자가 잘렸고(«계획 다시 …»), 코드가 두 줄로 쪼개졌음
+    (2026-11-11 사용자 시험). 단추 하나를 폭 전체로, 코드는 제 줄에 끊기지 않게."""
+    from datetime import datetime, timedelta
+
+    old = _old_run(monkeypatch, tmp_path)  # 보고서 하나
+    from oreum import pipeline
+
+    monkeypatch.setattr(
+        pipeline, "LAUNCHED_AT", datetime.now() - timedelta(days=1)
+    )  # 이번 실행에 만든 것으로
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    (box,) = [e for e in at.sidebar.expander if e.label == msg.PAST_RUNS.format(n=1)]
+    labels = [b.label for b in box.button]
+    assert labels == [msg.PAST_PLAN]
+    assert any('class="or-code"' in m.value for m in box.markdown)
+    box.button[0].click().run(timeout=30)
+    assert at.session_state.step == "review" and old.exists()

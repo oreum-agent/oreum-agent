@@ -3,7 +3,6 @@
 화면은 ① 묻기(ask → review) → ② 받기(get) → ③ 받아 가기(result). 상태는 st.session_state.step.
 """
 
-import os
 import sys
 from datetime import datetime
 
@@ -59,22 +58,21 @@ def header() -> None:
 
 
 def _past_runs() -> None:
-    """만든 보고서 다시 보기 (고도화 3): 같은 날 여러 분석을 해도 앞 결과의 보고서·계획으로 돌아갈 수 있게.
+    """만든 보고서 (고도화 3): 같은 날 여러 분석을 해도 앞에서 보고서를 만든 계획으로 돌아갈 수 있게.
     보고서를 만들 때 생기는 run.json으로 목록을 만들므로, 분석만 한 것은 남지 않습니다.
-    이번에 켠 오름에서 만든 것만 보입니다 (앞 사람의 질문·판정이 보이지 않게, 2026-11-10)."""
+    이번에 켠 오름에서 만든 것만 보입니다 (앞 사람의 질문·판정이 보이지 않게, 2026-11-10).
+    단추는 «계획 다시 보기» 하나를 사이드바 폭 전체로 (두 칸이면 글자가 잘렸음, 2026-11-11 사용자 시험).
+    docx는 runs 폴더에 그대로 있어, 다시 열 때는 탐색기로 엽니다."""
     runs = list_runs(since=pipeline.LAUNCHED_AT)
     if not runs:
         return
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
         for i, r in enumerate(runs):
             st.markdown(f"**{r.outcome}** ({r.created_at:%m-%d %H:%M})  \n{msg.md(r.title)}")
-            if r.code:
-                st.caption(msg.PAST_CODE.format(code=format_code(r.code)))
-            c1, c2 = st.columns(2)
-            can_open = r.report is not None and hasattr(os, "startfile")
-            if can_open and c1.button(msg.PAST_OPEN, key=f"past_doc_{i}"):
-                os.startfile(r.report)
-            if c2.button(msg.PAST_PLAN, key=f"past_plan_{i}"):
+            if r.code:  # 코드는 제 줄에, 가운데서 끊기지 않게 (전에는 «…0GG4-» / «00YT»로 쪼개졌음)
+                st.caption(msg.PAST_CODE_LABEL)
+                st.markdown(f'<span class="or-code">{format_code(r.code)}</span>', unsafe_allow_html=True)
+            if st.button(msg.PAST_PLAN, key=f"past_plan_{i}", width="stretch"):
                 for k in (
                     "analysis",
                     "render",

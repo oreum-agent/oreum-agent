@@ -668,7 +668,7 @@ def draft_from_revisit(rp: RevisitPlan, question: str = "(재방문 코드로 �
 
 @dataclass
 class PastRun:
-    """사이드바 «만든 보고서 다시 보기» 한 줄 (run.json에서 읽음, 데이터 값 없음)."""
+    """사이드바 «만든 보고서» 한 줄 (run.json에서 읽음, 데이터 값 없음)."""
 
     run_id: str
     created_at: datetime
@@ -679,7 +679,7 @@ class PastRun:
     code: str | None = None
 
 
-# 이 오름(서버)을 켠 시각. 사이드바 «만든 보고서 다시 보기»는 이 뒤에 만든 것만 보입니다 (2026-11-10).
+# 이 오름(서버)을 켠 시각. 사이드바 «만든 보고서»는 이 뒤에 만든 것만 보입니다 (2026-11-10).
 # 센터 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 화면에 보였음. 그 전 기록은 첫 화면에서 묻습니다.
 LAUNCHED_AT = datetime.now()
 

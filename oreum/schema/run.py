@@ -34,7 +34,7 @@ class RunRecord(Model):
     rules_version: int
     rules_hash: str
     spec_dict_hash: str | None = None
-    # «만든 보고서 다시 보기»에서 코드를 다시 보여 주려고 (계획만 담김, 데이터 값 없음)
+    # 사이드바 «만든 보고서»에서 코드를 다시 보여 주려고 (계획만 담김, 데이터 값 없음)
     revisit_code: str | None = None
     plan: AnalysisPlan | None = None
     downloads: DownloadTable | None = None

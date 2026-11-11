@@ -85,6 +85,8 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .st-key-help {margin-left: auto;}
 /* «다 그렸음» 표시(ready())는 자리를 차지하지 않게. 첫 화면 가림막은 packaging/first_load.css */
 [data-testid="stElementContainer"]:has(.or-ready) {display: none;}
+/* 재방문 코드는 가운데서 끊기지 않게 (사이드바에서 «…0GG4-» / «00YT»로 쪼개졌음, 2026-11-11) */
+.or-code {white-space: nowrap; font-family: Consolas, monospace; font-size: 0.85rem;}
 </style>
 """
 
