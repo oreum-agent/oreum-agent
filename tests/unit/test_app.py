@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from oreum.llm import make_client
 from oreum.report import messages as msg
 
 MAIN = Path(__file__).resolve().parents[2] / "app" / "main.py"
@@ -54,7 +53,6 @@ def test_사용법은_첫_화면에_없고_머리글_버튼을_누르면_팝업�
     assert not at.exception and not any(step in m.value for m in at.markdown)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     at.sidebar.toggle[0].set_value(True).run(timeout=30)
@@ -70,7 +68,6 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     assert any(h in shown for h in headline) or msg.VERDICT_BADGE["undecidable"][1] in shown
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
     from datetime import date
 
@@ -100,7 +97,6 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     assert any("G3_GROWTH_WITH_LEVEL" in e.value for e in at.error)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     from datetime import date
 
@@ -132,7 +128,6 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     assert any("18개월 중 18개월 확인" in s.value for s in at.success)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_않는다(tmp_path):
     """전에는 FileNotFoundError로 앱 전체가 멈췄음 (2026-11-07 사용자 제보, oreum-0.2)."""
     import pandas as pd
@@ -212,7 +207,6 @@ def test_모델_목록은_가격_없이_이름과_키_여부만():
     assert all(x.endswith((msg.SETTING_MODEL_HAS_KEY, msg.SETTING_MODEL_NO_KEY)) for x in labels)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_계획_확인에서_업종_거르기를_넣는다():
     from datetime import date
 
@@ -252,7 +246,6 @@ def _form(at, *, kind="single", regions=("대정읍",), start=None, end=None, me
     return at
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 @pytest.mark.parametrize(
     ("kw", "want"),
     [
@@ -269,7 +262,6 @@ def test_폼_입력_오류는_한국어_한_줄로(kw, want):
     assert "multi" not in errors and "single" not in errors  # 내부 이름이 화면에 나오지 않게
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch):
     """예전엔 계획 확인을 통과하고 분석 실행에서야 «덮지 않습니다»로 막혔음."""
     from datetime import date
@@ -281,7 +273,6 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계가_없다(tmp_path, monkeypatch):
     from datetime import date
 
@@ -374,7 +365,6 @@ def _start():
     return AppTest.from_file(str(MAIN)).run(timeout=30)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_폼_목록에는_지역을_견줄_수_있는_데이터만_나온다():
     """버스 이용자(허브 613)를 고르면 분석 실행에서 영어 오류 화면이 났음 (A1)."""
     options = _start().selectbox(key="f_metric").options
@@ -383,7 +373,6 @@ def test_폼_목록에는_지역을_견줄_수_있는_데이터만_나온다():
     assert any(o.startswith(msg.FORM_TAG_CENTER) for o in options)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_차례로_시작한_사업은_지역별_시작일만_받는다():
     """공통 시작일이 지역마다 그대로 채워져 늘 막히던 것 (A3)."""
     at = _start()
@@ -400,7 +389,6 @@ def test_차례로_시작한_사업은_지역별_시작일만_받는다():
     assert [t.start for t in at.session_state.draft.targets] == [date(2024, 8, 1), date(2024, 8, 8)]
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_내장_데이터만_쓰면_날짜_범위와_제주_전체_안내가_폼에_나온다():
     """계획 확인에서야 막히던 것을 폼에서 미리 (A4·A5)."""
     at = _start()
@@ -410,7 +398,6 @@ def test_내장_데이터만_쓰면_날짜_범위와_제주_전체_안내가_폼
     assert msg.FORM_NEED_NET in island.format_func("islandwide")
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_계획_고치기는_지금_계획을_폼에_채워_돌아간다():
     """«다시 묻기»를 누르면 폼이 기본값으로 돌아가던 것 (A6)."""
     at = _form(_start(), regions=("애월읍",), start=date(2024, 9, 14), end=date(2024, 9, 18))
@@ -421,7 +408,6 @@ def test_계획_고치기는_지금_계획을_폼에_채워_돌아간다():
     assert at.date_input(key="f_start").value == date(2024, 9, 14)
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_AI가_없으면_추천을_누를_때_폼이_채워진다():
     """질문 칸만 바뀌고 폼은 그대로라 헷갈리던 것 (C16)."""
     at = _start()
@@ -431,7 +417,6 @@ def test_AI가_없으면_추천을_누를_때_폼이_채워진다():
     assert "추석" in at.text_area(key="question").value
 
 
-@pytest.mark.skipif(make_client() is not None, reason="AI 키가 있으면 폼 대신 계획 루프가 뜸")
 def test_결과_화면은_보고서_전에도_재방문_코드와_뒤로_가기가_있다(tmp_path, monkeypatch):
     """재방문 코드는 보고서를 만들어야만 보였고, 결과에서 계획으로 돌아갈 길이 없었음 (C19·C20)."""
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)

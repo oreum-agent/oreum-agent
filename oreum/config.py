@@ -30,8 +30,18 @@ KEY_NAMES = (
 # 허브 하루 호출 한도는 키마다 달라(증량 승인 여부) PC마다 .env에 둠 (oreum.data.hub.daily_quota)
 
 
-def read_env(name: str, env_path: Path = ENV_PATH) -> str | None:
+def _env_path(env_path: Path | None) -> Path:
+    """부를 때 ENV_PATH를 읽습니다.
+
+    함수 기본값으로 묶으면 시험이 경로를 바꿀 수 없어, 이 PC의 실제 .env(AI 키)에 따라 화면 시험 16개가
+    건너뛰어졌음 (2026-11-11 설계 점검). 허브 캐시(hub._dir)·결과 폴더(pipeline._runs)와 같은 꼴.
+    """
+    return env_path or ENV_PATH
+
+
+def read_env(name: str, env_path: Path | None = None) -> str | None:
     """.env에서 값을 읽습니다. 없으면 환경 변수, 그것도 없으면 None."""
+    env_path = _env_path(env_path)
     if env_path.exists():
         for line in env_path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -51,13 +61,14 @@ def mask_key(value: str | None) -> str:
     return value[:4] + "…"
 
 
-def write_env(name: str, value: str, env_path: Path = ENV_PATH) -> None:
+def write_env(name: str, value: str, env_path: Path | None = None) -> None:
     """.env에 한 줄을 넣거나 바꿉니다 (설정 화면의 키 저장).
 
     다른 줄은 그대로 둡니다. 빈 값이면 그 줄을 지웁니다.
     """
     if name not in KEY_NAMES:
         raise ValueError(f"저장할 수 없는 이름입니다: {name}")
+    env_path = _env_path(env_path)
     lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     kept = [line for line in lines if line.split("=", 1)[0].strip() != name]
     if value.strip():

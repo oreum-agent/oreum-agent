@@ -37,3 +37,18 @@ def _runs_empty(monkeypatch, tmp_path_factory):
     from oreum import pipeline
 
     monkeypatch.setattr(pipeline, "RUNS_DIR", tmp_path_factory.mktemp("runs"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_env(monkeypatch, tmp_path_factory):
+    """시험은 이 PC의 실제 .env와 환경 변수의 키를 읽지 않습니다 (2026-11-11 설계 점검).
+
+    전에는 화면 시험 16개가 «AI 키가 있으면 건너뜀»이라, 키가 있는 개발 PC에서는 키 없는 이용자의 주 경로
+    (폼 → 계획 확인 → 분석 → 보고서)가 한 번도 돌지 않고 CI에서만 돌았음. 이제 모든 시험이 빈 .env를 봄.
+    AI가 필요한 시험은 oreum.llm.make_client를 가짜로 바꿔 쓰고, 키 저장 시험은 env_path를 직접 넘김.
+    """
+    from oreum import config
+
+    monkeypatch.setattr(config, "ENV_PATH", tmp_path_factory.mktemp("env") / ".env")
+    for name in config.KEY_NAMES:
+        monkeypatch.delenv(name, raising=False)
