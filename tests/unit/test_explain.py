@@ -146,7 +146,9 @@ def test_빈칸_값과_보고서의_번꼴_계산이_같다():
     ("client", "reason"),
     [
         (None, "LLM_UNAVAILABLE"),
-        (Fake(RuntimeError("연결 끊김")), "LLM_UNAVAILABLE"),
+        (Fake(RuntimeError("알 수 없는 오류")), "LLM_ERROR"),
+        (Fake(type("APIConnectionError", (Exception,), {})("연결 끊김")), "LLM_OFFLINE"),
+        (Fake(type("AuthenticationError", (Exception,), {})("키 틀림")), "LLM_AUTH"),
         (Fake(reply("x", stop="refusal")), "LLM_REFUSAL"),
     ],
 )
@@ -178,3 +180,18 @@ def test_목록의_개수도_결과에_있는_숫자로_친다():
     payload = build_payload(Q, EFFECT.model_copy(update={"comparison": regions}))
     assert check_numbers("비교 지역은 5곳이며 18.2% 더 늘었습니다.", payload, Q)[1] == []
     assert check_numbers("비교 지역은 7곳입니다.", payload, Q)[1] == ["7"]
+
+
+def test_AI가_실패해_문장_틀로_썼으면_까닭을_적는다():
+    """화면 설명 카드 아래와 보고서 끝: 전에는 AI를 부르다 실패해도 «AI를 쓰지 않음»이라고만 나왔음."""
+    from oreum.report import messages as msg
+    from oreum.report.render import explain_source_text
+
+    off = explain(None, R, build_payload(Q, EFFECT), TEMPLATE)
+    assert explain_source_text(off) == msg.EXPLAIN_BY_TEMPLATE  # AI를 켜지 않은 것은 그대로
+    err = type("APIConnectionError", (Exception,), {})("연결 끊김")
+    ex = explain(Fake(err), R, build_payload(Q, EFFECT), TEMPLATE)
+    assert explain_source_text(ex) == msg.EXPLAIN_BY_TEMPLATE_WHY.format(why=msg.EXPLAIN_FAIL["LLM_OFFLINE"])
+    for code in ("LLM_AUTH", "LLM_OFFLINE", "LLM_RATE", "LLM_MODEL", "LLM_ERROR", "LLM_REFUSAL",
+                 "LLM_CHECK_FAILED", "LLM_WHITELIST"):  # fmt: skip
+        assert msg.EXPLAIN_FAIL[code]

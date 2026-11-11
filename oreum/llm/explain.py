@@ -20,7 +20,7 @@ from typing import Any
 
 from oreum.gate import gate_llm, strip_for_llm
 from oreum.llm import load_prompt, provider_of
-from oreum.llm.providers import Provider, Structured, structured
+from oreum.llm.providers import Provider, Structured, failure_code, structured
 from oreum.rules import Rules
 from oreum.schema.artifacts import Number
 from oreum.schema.run import LlmCall
@@ -272,8 +272,8 @@ def explain(
     for _ in range(2):  # 처음 + 다시 쓰기 1회
         try:
             got = _ask(client, rules, payload, allowed, feedback, provider)
-        except Exception:  # 연결·한도·인증 등 → 템플릿 (판정에는 영향 없음)
-            return _fallback(template, "LLM_UNAVAILABLE", calls)
+        except Exception as e:  # 연결·한도·인증 등 → 템플릿 (판정에는 영향 없음). 까닭은 남김
+            return _fallback(template, failure_code(e), calls)
         calls.append(
             LlmCall(
                 stage="explain", model=rules.llm.model, prompt_version=rules.llm.explain_prompt,
