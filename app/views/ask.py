@@ -6,7 +6,7 @@ import time
 from datetime import date, timedelta
 
 import streamlit as st
-from views import jobs, ui
+from views import jobs, state, ui
 
 from oreum.data import bundle, refs
 from oreum.pipeline import (
@@ -35,10 +35,6 @@ PRESETS = {
     "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2026, 1, 1), date(2026, 6, 30)),
     "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
 }
-
-
-def _set_plan(draft, check) -> None:
-    ss.draft, ss.check, ss.step = draft, check, "review"
 
 
 def _metric_labels() -> dict[str, tuple]:
@@ -105,7 +101,7 @@ def _use_example(label: str, text: str, fill: bool) -> None:
 def _after_loop(res) -> None:
     ss.loop = res
     if res.status == "submitted":
-        _set_plan(res.draft, res.check)
+        state.set_plan(res.draft, res.check)
     elif res.status == "form_mode":
         ss.form_mode = True
         if res.draft is not None:  # AI가 세우다 만 계획을 폼에 채워 이어서 고치게
@@ -298,7 +294,7 @@ def form_view(rules, question: str) -> None:
         if kept and kept_ds != [ds.id]:
             ss.filters_dropped = [f.contains for f in kept]
         ss.pop("keep_filters", None)
-        _set_plan(draft, plan_check(draft, rules))
+        state.set_plan(draft, plan_check(draft, rules))
         st.rerun()
 
 
@@ -357,7 +353,7 @@ def _filter_box(draft, rules) -> None:
             new = []
         if new is not None:
             d = draft.model_copy(update={"filters": new})
-            ss.draft, ss.check = d, plan_check(d, rules)
+            state.set_plan(d, plan_check(d, rules), step=None)
             st.rerun()
 
 
@@ -462,8 +458,7 @@ def review_view(rules) -> None:
             ss.ai_plan = draft
         ss.keep_filters = (list(draft.dataset_ids), list(draft.filters))
         _fill_from_draft(draft)
-        for k in ("draft", "check", "loop", "session", "plan_seconds"):
-            ss.pop(k, None)
+        state.drop_plan()
         ss.form_mode, ss.step = True, "ask"
         st.rerun()
     if not check.ok or block:

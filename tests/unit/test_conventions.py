@@ -71,3 +71,18 @@ def test_시험을_환경에_따라_건너뛰지_않는다():
         if "skipif(" in line and ("make_client" in line or "read_env" in line or "environ" in line)
     ]
     assert bad == []
+
+
+def test_계획은_한_곳에서만_바꾼다():
+    """ss.draft·ss.check를 바꾸는 자리마다 지우는 목록이 달라, 앞 계획의 파일 확인이 새 계획에 남았음
+    (2026-11-11 설계 점검 A3·A4). app/views/state.py의 set_plan·drop_plan만 바꿉니다."""
+    assign = re.compile(r"""ss\.(draft|check)\b[^=\n]*=(?!=)|ss\[["'](draft|check)["']\]\s*=(?!=)""")
+    pop = re.compile(r"""ss\.pop\(\s*["'](draft|check)["']|del ss\[["'](draft|check)["']\]""")
+    bad = [
+        f"{p.relative_to(ROOT)}:{i}"
+        for p in (ROOT / "app").rglob("*.py")
+        if p.name != "state.py"
+        for i, line in enumerate(_read(p).splitlines(), 1)
+        if assign.search(line) or pop.search(line)
+    ]
+    assert not bad, f"계획은 views/state.py의 함수로만 바꿉니다: {bad}"
