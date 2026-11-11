@@ -57,6 +57,9 @@ def _center_box(draft, check) -> None:
         st.download_button(
             msg.GET_TABLE_SAVE, buf.getvalue().encode("utf-8-sig"), "오름_조회표.csv", "text/csv"
         )
+    # 칸의 값은 이 화면이 그려지지 않는 동안(계획 확인·결과) 사라지므로, 확인한 폴더를 따로 들고 되살림
+    if "center_dir" not in ss and ss.get("center_folder"):
+        ss.center_dir = ss.center_folder
     folder = st.text_input(msg.GET_FOLDER, key="center_dir", placeholder=msg.GET_FOLDER_HINT)
     st.caption(msg.GET_FOLDER_HELP)
     if st.button(msg.GET_FOLDER_CHECK):  # 빈 칸이어도 잠그지 않음 (치는 중엔 잠긴 채라 눌리지 않음)
@@ -70,6 +73,7 @@ def _center_box(draft, check) -> None:
         ss.manifest = profile_csv(path, draft, check)
         ss.pop("upload_sig", None)
         ss.center_checked = str(path)  # 확인한 폴더. 뒤에 입력칸을 고쳐도 모르는 파일은 여기서 엶
+        ss.center_folder = str(path)  # 계획이 바뀌어도 남김: 칸을 되살리고, 결과 화면이 이 폴더를 알림
         st.rerun()  # 위쪽 조회표를 받은 상태로 다시 그림
     # 끌어다 놓기 (2026-11-08): 폴더 경로와 같은 읽기 코드(profile_paths)를 탑니다.
     # 같은 PC의 브라우저 → 같은 PC의 앱이라 파일은 밖으로 나가지 않고,
@@ -342,7 +346,7 @@ def _leave_card(run_dir: Path) -> None:
     """센터 PC를 떠나기 전 정리 (고도화 4). 오름이 만든 이번 결과만 지우고, CSV 폴더는 알려만 줍니다."""
     with ui.card(msg.CARD_LEAVE):
         st.write(msg.LEAVE_NOTE)
-        folder = (ss.get("center_dir") or "").strip().strip('"')
+        folder = ss.get("center_folder") or ""  # 폴더 칸(center_dir)은 이 화면에서 이미 사라진 뒤
         if folder:
             st.caption(msg.LEAVE_CSV.format(path=folder))
         ok = st.checkbox(msg.LEAVE_CONFIRM, key="leave_ok")
