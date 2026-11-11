@@ -33,7 +33,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from oreum.data import bundle  # noqa: E402
-from oreum.llm import make_client  # noqa: E402
 from oreum.pipeline import offline_check  # noqa: E402
 from oreum.plan.check import plan_check  # noqa: E402
 from oreum.plan.form import draft_from_form  # noqa: E402
@@ -168,10 +167,8 @@ def main() -> None:
     ap.add_argument("--set", default="1", help="1: cases.jsonl (H-), 2: cases2.jsonl (S-)")
     llm_opts.add(ap)
     args = ap.parse_args()
-    client = make_client()
-    if client is None:
-        sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
     rules, opt_tag = llm_opts.apply(load_rules(), args)
+    client = llm_opts.client(rules)
     extra = offline_check(rules)
     name = "cases.jsonl" if args.set == "1" else f"cases{args.set}.jsonl"
     cases = [json.loads(line) for line in (HOLDOUT / name).open(encoding="utf-8")]

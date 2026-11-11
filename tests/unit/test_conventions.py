@@ -86,3 +86,16 @@ def test_계획은_한_곳에서만_바꾼다():
         if assign.search(line) or pop.search(line)
     ]
     assert not bad, f"계획은 views/state.py의 함수로만 바꿉니다: {bad}"
+
+
+def test_AI_실행기는_모델의_회사에_맞는_클라이언트를_쓴다():
+    """실행기가 make_client()로 늘 Anthropic 클라이언트를 만들면 --model에 GPT를 줄 때 첫 호출에서 실패함
+    (2026-11-11 OpenAI 경로를 처음 실제로 돌리다 네 실행기 모두에서 확인). tests/llm_opts.client를 씀."""
+    import re
+
+    bad = [
+        str(p.relative_to(ROOT))
+        for p in (ROOT / "tests").rglob("run_*.py")
+        if re.search(r"make_client\(\s*\)", p.read_text(encoding="utf-8"))
+    ]
+    assert not bad, bad
