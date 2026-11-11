@@ -16,7 +16,7 @@ _loading = st.empty()
 if "views.ask" not in sys.modules:
     _loading.info(msg.APP_LOADING)
 
-from views import ui  # noqa: E402
+from views import state, ui  # noqa: E402
 from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
@@ -73,22 +73,7 @@ def _past_runs() -> None:
                 st.caption(msg.PAST_CODE_LABEL)
                 st.markdown(f'<span class="or-code">{format_code(r.code)}</span>', unsafe_allow_html=True)
             if st.button(msg.PAST_PLAN, key=f"past_plan_{i}", width="stretch"):
-                for k in (
-                    "analysis",
-                    "render",
-                    "render_key",
-                    "code",
-                    "manifest",
-                    "loop",
-                    "session",
-                    "plan_seconds",
-                    "said",
-                    "asked",
-                    "ai_plan",
-                    "keep_filters",
-                ):
-                    ss.pop(k, None)
-                ss.draft, ss.check, ss.step = r.plan, plan_check(r.plan, rules), "review"
+                state.set_plan(r.plan, plan_check(r.plan, rules), loaded=True)
                 st.rerun()
 
 
@@ -137,10 +122,9 @@ def sidebar() -> None:
             else:
                 ss.pop("revisit_error", None)
                 draft = draft_from_revisit(plan)
-                # 불러온 계획이라 AI 계획 시간·기록이 없음 (전엔 앞 AI 계획의 «n번 고쳤고»가 남았음)
-                for k in ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters"):
-                    ss.pop(k, None)
-                ss.draft, ss.check, ss.step = draft, plan_check(draft, rules), "review"
+                # 불러온 계획이라 AI 계획 시간·기록이 없고 (전엔 앞 AI 계획의 «n번 고쳤고»가 남았음),
+                # 앞 계획으로 확인한 센터 파일·분석도 맞지 않음 (views/state.py)
+                state.set_plan(draft, plan_check(draft, rules), loaded=True)
                 ss.bundle_pref = plan.bundle
                 st.toast(msg.REVISIT_LOADED)
                 st.rerun()

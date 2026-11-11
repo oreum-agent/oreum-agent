@@ -762,3 +762,45 @@ def test_만든_보고서_목록은_계획_다시_보기_단추_하나와_끊기
     assert any('class="or-code"' in m.value for m in box.markdown)
     box.button[0].click().run(timeout=30)
     assert at.session_state.step == "review" and old.exists()
+
+
+def _center_plan_checked(at):
+    """센터 포스 데이터로 애월읍 2026-01~06 현황 계획을 세우고, 받기 화면에서 가상 폴더를 확인한 상태."""
+    from oreum.config import SYNTHETIC_DIR
+
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    return at
+
+
+def test_재방문_코드로_계획을_바꾸면_앞_계획의_센터_파일_확인이_남지_않는다():
+    """계획을 바꿔도 앞 계획 기준의 파일 확인 결과(manifest)가 남아, 새 계획에 필요한 달이 폴더에 없어도
+    «확인»으로 보이고 분석 단추가 열렸음 (2026-11-11 설계 점검 A4)."""
+    from oreum.pipeline import revisit_plan
+    from oreum.report.revisit import encode, format_code
+    from oreum.rules import default_rules
+
+    at = _center_plan_checked(_start())
+    old = at.session_state.draft
+    # 같은 데이터·지역인데, 확인한 폴더에 없는 2024년 상반기가 필요한 계획
+    period = old.fetch_range.model_copy(update={"start": date(2024, 1, 1), "end": date(2024, 6, 30)})
+    other = old.model_copy(update={"fetch_range": period})
+    code = format_code(encode(revisit_plan(other, default_rules())))
+    at.sidebar.text_input[0].set_value(code)
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert at.session_state.step == "review"
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    assert at.session_state.step == "get"
+    assert "manifest" not in at.session_state  # 새 계획으로는 아직 폴더를 확인하지 않음
+    assert not any("확인" in s.value and "개월 중" in s.value for s in at.success)
+    run = next(b for b in at.button if b.label in (msg.GET_RUN, msg.GET_RUN_PARTIAL))
+    assert run.disabled  # 파일을 다시 확인하기 전에는 분석할 수 없음
