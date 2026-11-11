@@ -751,6 +751,12 @@ def other_runs(mine: Iterable[str], runs_dir: Path | None = None) -> list[Path]:
     return sorted(p for p in runs_dir.iterdir() if p.is_dir() and p.name not in mine)
 
 
+def run_dirs(names: Iterable[str], runs_dir: Path | None = None) -> list[Path]:
+    """폴더 이름(run_id) → 아직 남아 있는 실행 폴더 («이용 마치기»가 내가 만든 것을 셀 때)."""
+    runs_dir = _runs(runs_dir)
+    return [d for d in (runs_dir / n for n in names) if d.is_dir()]
+
+
 def remove_runs(dirs: list[Path], runs_dir: Path | None = None) -> int:
     """실행 폴더 여럿을 지웁니다. 지운 파일 수 (runs 밖 경로는 건드리지 않음, remove_run)."""
     return sum(remove_run(d, runs_dir) for d in dirs)

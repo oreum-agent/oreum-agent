@@ -16,7 +16,7 @@ _loading = st.empty()
 if "views.ask" not in sys.modules:
     _loading.info(msg.APP_LOADING)
 
-from views import state, ui  # noqa: E402
+from views import jobs, state, ui  # noqa: E402
 from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
@@ -25,7 +25,14 @@ from oreum.config import mask_key, read_env, write_env  # noqa: E402
 from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
-from oreum.pipeline import clear_runs, draft_from_revisit, list_runs, other_runs, remove_runs  # noqa: E402
+from oreum.pipeline import (  # noqa: E402
+    clear_runs,
+    draft_from_revisit,
+    list_runs,
+    other_runs,
+    remove_runs,
+    run_dirs,
+)
 from oreum.plan.check import plan_check  # noqa: E402
 from oreum.report.revisit import RevisitCodeError, decode, format_code  # noqa: E402
 from oreum.rules import default_rules  # noqa: E402
@@ -35,6 +42,13 @@ ss = st.session_state
 ss.setdefault("step", "ask")
 # 끌어다 놓은 파일은 이 화면(session)의 보관함에만 둠: 다른 브라우저 화면과 섞이지 않고, 화면이 닫히면 사라짐
 ingest.use_uploads(ss.setdefault("uploads", {}))
+if ended := st.query_params.get("ended"):  # «이용 마치기»가 새로 연 화면: 마쳤다고 한 번 알리고 주소를 되돌림
+    n, _, files = ended.partition(".")
+    if files.isdigit() and n.isdigit():
+        st.toast(msg.END_USE_DONE_RUNS.format(n=int(n), files=int(files)))
+    else:
+        st.toast(msg.END_USE_DONE)
+    del st.query_params["ended"]
 rules = default_rules()
 # 설정에서 고른 모델. 고르지 않았으면 키가 있는 회사의 모델 (판정 규칙이 아니라 규칙 해시에는 들어가지 않음)
 model = ss.get("model") or default_model(rules.llm.model)
@@ -97,6 +111,37 @@ def _save_quota() -> None:
     if n > 0:
         write_env(QUOTA_ENV["pop"], str(n))
         ss.quota_saved = n
+
+
+def _end_use() -> None:
+    """«이용 마치기»: 서버를 켜 둔 채 다음 사람에게 넘길 때 이 화면을 비웁니다 (2026-11-11 여러 이용자 대책).
+
+    «새 질문»과 달리 내가 만든 보고서 목록, 올린 파일, 설정 선택까지 모두 비웁니다. 보고서 파일은 반출
+    신청 전일 수 있어 확인한 때만 지우고, 남기면 다음 사람이 첫 화면에서 «전에 만든 보고서» 안내를 봅니다.
+    AI·허브 키는 센터 담당자가 넣는 것이라 건드리지 않습니다.
+    """
+    with st.expander(msg.END_USE):
+        st.caption(msg.END_USE_NOTE)
+        mine = run_dirs(ss.get("my_runs", []))
+        delete = False
+        if mine:
+            st.caption(msg.END_USE_RUNS.format(n=len(mine)))
+            delete = st.checkbox(msg.END_USE_DELETE, key="end_use_delete")
+        if ss.get("center_folder"):  # 오름이 지우지 않는 것도 알림
+            st.caption(msg.LEAVE_CSV.format(path=ss.center_folder))
+        if st.button(msg.END_USE_GO, key="end_use_go", disabled=jobs.busy()):
+            files = remove_runs(mine) if delete else 0
+            ingest.clear_uploads()
+            for k in list(ss.keys()):
+                del ss[k]
+            # 상태만 지우면 칸의 값(재방문 코드, 스위치, 질문)은 브라우저에 남아 다음 사람에게 보임
+            # (2026-11-11 실제 서버에서 확인. 자동 시험에는 안 보임). 화면을 새로 열어 새 session으로 시작
+            done = f"{len(mine)}.{files}" if delete else "1"
+            st.html(
+                f"<script>window.location.replace(window.location.pathname + '?ended={done}')</script>",
+                unsafe_allow_javascript=True,
+            )
+            st.stop()
 
 
 def sidebar() -> None:
@@ -192,6 +237,7 @@ def sidebar() -> None:
             key="model",
             placeholder=msg.FORM_PICK,  # 기본값 «Choose an option»이 화면 읽기에 영어로 나왔음 (2026-11-08)
         )
+        _end_use()
         with st.expander(msg.CLEAR_RUNS):
             st.caption(msg.CLEAR_RUNS_CONFIRM)
             ok = st.checkbox(msg.CLEAR_RUNS_OK, key="clear_ok")  # «이번 결과 지우기»처럼 확인 뒤에만
