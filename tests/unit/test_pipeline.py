@@ -161,6 +161,22 @@ def test_가짜_사건_분포는_그림에만_쓴다(tmp_path):
     assert '"placebo_z":' not in (tmp_path / "p" / "run.json").read_text(encoding="utf-8")
 
 
+def test_키_지우기는_키만_지우고_다른_줄은_남긴다(tmp_path):
+    from oreum.config import read_env, remove_keys, saved_keys, write_env
+
+    env = tmp_path / ".env"
+    assert saved_keys(env) == [] and remove_keys(env) == 0  # 파일이 없어도 됨
+    assert not env.exists()
+    env.write_text("# 메모\nOTHER=1\n", encoding="utf-8")
+    write_env("ANTHROPIC_API_KEY", "abcd-test", env)
+    write_env("JEJU_HUB_KEY", "efgh-test", env)
+    write_env("JEJU_HUB_QUOTA_POP", "20000", env)
+    assert saved_keys(env) == ["ANTHROPIC_API_KEY", "JEJU_HUB_KEY"]
+    assert remove_keys(env) == 2
+    assert saved_keys(env) == [] and read_env("ANTHROPIC_API_KEY", env) is None
+    assert env.read_text(encoding="utf-8") == "# 메모\nOTHER=1\nJEJU_HUB_QUOTA_POP=20000\n"
+
+
 def test_설정에서_키를_저장한다(tmp_path):
     from oreum.config import read_env, write_env
 

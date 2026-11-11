@@ -430,6 +430,13 @@ CLEAR_RUNS_DONE = "파일 {n}개를 지웠습니다."
 SETTING_AI_KEY_SAVED = "저장된 키: {masked}"
 SETTING_AI_KEY_SAVE = "키 저장"
 SETTING_AI_KEY_DONE = "키를 이 PC의 오름 폴더(.env)에 저장했습니다. 화면에는 앞 4자리만 보입니다."
+# 센터 담당자가 PC를 반납하거나 넘길 때 (2026-11-11 여러 이용자 대책). 저장된 키가 있을 때만 보임
+KEYS_REMOVE_NOTE = (
+    "PC를 반납하거나 넘기기 전에, 이 PC에 저장된 키를 지웁니다. 지운 키는 다시 넣어야 쓸 수 있습니다."
+)
+KEYS_REMOVE_OK = "저장된 키 {n}개를 지워도 됩니다"
+KEYS_REMOVE_GO = "키 지우기"
+KEYS_REMOVE_DONE = "저장된 키 {n}개를 이 PC의 오름 폴더(.env)에서 지웠습니다."
 SETTING_MODEL = "AI 모델"
 SETTING_MODEL_OPTION = "{name}"  # 가격은 빼고 이름만 (2026-11-10 화면 점검). 키 여부는 뒤에 붙음
 REVISIT_FAIL = "재방문 코드를 불러오지 못했습니다: {why}"

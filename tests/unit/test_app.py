@@ -979,3 +979,32 @@ def test_이용_마치기는_AI_키를_건드리지_않는다():
     at = _start()
     at.button(key="end_use_go").click().run(timeout=30)
     assert read_env("JEJU_HUB_KEY") == "test-hub-key"
+
+
+def test_키_지우기는_확인한_뒤에만_저장된_키를_모두_지운다():
+    """센터 담당자가 PC를 반납하거나 넘길 때 (2026-11-11 여러 이용자 대책). 허브 한도 숫자는 남김."""
+    from oreum.config import read_env, write_env
+
+    write_env("OPENAI_API_KEY", "abcd-openai-test")
+    write_env("JEJU_HUB_KEY", "abcd-hub-test")
+    write_env("JEJU_HUB_QUOTA_POP", "20000")
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert at.sidebar.button(key="keys_remove_go").disabled  # 확인 전에는 잠김
+    assert msg.KEYS_REMOVE_OK.format(n=2) == at.sidebar.checkbox(key="keys_remove_ok").label
+    at.sidebar.checkbox(key="keys_remove_ok").check().run(timeout=30)
+    at.sidebar.button(key="keys_remove_go").click().run(timeout=30)
+    assert not at.exception
+    assert read_env("OPENAI_API_KEY") is None and read_env("JEJU_HUB_KEY") is None
+    assert read_env("JEJU_HUB_QUOTA_POP") == "20000"
+    saved = [c.value for c in at.sidebar.caption if "저장된 키" in c.value]
+    assert len(saved) == 3 and all("(없음)" in c for c in saved)  # 같은 화면에서 바로
+    assert any(msg.KEYS_REMOVE_DONE.format(n=2) in s.value for s in at.sidebar.success)
+    assert not [b for b in at.sidebar.button if b.key == "keys_remove_go"]  # 지울 키가 없으면 단추도 없음
+    at.run(timeout=30)
+    assert not at.sidebar.success  # 다른 걸 누르면 안내는 사라짐
+
+
+def test_저장된_키가_없으면_키_지우기가_보이지_않는다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert not [b for b in at.sidebar.button if b.key == "keys_remove_go"]
+    assert not [c for c in at.sidebar.checkbox if c.key == "keys_remove_ok"]

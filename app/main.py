@@ -21,7 +21,7 @@ from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
 from oreum import __version__  # noqa: E402
-from oreum.config import mask_key, read_env, write_env  # noqa: E402
+from oreum.config import mask_key, read_env, remove_keys, saved_keys, write_env  # noqa: E402
 from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
@@ -103,6 +103,18 @@ def _save_key(provider: str, name: str) -> None:
     write_env(name, value)
     ss[f"key_{provider}"] = ""
     ss.key_saved = provider
+
+
+def _remove_keys() -> None:
+    """«키 지우기» 콜백. 스크립트보다 먼저 돌아서 이번 화면부터 «저장된 키»·머리글·모델 목록이 바뀝니다.
+
+    «AI 모델» 칸은 고른 모델이 그대로면 브라우저가 전에 받은 글자(«… (키 있음)»)를 계속 보여 줌
+    (2026-11-11 실제 서버에서 확인. 자동 시험에는 안 보임). 고른 값을 다시 적어 새 글자를 내려보내게 함.
+    """
+    ss.keys_removed = remove_keys()
+    ss.keys_remove_ok = False
+    if "model" in ss:
+        ss.model = ss.model
 
 
 def _save_quota() -> None:
@@ -219,6 +231,18 @@ def sidebar() -> None:
             )
             if ss.get("quota_saved"):
                 st.success(msg.SETTING_HUB_QUOTA_DONE.format(n=ss.pop("quota_saved")))
+            # 키 지우기 (담당자용): «기록 지우기»처럼 확인 뒤에만. 지울 키가 없으면 보이지 않음
+            if n_keys := len(saved_keys()):
+                st.caption(msg.KEYS_REMOVE_NOTE)
+                ok = st.checkbox(msg.KEYS_REMOVE_OK.format(n=n_keys), key="keys_remove_ok")
+                st.button(
+                    msg.KEYS_REMOVE_GO,
+                    key="keys_remove_go",
+                    disabled=not ok or jobs.busy(),
+                    on_click=_remove_keys,
+                )
+            if ss.get("keys_removed"):
+                st.success(msg.KEYS_REMOVE_DONE.format(n=ss.pop("keys_removed")))
         options = model_options()
         models = list(options)
         default = default_model(default_rules().llm.model)
