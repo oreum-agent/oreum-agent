@@ -1008,3 +1008,26 @@ def test_저장된_키가_없으면_키_지우기가_보이지_않는다():
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
     assert not [b for b in at.sidebar.button if b.key == "keys_remove_go"]
     assert not [c for c in at.sidebar.checkbox if c.key == "keys_remove_ok"]
+
+
+def test_한글과_공백과_괄호가_든_경로에서도_읽고_보고서를_만든다(tmp_path, monkeypatch):
+    """요구사항 NFR-03. 2026-11-11 패키지를 «경로 시험 (1)» 폴더에 풀어 start.bat으로 켜고, 센터 CSV도
+    «센터 자료 (복사본)» 폴더에 두고 보고서까지 만들어 확인한 것을 시험으로 남김 (start.bat 자체는
+    Windows에서만 돌아 패키지 점검표 1번에서 손으로 봄)."""
+    import shutil
+
+    from oreum import pipeline
+    from oreum.config import SYNTHETIC_DIR
+
+    folder = tmp_path / "센터 자료 (복사본)"
+    shutil.copytree(SYNTHETIC_DIR / "center" / "1-19", folder)
+    runs = tmp_path / "오름 결과 (1)" / "runs"
+    monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
+    at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), folder)
+    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    assert not at.exception
+    (run_dir,) = runs.iterdir()
+    assert (run_dir / "report.docx").stat().st_size > 0
+    assert list((run_dir / "figures").glob("*.png"))
