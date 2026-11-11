@@ -28,6 +28,7 @@ KEY_NAMES = (
     "JEJU_HUB_QUOTA_BUS",
 )
 # 허브 하루 호출 한도는 키마다 달라(증량 승인 여부) PC마다 .env에 둠 (oreum.data.hub.daily_quota)
+SECRET_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "JEJU_HUB_KEY")  # 이 가운데 비밀인 것 («키 지우기»)
 
 
 def _env_path(env_path: Path | None) -> Path:
@@ -74,3 +75,27 @@ def write_env(name: str, value: str, env_path: Path | None = None) -> None:
     if value.strip():
         kept.append(f"{name}={value.strip()}")
     env_path.write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")
+
+
+def saved_keys(env_path: Path | None = None) -> list[str]:
+    """.env 파일에 값이 적혀 있는 키 이름 (환경 변수로만 있는 것은 오름이 지울 수 없어 세지 않음)."""
+    env_path = _env_path(env_path)
+    if not env_path.exists():
+        return []
+    found = set()
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key.strip() in SECRET_NAMES and value.strip().strip('"').strip("'"):
+            found.add(key.strip())
+    return [n for n in SECRET_NAMES if n in found]
+
+
+def remove_keys(env_path: Path | None = None) -> int:
+    """.env에서 AI·허브 키를 모두 지우고 지운 개수를 돌려줍니다 (설정 화면의 «키 지우기»).
+
+    센터 담당자가 PC를 반납하거나 넘길 때 씁니다. 허브 한도 숫자 같은 다른 줄은 그대로 둡니다.
+    """
+    names = saved_keys(env_path)
+    for name in names:
+        write_env(name, "", env_path)
+    return len(names)
