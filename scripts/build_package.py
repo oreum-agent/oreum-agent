@@ -187,6 +187,20 @@ def prune(out: Path, keep: int = KEEP) -> list[str]:
     return removed
 
 
+def verify(root: Path) -> list[str]:
+    """만든 패키지를 검사합니다 (scripts/check_package.py). 문제 목록, 없으면 빈 목록.
+
+    시험은 부품만 보고 만든 결과물은 보지 않아, 옛 안내 문구·하드링크·파일 감시 문제를 모두 사람이
+    패키지를 풀어 써 보다가 찾았음 (2026-11-11 설계 점검). 묶을 때마다 여기서 자동으로 봅니다.
+    """
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import check_package
+
+    return check_package.check_package(root)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--list", action="store_true", help="앱 부분 파일 목록만 출력")
@@ -225,7 +239,15 @@ def main() -> None:
     print("zip 만드는 중")
     zip_path = shutil.make_archive(str(args.out / name), "zip", root_dir=args.out, base_dir=name)
     size = Path(zip_path).stat().st_size / 1e6
-    print(f"→ {Path(zip_path).relative_to(ROOT)} ({size:.0f}MB)")
+    print("만든 패키지 검사 중 (파일, 화면 파일에 넣은 안내, 서버 띄워 보기)")
+    problems = verify(root)
+    if problems:  # 걸린 패키지는 넘기지 못하게 zip을 지움. 폴더는 살펴볼 수 있게 남김
+        Path(zip_path).unlink()
+        sys.exit(
+            f"패키지 검사에서 걸려 {Path(zip_path).name}을 지웠습니다 (폴더 {name}은 남김):\n"
+            + "\n".join(f"- {p}" for p in problems)
+        )
+    print(f"→ {Path(zip_path).relative_to(ROOT)} ({size:.0f}MB, 검사 통과)")
     for old in prune(args.out):
         print(f"오래된 패키지 지움: {old} (최근 {KEEP}개만 남김)")
 
