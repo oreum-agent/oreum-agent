@@ -20,7 +20,7 @@ import pandas as pd
 from oreum import __version__
 from oreum.analysis.effect import EffectInputError, Event, estimate_effect, estimate_staggered, falsify
 from oreum.analysis.robust import Variant, agreement, robustness
-from oreum.analysis.status import compute_anomaly, compute_status
+from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub
@@ -466,7 +466,12 @@ def analyze(
     if plan.kind in ("status", "islandwide"):
         start, end = plan.fetch_range.start, plan.fetch_range.end
     with clock("status"):
-        out.status = compute_status(panel, codes, start, end)
+        try:
+            out.status = compute_status(panel, codes, start, end)
+        except NoPeriodData:
+            # 전에는 «예상하지 못한 문제»로만 보였음: 필요한 달이 하나도 없는 폴더, 전년 파일만 받은 폴더
+            # (2026-11-11 A4를 화면에서 확인하다 발견)
+            raise NotReady("NO_PERIOD_DATA", msg.NO_PERIOD_DATA.format(start=start, end=end)) from None
         if out.effect is not None and out.effect.comparison:
             compare = [c.emd_cd for c in out.effect.comparison]
             out.compare_index = compute_status(panel, compare, start, end).index_series
