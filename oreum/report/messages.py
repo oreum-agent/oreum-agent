@@ -88,6 +88,31 @@ ASK_PURPOSE = "활용 목적"
 ASK_PURPOSES = ["논문·사업계획서", "현황자료", "영리 (가게 홍보 등)"]
 AGENT_LOG = "Agent 기록"
 ASK_FORM_FALLBACK = "AI가 계획을 마치지 못해 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
+# AI가 계획을 마치지 못한 까닭 (2026-11-11 설계 점검 B3: 전에는 키가 틀려도 인터넷이 막혀도 위 한 문장뿐).
+# 코드는 oreum.plan.loop.FormReason. 오류 원문(영어)은 화면에 내지 않음
+PLAN_FAIL = {
+    "LLM_AUTH": "AI 키가 맞지 않습니다. 설정 «AI·허브 키»에서 키를 다시 넣어 주세요.",
+    "LLM_OFFLINE": "AI 서버에 연결하지 못했습니다. 이 PC에서 인터넷이 막혀 있는지 확인해 주세요.",
+    "LLM_RATE": "AI 사용 한도를 넘었거나 키의 잔액이 부족합니다. 키를 발급한 계정을 확인해 주세요.",
+    "LLM_MODEL": "이 키로는 고른 AI 모델을 쓸 수 없습니다. 설정 «AI 모델»에서 다른 모델을 골라 주세요.",
+    "LLM_ERROR": "AI 서버에서 오류가 났습니다. 잠시 뒤 다시 해 주세요.",
+    "LLM_REFUSAL": "AI가 이 질문에는 계획을 세우지 않았습니다.",
+    "LLM_MAX_TOKENS": "AI의 답이 길어 중간에 끊겼습니다.",
+    "LIMIT_TIME": "AI가 정해진 시간({seconds}초) 안에 계획을 마치지 못했습니다.",
+    "LIMIT_TOOLS": "AI가 정해진 횟수 안에 계획을 마치지 못했습니다.",
+    "LIMIT_REVISIONS": "AI가 정해진 횟수 안에 계획을 마치지 못했습니다.",
+    "LIMIT_ASKS": "되묻기가 정해진 횟수를 넘었습니다.",
+    "NO_SUBMIT": "AI가 계획을 내놓지 않았습니다.",
+}
+ASK_FORM_FALLBACK_WHY = "{why} 입력 폼으로 이어갑니다. 판정 결과는 같습니다."
+
+
+def plan_fail_text(code: str | None, seconds: int) -> str:
+    """AI가 계획을 마치지 못했을 때 화면에 낼 문장 (까닭 + 폼으로 이어감). 모르는 코드면 까닭 없는 문장."""
+    why = PLAN_FAIL.get(code or "")
+    return ASK_FORM_FALLBACK_WHY.format(why=why.format(seconds=seconds)) if why else ASK_FORM_FALLBACK
+
+
 ASK_OTHER = "직접 입력"
 FORM_TITLE = "입력 폼"
 FORM_METRIC = "무엇을 볼까요? (데이터와 지표)"
@@ -341,6 +366,18 @@ MAKE_REPORT = "보고서 만들기"
 # 사용 AI 명시 (NFR-18): 화면 설명 카드 아래와 보고서 끝에 같은 문장
 EXPLAIN_BY_AI = "설명 문장을 쓴 AI: {model} (문장 속 숫자는 분석 결과와 대조했습니다)"
 EXPLAIN_BY_TEMPLATE = "설명 문장: 정해진 문장 틀로 썼습니다 (AI를 쓰지 않음)"
+# AI를 불렀지만 그 문장을 쓰지 못한 때의 까닭 (코드는 oreum.llm.explain의 reason)
+EXPLAIN_BY_TEMPLATE_WHY = "설명 문장: 정해진 문장 틀로 썼습니다 ({why})"
+EXPLAIN_FAIL = {
+    "LLM_AUTH": "AI 키가 맞지 않아 AI를 쓰지 못함",
+    "LLM_OFFLINE": "AI 서버에 연결하지 못함",
+    "LLM_RATE": "AI 사용 한도를 넘었거나 키의 잔액이 부족함",
+    "LLM_MODEL": "이 키로는 고른 AI 모델을 쓸 수 없음",
+    "LLM_ERROR": "AI 서버 오류",
+    "LLM_REFUSAL": "AI가 설명을 쓰지 않음",
+    "LLM_CHECK_FAILED": "AI가 쓴 문장이 숫자 대조를 통과하지 못해 쓰지 않음",
+    "LLM_WHITELIST": "AI에 보낼 수 없는 값이 있어 보내지 않음",
+}
 JUDGE_NO_AI = (
     "판정 숫자와 등급은 정해진 통계 규칙(rules.yaml)으로 계산했고, AI는 이 계산에 관여하지 않습니다."
 )

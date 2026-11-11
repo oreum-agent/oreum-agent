@@ -44,6 +44,27 @@ def _is_auth(e: Exception) -> bool:
     return type(e).__name__ in ("AuthenticationError", "PermissionDeniedError")
 
 
+# AI 호출이 실패한 까닭 (화면 문장은 oreum.report.messages의 PLAN_FAIL·EXPLAIN_FAIL).
+# 두 회사 SDK의 오류 클래스 이름이 같아 이름으로 가름 (SDK를 불러오지 않아도 됨). 오류 원문은 쓰지 않음
+_FAILURES = {
+    "AuthError": "LLM_AUTH",
+    "AuthenticationError": "LLM_AUTH",
+    "PermissionDeniedError": "LLM_AUTH",
+    "APIConnectionError": "LLM_OFFLINE",  # 시간 초과(APITimeoutError)는 이것의 하위 클래스
+    "APITimeoutError": "LLM_OFFLINE",
+    "RateLimitError": "LLM_RATE",  # 한도 초과. OpenAI는 잔액 부족도 이것으로 옴
+    "NotFoundError": "LLM_MODEL",  # 이 키로 쓸 수 없는 모델
+}
+
+
+def failure_code(e: Exception) -> str:
+    """오류 → 까닭 코드. 모르는 오류는 LLM_ERROR (AI를 켜지 않은 LLM_UNAVAILABLE과 구분)."""
+    for cls in type(e).__mro__:
+        if cls.__name__ in _FAILURES:
+            return _FAILURES[cls.__name__]
+    return "LLM_ERROR"
+
+
 class AnthropicConversation:
     def __init__(self, client: Any, model: str, effort: str, max_tokens: int, system: str, tools: list[dict]):
         self.client, self.model, self.effort, self.max_tokens = client, model, effort, max_tokens

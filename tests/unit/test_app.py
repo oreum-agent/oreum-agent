@@ -1031,3 +1031,31 @@ def test_한글과_공백과_괄호가_든_경로에서도_읽고_보고서를_�
     (run_dir,) = runs.iterdir()
     assert (run_dir / "report.docx").stat().st_size > 0
     assert list((run_dir / "figures").glob("*.png"))
+
+
+def test_AI_연결이_막히면_까닭을_알리고_폼으로_이어간다(monkeypatch):
+    """전에는 키가 틀려도 인터넷이 막혀도 «AI가 계획을 마치지 못해»뿐이었음 (2026-11-11 설계 점검 B3)."""
+
+    class APIConnectionError(Exception):
+        pass
+
+    class Fake:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **_):
+            raise APIConnectionError("Connection error.")
+
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: Fake())
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.text_area(key="question").set_value("방어축제 효과 있었어?")
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert not at.exception
+    warned = " ".join(w.value for w in at.warning)
+    assert msg.PLAN_FAIL["LLM_OFFLINE"] in warned and "입력 폼으로 이어갑니다" in warned
+    assert "Connection error" not in warned  # 오류 원문은 화면에 내지 않음
+    assert any(b.label == msg.FORM_SUBMIT for b in at.button)  # 폼으로 이어감
+    at.run(timeout=30)  # 다시 그려져도 남음 (전에는 작업이 끝나며 다시 그릴 때 사라져 한 번도 안 보였음)
+    assert msg.PLAN_FAIL["LLM_OFFLINE"] in " ".join(w.value for w in at.warning)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.step == "review" and "plan_fail" not in at.session_state  # 계획이 정해지면 끝

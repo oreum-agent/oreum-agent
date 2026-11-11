@@ -107,7 +107,9 @@ def _after_loop(res) -> None:
         if res.draft is not None:  # AI가 세우다 만 계획을 폼에 채워 이어서 고치게
             _fill_from_draft(res.draft, with_question=False)
         if ss.get("client") is not None:
-            st.warning(msg.ASK_FORM_FALLBACK)
+            # 여기서 바로 그리면 작업이 끝나며 화면을 다시 그릴 때 사라져 한 번도 보이지 않았음
+            # (2026-11-11 시험을 쓰다 확인). 남겨 두고 폼 위에 보임. 계획이 정해지면 지움 (views/state.py)
+            ss.plan_fail = msg.plan_fail_text(res.reason, ss.session.rules.plan.max_seconds)
 
 
 def _plan_job(job, box) -> None:
@@ -177,6 +179,8 @@ def ask_view(rules) -> None:
                 jobs.start("plan", answer=other)
         jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
+    if ss.get("plan_fail"):  # AI가 계획을 마치지 못한 까닭 (키, 인터넷, 한도 등)
+        st.warning(ss.plan_fail)
     form_view(rules, question)
 
 

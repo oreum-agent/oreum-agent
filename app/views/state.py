@@ -46,6 +46,7 @@ def set_plan(draft, check, *, step: str | None = "review", loaded: bool = False)
     loaded=True는 AI·폼이 아니라 불러온 계획: AI가 계획을 세운 기록도 지웁니다.
     """
     _drop_results()
+    ss.pop("plan_fail", None)  # «AI가 계획을 마치지 못했습니다» 안내는 계획이 정해지면 끝
     if loaded:
         for k in AI_TRACE:
             ss.pop(k, None)
@@ -57,5 +58,5 @@ def set_plan(draft, check, *, step: str | None = "review", loaded: bool = False)
 def drop_plan() -> None:
     """«계획 고치기»: 계획을 내려놓고 폼으로 돌아갑니다. ai_plan·keep_filters는 폼이 이어서 씁니다."""
     _drop_results()
-    for k in ("draft", "check", "loop", "session", "plan_seconds"):
+    for k in ("draft", "check", "loop", "session", "plan_seconds", "plan_fail"):
         ss.pop(k, None)

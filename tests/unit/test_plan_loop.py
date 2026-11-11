@@ -174,7 +174,7 @@ def test_되묻기가_8번을_넘으면_폼_모드():
 @pytest.mark.parametrize(
     ("responses", "reason"),
     [
-        ([RuntimeError("연결 끊김")], "LLM_UNAVAILABLE"),
+        ([RuntimeError("알 수 없는 오류")], "LLM_ERROR"),
         ([reply(stop="refusal")], "LLM_REFUSAL"),
         ([reply(stop="max_tokens")], "LLM_MAX_TOKENS"),
         ([reply(NS(type="text", text="좋아요"), stop="end_turn")] * 3, "NO_SUBMIT"),  # 재촉 2번 뒤
@@ -429,3 +429,50 @@ def test_고르지_않은_선택지의_지역은_확인된_것으로_보지_않�
     s.start("2024.11.28~12.1 방어축제 효과 있었어?")
     res = s.answer("한림이었어")
     assert any(p.code == "SAID_REGION" for p in res.check.problems)
+
+
+FAILURES = [
+    ("AuthenticationError", "LLM_AUTH"),
+    ("PermissionDeniedError", "LLM_AUTH"),
+    ("APIConnectionError", "LLM_OFFLINE"),
+    ("APITimeoutError", "LLM_OFFLINE"),
+    ("RateLimitError", "LLM_RATE"),
+    ("NotFoundError", "LLM_MODEL"),
+    ("InternalServerError", "LLM_ERROR"),
+    ("RuntimeError", "LLM_ERROR"),
+]
+
+
+@pytest.mark.parametrize(("name", "code"), FAILURES)
+def test_AI_호출이_실패하면_까닭을_가른다(name, code):
+    """전에는 키 오류 말고는 모두 «AI 없음»과 같은 코드였음 (2026-11-11 설계 점검 B3)."""
+    err = type(name, (Exception,), {})("자세한 내용")
+    res = session(FakeClient(err)).start("시험")
+    assert res.status == "form_mode" and res.reason == code
+
+
+def test_실제_SDK의_오류_이름으로도_가른다():
+    """가짜 이름이 아니라 설치된 SDK의 오류 클래스로 (하위 클래스 포함: 시간 초과는 연결 오류의 하위)."""
+    import anthropic
+    import openai
+
+    from oreum.llm.providers import failure_code
+
+    for sdk in (anthropic, openai):
+        assert issubclass(sdk.APITimeoutError, sdk.APIConnectionError)
+        for name, code in FAILURES[:7]:
+            cls = getattr(sdk, name)
+            assert failure_code(cls.__new__(cls)) == code, (sdk.__name__, name)
+
+
+def test_폼으로_넘기는_까닭마다_화면_문장이_있다():
+    """까닭 코드를 더하고 문장을 빠뜨리면 화면에 까닭 없이 «마치지 못해»만 나옴."""
+    from typing import get_args
+
+    from oreum.plan.loop import FormReason
+    from oreum.report import messages as msg
+
+    for code in get_args(FormReason):
+        if code != "LLM_UNAVAILABLE":  # AI를 켜지 않은 것: 실패가 아님
+            assert msg.plan_fail_text(code, seconds=60).strip(), code
+            assert "입력 폼으로 이어갑니다" in msg.plan_fail_text(code, seconds=60)

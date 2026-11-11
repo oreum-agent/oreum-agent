@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from oreum.data import bundle, refs
 from oreum.llm import load_prompt, provider_of, tool_descriptions
-from oreum.llm.providers import AnthropicConversation, AuthError, Provider, Step, conversation
+from oreum.llm.providers import AnthropicConversation, Provider, Step, conversation, failure_code
 from oreum.plan.check import plan_check
 from oreum.plan.form import draft_from_form
 from oreum.plan.mask import mask_numbers
@@ -166,7 +166,8 @@ MAX_NUDGES = (
     2  # 도구 없이 글로만 답할 때 재촉 횟수. 넘으면 폼 (전에는 1번이라 «카페 창업»에서 바로 폼으로 갔음)
 )
 FormReason = Literal[
-    "LLM_UNAVAILABLE", "LLM_AUTH", "LLM_REFUSAL", "LLM_MAX_TOKENS",
+    "LLM_UNAVAILABLE", "LLM_AUTH", "LLM_OFFLINE", "LLM_RATE", "LLM_MODEL", "LLM_ERROR",
+    "LLM_REFUSAL", "LLM_MAX_TOKENS",
     "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "LIMIT_ASKS", "NO_SUBMIT",
 ]  # fmt: skip
 MAX_ASKS = 8  # 되묻기 상한 (질문 하나에). 판정 규칙이 아니라 대화가 끝없이 이어지지 않게 하는 안전장치
@@ -336,10 +337,8 @@ class PlanSession:
     def _call(self) -> Step | str:
         try:
             step = self.conv.send()
-        except AuthError:
-            return "LLM_AUTH"
-        except Exception:  # 연결·한도·서버 오류 등 → 폼 모드 (판정에는 영향 없음)
-            return "LLM_UNAVAILABLE"
+        except Exception as e:  # 키·연결·한도·서버 오류 등 → 폼 모드 (판정에는 영향 없음). 까닭은 화면에 알림
+            return failure_code(e)
         self.result.llm_calls.append(
             LlmCall(
                 stage="plan", model=self.rules.llm.model, prompt_version=self.prompt_version,

@@ -119,7 +119,8 @@ def explain_source_text(ex: Explanation | None) -> str:
     from oreum.report import messages as msg
 
     if ex is None or ex.source != "llm":
-        return msg.EXPLAIN_BY_TEMPLATE
+        why = msg.EXPLAIN_FAIL.get(ex.reason or "") if ex else None  # AI를 부르다 실패했으면 까닭도
+        return msg.EXPLAIN_BY_TEMPLATE_WHY.format(why=why) if why else msg.EXPLAIN_BY_TEMPLATE
     calls = [c for c in ex.llm_calls if c.stage == "explain"]
     model = calls[-1].model if calls else ""
     name = model_options().get(model, {}).get("name", model) or "AI"
