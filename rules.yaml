@@ -13,7 +13,8 @@ small_sample:                  # 건수 칼럼 기준. count가 없는 지표(�
 windows:
   baseline_days: 56            # 사건 직전 8주 평균 = 100
   baseline_months: 6
-  corr_days: 182               # 비교 지역 상관 기간 (사건 전 6개월)
+  corr_days: 182               # 비교 지역을 고르는 기간 (사건 전 6개월). 이 기간의 지수 경로가 가까운 곳을 고름
+                               # (이름의 corr는 처음에 상관으로 골랐던 흔적. 상관은 화면에 참고로만 보임)
   corr_months: 12
   pretrend_days: 182           # 공간 경로 사전 추세 (주 평균 격차)
   pretrend_months: 12
@@ -22,7 +23,7 @@ windows:
   max_event_months: 12
 
 comparison:
-  top_k: 5                     # 상관 상위 5곳 평균
+  top_k: 5                     # 사건 전 지수 경로가 가장 가까운(차이 제곱평균이 작은) 5곳의 평균. 상관 순이 아님
   min_regions: 3               # 3곳 미만이면 판단 불가
   exclude_neighbors: true
 
