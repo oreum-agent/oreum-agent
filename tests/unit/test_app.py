@@ -919,3 +919,63 @@ def test_전에_만든_보고서를_그대로_두면_새_질문_뒤에도_다시
     at.button(key="old_runs_keep").click().run(timeout=30)
     next(x for x in at.sidebar.button if x.label == msg.NEW_QUESTION).click().run(timeout=30)
     assert not any("전에 만든 보고서" in w.value for w in at.warning)
+
+
+def _made_report():
+    """센터 포스 현황으로 보고서 하나를 만든 화면과 그 결과 폴더."""
+    from oreum import pipeline
+
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    at.run(timeout=30)
+    (name,) = at.session_state.my_runs
+    return at, pipeline.RUNS_DIR / name
+
+
+def test_이용_마치기는_화면을_비우고_보고서는_확인해야만_지운다():
+    """서버를 켜 둔 채 다음 사람에게 넘길 때 (2026-11-11 여러 이용자 대책). 확인 없이 누르면 파일은 남고,
+    다음 사람의 화면은 «전에 만든 보고서» 안내를 봄.
+
+    칸의 값(재방문 코드, 스위치)은 브라우저가 따로 들고 있어, 상태를 지운 뒤 화면을 새로 엶
+    (실제 서버에서만 보이는 문제라 여기서는 새로 여는 스크립트가 나갔는지만 봄)."""
+    at, run_dir = _made_report()
+    at.session_state.uploads["upload://x/a.csv"] = b"a"
+    store = at.session_state.uploads
+    at.button(key="end_use_go").click().run(timeout=30)
+    assert any("window.location.replace" in h.proto.body for h in at.sidebar.get("html"))
+    for k in ("draft", "check", "analysis", "render", "manifest", "my_runs", "center_folder", "uploads"):
+        assert k not in at.session_state, k  # 이 화면에 남은 것이 없음
+    assert store == {}  # 올린 파일도 비움
+    assert run_dir.is_dir()  # 지워도 된다고 하지 않았으므로 남김
+    nxt = AppTest.from_file(str(MAIN)).run(timeout=30)  # 새로 열린 화면 (다음 사람)
+    assert not [e for e in nxt.sidebar.expander if e.label.startswith(msg.PAST_RUNS.split(" (")[0])]
+    assert any("전에 만든 보고서 1건" in w.value for w in nxt.warning)
+
+
+def test_이용_마치기에서_확인하면_내가_만든_보고서만_지운다(tmp_path, monkeypatch):
+    other = _old_run(monkeypatch, tmp_path)  # 다른 사람이 만든 것
+    at, run_dir = _made_report()
+    assert msg.END_USE_RUNS.format(n=1) in " ".join(c.value for c in at.sidebar.caption)
+    at.checkbox(key="end_use_delete").check().run(timeout=30)
+    at.button(key="end_use_go").click().run(timeout=30)
+    assert "my_runs" not in at.session_state
+    assert not run_dir.exists() and other.is_dir()
+
+
+def test_이용_마치기_뒤_새로_열린_화면이_마쳤다고_알린다():
+    at = AppTest.from_file(str(MAIN))
+    at.query_params["ended"] = "1.5"
+    at.run(timeout=30)
+    assert [t.value for t in at.toast] == [msg.END_USE_DONE_RUNS.format(n=1, files=5)]
+    assert "ended" not in at.query_params
+
+
+def test_이용_마치기는_AI_키를_건드리지_않는다():
+    """키는 센터 담당자가 넣는 것이라 이용자가 바뀌어도 남김 (지우기는 따로)."""
+    from oreum.config import read_env, write_env
+
+    write_env("JEJU_HUB_KEY", "test-hub-key")
+    at = _start()
+    at.button(key="end_use_go").click().run(timeout=30)
+    assert read_env("JEJU_HUB_KEY") == "test-hub-key"

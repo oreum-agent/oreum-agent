@@ -294,6 +294,10 @@ def walk(seed: int, steps: int, tmp: Path, ai: bool | None = None, center: bool 
             except Exception as e:  # 시험 도구(AppTest) 쪽 오류는 앱 멈춤과 따로 적음
                 w.failure = f"시험 도구 오류: {type(e).__name__}: {e}"[:300]
                 return w
+            if (
+                "[end_use_go]" in name
+            ):  # «이용 마치기»는 브라우저 화면을 새로 엶 (새 session). 걷기도 새 화면으로
+                at = AppTest.from_file(str(MAIN), default_timeout=120).run()
             step = at.session_state["step"] if "step" in at.session_state else "ask"  # noqa: SIM401 (AppTest에는 get이 없음)
             w.visited[step] = w.visited.get(step, 0) + 1
             if (fail := _check(at, w)) is not None:
