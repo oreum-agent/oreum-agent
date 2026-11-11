@@ -535,6 +535,8 @@ def result_view(rules) -> None:
                 client=ss.get("client"),
                 timings={"plan": ss.plan_seconds} if ss.get("plan_seconds") else None,
             )
+            # 이 화면이 만든 것으로 적어 둠: 사이드바 목록과 첫 화면 «전에 만든 보고서»를 이것으로 가름
+            ss.my_runs = [*ss.get("my_runs", []), _run_dir(ss.render.files).name]
         except Exception:  # 영어 오류 화면 대신 한국어 한 줄. 자세한 건 서버 창에
             log.exception("보고서 만드는 중 예상하지 못한 오류")
             ss.report_error = msg.ERROR_UNEXPECTED.format(what="보고서 만들기")

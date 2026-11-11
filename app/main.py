@@ -20,12 +20,12 @@ from views import state, ui  # noqa: E402
 from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
-from oreum import __version__, pipeline  # noqa: E402
+from oreum import __version__  # noqa: E402
 from oreum.config import mask_key, read_env, write_env  # noqa: E402
 from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
-from oreum.pipeline import clear_runs, draft_from_revisit, list_runs, older_runs, remove_runs  # noqa: E402
+from oreum.pipeline import clear_runs, draft_from_revisit, list_runs, other_runs, remove_runs  # noqa: E402
 from oreum.plan.check import plan_check  # noqa: E402
 from oreum.report.revisit import RevisitCodeError, decode, format_code  # noqa: E402
 from oreum.rules import default_rules  # noqa: E402
@@ -62,10 +62,11 @@ def header() -> None:
 def _past_runs() -> None:
     """만든 보고서 (고도화 3): 같은 날 여러 분석을 해도 앞에서 보고서를 만든 계획으로 돌아갈 수 있게.
     보고서를 만들 때 생기는 run.json으로 목록을 만들므로, 분석만 한 것은 남지 않습니다.
-    이번에 켠 오름에서 만든 것만 보입니다 (앞 사람의 질문·판정이 보이지 않게, 2026-11-10).
+    이 화면(session)에서 만든 것만 보입니다: 서버를 켜 둔 채 사람이 바뀌어도 앞 사람의 질문·판정이
+    보이지 않게 (2026-11-11. 전에는 «오름을 켠 뒤 만든 것 전부»였음).
     단추는 «계획 다시 보기» 하나를 사이드바 폭 전체로 (두 칸이면 글자가 잘렸음, 2026-11-11 사용자 시험).
     docx는 runs 폴더에 그대로 있어, 다시 열 때는 탐색기로 엽니다."""
-    runs = list_runs(since=pipeline.LAUNCHED_AT)
+    runs = list_runs(only=ss.get("my_runs", []))
     if not runs:
         return
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
@@ -101,8 +102,9 @@ def _save_quota() -> None:
 def sidebar() -> None:
     with st.sidebar:
         if st.button(msg.NEW_QUESTION):
+            # 같은 사람이 이어서 쓰는 것이라, 내가 만든 보고서 목록과 «그대로 두기» 답은 남김
             for k in list(ss.keys()):
-                if k != "synthetic":
+                if k not in ("synthetic", "my_runs", "old_runs_kept"):
                     del ss[k]
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
@@ -198,14 +200,14 @@ def sidebar() -> None:
 
 
 def old_runs_notice() -> None:
-    """이번에 켠 오름 전에 만든 보고서가 남아 있으면 첫 화면에서 묻습니다 (2026-11-10).
+    """이 화면이 만들지 않은 보고서가 남아 있으면 첫 화면에서 묻습니다 (2026-11-10, 화면 기준은 11-11).
 
     같은 PC를 여러 사람이 쓰면 앞 사람의 결과가 남습니다. 저절로 지우면 반출 신청 전 파일을 잃을 수 있어,
     확인을 받은 뒤에만 지웁니다. «그대로 두기»는 이 브라우저 화면에서만 다시 묻지 않습니다.
     """
     if ss.step != "ask" or ss.get("old_runs_kept"):
         return
-    old = older_runs(pipeline.LAUNCHED_AT)
+    old = other_runs(ss.get("my_runs", []))
     if not old:
         return
     last = max(datetime.fromtimestamp(d.stat().st_mtime) for d in old)

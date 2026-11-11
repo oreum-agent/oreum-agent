@@ -376,21 +376,18 @@ def test_제주_전체는_빈_날이_있는_지역만_올해와_예년에서_빼
     assert any(n.startswith("제주 전체에서 뺀 지역: 추자면.") and "나머지 42곳" in n for n in a.notes)
 
 
-def test_목록은_이번에_켠_오름_것만_보이고_전_기록은_따로_찾아_지운다(tmp_path):
-    """같은 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 사이드바에 보였음 (2026-11-10)."""
-    import time
-    from datetime import datetime
-
-    from oreum.pipeline import list_runs, older_runs, remove_runs
+def test_목록은_내가_만든_것만_보이고_나머지는_따로_찾아_지운다(tmp_path):
+    """같은 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 사이드바에 보였음 (2026-11-10).
+    켠 시각이 아니라 «이 화면이 만든 것»으로 가름: 서버를 켜 둔 채 사람이 바뀌어도 같게 (2026-11-11)."""
+    from oreum.pipeline import list_runs, other_runs, remove_runs
 
     a = analyze(*planned(SINGLE), R, synthetic=True)
     finish(a, R, runs_dir=tmp_path, run_id="20261110-090000-aaaaaa")
-    time.sleep(0.05)  # Windows 시계는 약 16ms 단위라 연달아 찍으면 같은 시각이 됨
-    launched = datetime.now()
-    time.sleep(0.05)
     finish(a, R, runs_dir=tmp_path, run_id="20261110-100000-bbbbbb")
-    assert [r.run_id for r in list_runs(tmp_path, since=launched)] == ["20261110-100000-bbbbbb"]
-    old = older_runs(launched, tmp_path)
+    mine = ["20261110-100000-bbbbbb"]
+    assert [r.run_id for r in list_runs(tmp_path, only=mine)] == mine
+    assert list_runs(tmp_path, only=[]) == []  # 아직 아무것도 만들지 않은 화면
+    old = other_runs(mine, tmp_path)
     assert old == [tmp_path / "20261110-090000-aaaaaa"]
     assert remove_runs(old, tmp_path) > 0
     assert [r.run_id for r in list_runs(tmp_path)] == ["20261110-100000-bbbbbb"]  # 이번 것은 그대로

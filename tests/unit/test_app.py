@@ -702,9 +702,7 @@ def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
 
 
 def _old_run(monkeypatch, tmp_path):
-    """이번에 켠 오름 전에 만든 보고서 하나가 남은 상태."""
-    from datetime import datetime, timedelta
-
+    """다른 화면(앞 사람)이 만든 보고서 하나가 남은 상태."""
     from oreum import pipeline
     from oreum.plan.check import plan_check
     from oreum.plan.form import draft_from_form
@@ -718,8 +716,6 @@ def _old_run(monkeypatch, tmp_path):
     runs = tmp_path / "runs"
     monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
     pipeline.finish(pipeline.analyze(d, plan_check(d, rules), rules, synthetic=True), rules, run_id="old")
-    # Windows 시계는 같은 값을 연달아 줄 수 있어(약 16ms 단위) 켠 시각을 1초 뒤로 잡음
-    monkeypatch.setattr(pipeline, "LAUNCHED_AT", datetime.now() + timedelta(seconds=1))
     return runs / "old"
 
 
@@ -747,15 +743,10 @@ def test_전에_만든_보고서를_그대로_두면_파일은_남고_다시_묻
 def test_만든_보고서_목록은_계획_다시_보기_단추_하나와_끊기지_않는_코드(tmp_path, monkeypatch):
     """«보고서 열기»·«계획 다시 보기» 두 칸이라 글자가 잘렸고(«계획 다시 …»), 코드가 두 줄로 쪼개졌음
     (2026-11-11 사용자 시험). 단추 하나를 폭 전체로, 코드는 제 줄에 끊기지 않게."""
-    from datetime import datetime, timedelta
-
     old = _old_run(monkeypatch, tmp_path)  # 보고서 하나
-    from oreum import pipeline
-
-    monkeypatch.setattr(
-        pipeline, "LAUNCHED_AT", datetime.now() - timedelta(days=1)
-    )  # 이번 실행에 만든 것으로
-    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at = AppTest.from_file(str(MAIN))
+    at.session_state["my_runs"] = [old.name]  # 이 화면이 만든 것으로
+    at.run(timeout=30)
     (box,) = [e for e in at.sidebar.expander if e.label == msg.PAST_RUNS.format(n=1)]
     labels = [b.label for b in box.button]
     assert labels == [msg.PAST_PLAN]
@@ -896,3 +887,35 @@ def test_올린_파일은_화면마다_따로_보관한다():
     assert b.session_state.step == "review"
     assert a.session_state.uploads == {"upload://x/a.csv": b"a"}  # 나 화면이 계획을 세워도 남음
     assert not ingest._UPLOADS  # 화면 밖(프로세스 공용)에는 두지 않음
+
+
+def test_만든_보고서_목록은_그_화면에서_만든_것만_보인다():
+    """서버를 켜 둔 채 사람이 바뀌면(다른 브라우저 화면) 앞 사람이 만든 보고서 목록·재방문 코드가 보였음
+    (2026-11-11 두 화면으로 돌려 보다 발견). 다음 사람에게는 목록 대신 «전에 만든 보고서» 안내로 물음."""
+    head = msg.PAST_RUNS.split(" (")[0]
+
+    def listed(at):
+        return [e.label for e in at.sidebar.expander if e.label.startswith(head)]
+
+    a = _center_plan_checked(_start())
+    next(b for b in a.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in a.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    a.run(timeout=30)
+    assert listed(a) == [msg.PAST_RUNS.format(n=1)]
+    b = AppTest.from_file(str(MAIN)).run(timeout=30)  # 다음 사람의 화면
+    assert listed(b) == []
+    assert any("전에 만든 보고서 1건" in w.value for w in b.warning)
+    # 같은 사람이 «새 질문»을 눌러도 제 목록은 남고, 제가 만든 것을 «전에 만든 보고서»로 묻지 않음
+    next(x for x in a.sidebar.button if x.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert a.session_state.step == "ask"
+    assert listed(a) == [msg.PAST_RUNS.format(n=1)]
+    assert not any("전에 만든 보고서" in w.value for w in a.warning)
+
+
+def test_전에_만든_보고서를_그대로_두면_새_질문_뒤에도_다시_묻지_않는다(tmp_path, monkeypatch):
+    """«그대로 두기»는 이 화면에서 다시 묻지 않는다는 뜻인데, «새 질문»을 누를 때마다 다시 물었음."""
+    _old_run(monkeypatch, tmp_path)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.button(key="old_runs_keep").click().run(timeout=30)
+    next(x for x in at.sidebar.button if x.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert not any("전에 만든 보고서" in w.value for w in at.warning)

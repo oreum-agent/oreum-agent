@@ -10,7 +10,7 @@ import json
 import shutil
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -686,9 +686,6 @@ class PastRun:
 
 # 이 오름(서버)을 켠 시각. 사이드바 «만든 보고서»는 이 뒤에 만든 것만 보입니다 (2026-11-10).
 # 센터 PC를 여러 사람이 쓰면 앞 사람의 질문·판정이 다음 사람 화면에 보였음. 그 전 기록은 첫 화면에서 묻습니다.
-LAUNCHED_AT = datetime.now()
-
-
 def _runs(runs_dir: Path | None) -> Path:
     """부를 때 RUNS_DIR을 읽음.
     기본값으로 묶으면 시험이 바꾼 폴더를 못 봐서 실제 runs를 읽었음 (2026-11-10)."""
@@ -702,15 +699,24 @@ def _read_run(f: Path) -> RunRecord | None:
         return None
 
 
-def list_runs(runs_dir: Path | None = None, limit: int = 10, since: datetime | None = None) -> list[PastRun]:
-    """최근 실행 (새것부터). since를 주면 그 뒤에 만든 것만. 읽지 못하는 run.json은 건너뜁니다."""
+def list_runs(
+    runs_dir: Path | None = None, limit: int = 10, only: Iterable[str] | None = None
+) -> list[PastRun]:
+    """최근 실행 (새것부터). only를 주면 그 폴더 이름(run_id)만. 읽지 못하는 run.json은 건너뜁니다.
+
+    앱은 화면(session)이 만든 것만 넘깁니다. 전에는 «오름을 켠 뒤 만든 것 전부»여서, 서버를 켜 둔 채
+    사람이 바뀌면 앞 사람의 질문·판정·재방문 코드가 다음 사람 사이드바에 보였음 (2026-11-11).
+    """
+    mine = None if only is None else set(only)
     runs_dir = _runs(runs_dir)
     from oreum.report.render import VERDICT_KO
 
     out = []
     for f in sorted(runs_dir.glob("*/run.json"), reverse=True):
         rec = _read_run(f)
-        if rec is None or rec.plan is None or (since is not None and rec.created_at < since):
+        if mine is not None and f.parent.name not in mine:
+            continue
+        if rec is None or rec.plan is None:
             continue
         plan = PlanDraft.model_validate(rec.plan.model_dump(include=set(PlanDraft.model_fields)))
         if rec.effect is not None:
@@ -735,19 +741,14 @@ def list_runs(runs_dir: Path | None = None, limit: int = 10, since: datetime | N
     return out
 
 
-def older_runs(since: datetime, runs_dir: Path | None = None) -> list[Path]:
-    """since 전에 만든 실행 폴더 (첫 화면 «전에 만든 보고서» 안내용).
-    기록(run.json)을 못 읽는 폴더는 폴더 수정 시각으로 봅니다."""
+def other_runs(mine: Iterable[str], runs_dir: Path | None = None) -> list[Path]:
+    """mine(이 화면이 만든 폴더 이름)에 없는 실행 폴더 (첫 화면 «전에 만든 보고서» 안내용).
+    기록(run.json)을 못 읽는 폴더도 셉니다."""
     runs_dir = _runs(runs_dir)
     if not runs_dir.exists():
         return []
-    out = []
-    for d in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
-        rec = _read_run(d / "run.json")
-        when = rec.created_at if rec is not None else datetime.fromtimestamp(d.stat().st_mtime)
-        if when < since:
-            out.append(d)
-    return out
+    mine = set(mine)
+    return sorted(p for p in runs_dir.iterdir() if p.is_dir() and p.name not in mine)
 
 
 def remove_runs(dirs: list[Path], runs_dir: Path | None = None) -> int:
