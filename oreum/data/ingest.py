@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import io
 from datetime import date
@@ -43,26 +44,42 @@ def _norm(col: str) -> str:
 
 # 끌어다 놓은(업로드한) 파일은 디스크에 복사하지 않고 메모리에만 둡니다. 경로 자리에 «upload://해시/이름».
 UPLOAD_PREFIX = "upload://"
-_UPLOADS: dict[str, bytes] = {}
+_UPLOADS: dict[str, bytes] = {}  # 보관함을 정하지 않았을 때 쓰는 공용 자리 (시험·스크립트)
+_STORE: contextvars.ContextVar[dict[str, bytes] | None] = contextvars.ContextVar("uploads", default=None)
+
+
+def use_uploads(store: dict[str, bytes]) -> None:
+    """이 실행(스레드)이 쓸 올린 파일 보관함을 정합니다. 앱은 화면(session)마다 제 보관함을 넘깁니다.
+
+    공용 자리 하나에 두면 다른 브라우저 화면이 계획을 바꿀 때 내가 올린 파일이 지워졌음 (2026-11-11).
+    화면의 session_state에 든 dict를 넘기므로, 화면이 닫히면 파일도 함께 사라집니다.
+    """
+    _STORE.set(store)
+
+
+def _uploads() -> dict[str, bytes]:
+    store = _STORE.get()
+    return _UPLOADS if store is None else store
 
 
 def add_upload(name: str, data: bytes) -> str:
     """업로드한 파일을 메모리에 두고, 반입 기록의 path로 쓸 이름을 돌려줍니다 (같은 내용이면 같은 이름)."""
     key = f"{UPLOAD_PREFIX}{hashlib.sha256(data).hexdigest()[:16]}/{Path(name).name}"
-    _UPLOADS[key] = data
+    _uploads()[key] = data
     return key
 
 
 def clear_uploads() -> None:
-    _UPLOADS.clear()
+    _uploads().clear()
 
 
 def _bytes(path: str | Path) -> bytes:
     p = str(path)
     if p.startswith(UPLOAD_PREFIX):
-        if p not in _UPLOADS:
+        store = _uploads()
+        if p not in store:
             raise IngestError(f"{p.rsplit('/', 1)[-1]}: 올린 파일이 지워졌습니다. 다시 올려 주세요")
-        return _UPLOADS[p]
+        return store[p]
     return Path(path).read_bytes()
 
 
@@ -299,7 +316,7 @@ def map_unknown(
 
 def upload_path(name: str) -> str:
     """업로드한 파일 이름 → 메모리 경로 (가장 나중에 올린 것)."""
-    hits = [k for k in _UPLOADS if k.rsplit("/", 1)[-1] == name]
+    hits = [k for k in _uploads() if k.rsplit("/", 1)[-1] == name]
     if not hits:
         raise IngestError(f"{name}: 올린 파일이 지워졌습니다. 다시 올려 주세요")
     return hits[-1]

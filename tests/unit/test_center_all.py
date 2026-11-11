@@ -114,3 +114,36 @@ def test_판_경계에_걸친_현황은_두_판_파일을_이어_읽는다(tmp_p
     assert not a.errors and a.status is not None
     months = {p.date.strftime("%Y-%m") for p in a.status.level_series}
     assert len(months) == 12 and len(paths) == 24  # 전년 대비용 앞 12개월(2024년)도 받음
+
+
+def test_올린_파일_보관함을_바꾸면_다른_보관함은_건드리지_않는다():
+    """화면(session)마다 제 보관함을 쓰게 (use_uploads). 지우기·찾기 모두 지금 보관함 안에서만."""
+    import threading
+
+    from oreum.data import ingest
+    from oreum.data.ingest import IngestError, add_upload, clear_uploads, upload_path, use_uploads
+
+    mine, yours = {}, {}
+
+    def screen(store, name, out):
+        use_uploads(store)
+        out.append(add_upload(name, name.encode()))
+
+    keys: list[str] = []
+    for store, name in ((mine, "a.csv"), (yours, "b.csv")):
+        t = threading.Thread(target=screen, args=(store, name, keys))
+        t.start()
+        t.join()
+    assert list(mine) == [keys[0]] and list(yours) == [keys[1]]
+
+    def clear_mine():
+        use_uploads(mine)
+        clear_uploads()
+        with pytest.raises(IngestError):
+            upload_path("b.csv")  # 남의 보관함의 파일은 이름으로도 찾지 못함
+
+    t = threading.Thread(target=clear_mine)
+    t.start()
+    t.join()
+    assert not mine and list(yours) == [keys[1]]
+    assert not ingest._UPLOADS  # 보관함을 정한 화면은 공용 자리를 쓰지 않음
