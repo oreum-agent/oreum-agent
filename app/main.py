@@ -106,9 +106,15 @@ def _save_key(provider: str, name: str) -> None:
 
 
 def _remove_keys() -> None:
-    """«키 지우기» 콜백. 스크립트보다 먼저 돌아서 이번 화면부터 «저장된 키»·머리글·모델 목록이 바뀝니다."""
+    """«키 지우기» 콜백. 스크립트보다 먼저 돌아서 이번 화면부터 «저장된 키»·머리글·모델 목록이 바뀝니다.
+
+    «AI 모델» 칸은 고른 모델이 그대로면 브라우저가 전에 받은 글자(«… (키 있음)»)를 계속 보여 줌
+    (2026-11-11 실제 서버에서 확인. 자동 시험에는 안 보임). 고른 값을 다시 적어 새 글자를 내려보내게 함.
+    """
     ss.keys_removed = remove_keys()
     ss.keys_remove_ok = False
+    if "model" in ss:
+        ss.model = ss.model
 
 
 def _save_quota() -> None:
