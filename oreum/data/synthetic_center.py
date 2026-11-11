@@ -397,6 +397,14 @@ def _a5(folder, ds_id):
         _edit(p, lambda df: df.rename(columns=ko))
 
 
+def _a9(folder, ds_id):
+    """마지막 파일의 여덟 줄마다 값이 하나 더 붙음 (칸 수가 맞지 않는 줄: 읽을 때 버려짐)."""
+    p = _csvs(folder)[-1]
+    lines = p.read_text(encoding=CSV_ENC).split(NL)
+    out = [ln + ",9" if i and ln and i % 8 == 0 else ln for i, ln in enumerate(lines)]
+    p.write_bytes(NL.join(out).encode(CSV_ENC))
+
+
 def _a8(folder, ds_id):
     for p in _csvs(folder):
         p.write_bytes(p.read_text(encoding=CSV_ENC).encode("cp949"))
@@ -520,6 +528,7 @@ ANOMALIES = {  # 이름 → (설명, 기대, 메모·막힘 문구에 들어야 
     "A3_엑셀": ("엑셀 파일을 이름만 .csv로 바꿈", "note", "", _a3, "any"),
     "A4_탭구분": ("쉼표 대신 탭으로 구분", "silent", "", _a4, "any"),
     "A5_한글헤더": ("칼럼 이름이 명세의 한글 이름", "silent", "", _a5, "any"),
+    "A9_칸남는줄": ("몇 줄에 값이 하나 더 붙음 (칸 수가 맞지 않음)", "note", "칸 수가 맞지 않는", _a9, "any"),
     "A8_cp949": ("cp949(한글 윈도우) 인코딩", "silent", "", _a8, "any"),
     "B1_쉼표숫자": ("숫자에 천 단위 쉼표 «1,234»", "silent", "", _b1, "any"),
     "B2_결측": ("값 일부가 빈칸", "note", "비어 있는", _b2, "any"),

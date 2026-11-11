@@ -143,3 +143,21 @@ def test_시험_CSV는_엑셀에서_한글이_보이게_BOM을_붙인다(tmp_pat
     assert paths and all(p.read_bytes().startswith(b"\xef\xbb\xbf") for p in paths)
     m = profile_csv(tmp_path, plan, check)
     assert not m.unknown_files and not any(f.issues for f in m.files)
+
+
+def test_칸이_남는_줄은_세어_알리고_모자란_줄은_버리지_않는다(tmp_path):
+    """칸이 남는 줄은 읽을 때 버려지는데, 전에는 세지 않아 조용히 사라졌음 (2026-11-11 설계 점검 B4).
+    칸이 모자란 줄(끝이 잘린 줄)은 버려지지 않고 빈칸으로 읽혀, 값·날짜가 빈 행으로 따로 세어짐."""
+    from oreum.data.ingest import _read
+
+    p = tmp_path / "a.csv"
+    p.write_text("a,b,c\n1,2,3\n4,5,6,7\n8,9\n10,11,12\n13,14,15,16,17\n", encoding="utf-8")
+    df = _read(p, "utf-8")
+    assert df.attrs["bad_lines"] == 2  # 4칸, 5칸인 줄
+    assert df.values.tolist() == [["1", "2", "3"], ["8", "9", ""], ["10", "11", "12"]]
+    # 칼럼을 골라 읽을 때(받기 화면의 날짜 확인)는 pandas가 그 줄을 버리지 않아 셀 것이 없음
+    only_a = _read(p, "utf-8", usecols=lambda c: c == "a")
+    assert only_a.attrs["bad_lines"] == 0 and len(only_a) == 5
+    clean = tmp_path / "b.csv"
+    clean.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
+    assert _read(clean, "utf-8").attrs["bad_lines"] == 0
