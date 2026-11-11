@@ -804,3 +804,50 @@ def test_재방문_코드로_계획을_바꾸면_앞_계획의_센터_파일_확
     assert not any("확인" in s.value and "개월 중" in s.value for s in at.success)
     run = next(b for b in at.button if b.label in (msg.GET_RUN, msg.GET_RUN_PARTIAL))
     assert run.disabled  # 파일을 다시 확인하기 전에는 분석할 수 없음
+
+
+def _pos_status_plan(at, start, end, folder):
+    """센터 포스 데이터로 애월읍 현황 계획을 세우고, 받기 화면에서 폴더를 확인한 상태."""
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(start)
+    at.date_input[1].set_value(end)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    at.text_input(key="center_dir").set_value(str(folder)).run(timeout=30)
+    next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
+    return at
+
+
+def test_필요한_달의_파일이_하나도_없으면_분석_단추가_잠긴다():
+    """폴더에 CSV는 있는데 계획의 달이 하나도 없을 때 «받은 기간만으로 분석»이 열려 있었고,
+    누르면 «예상하지 못한 문제»로 끝났음 (2026-11-11 A4를 화면에서 확인하다 발견)."""
+    from oreum.config import SYNTHETIC_DIR
+
+    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023-01~2024-06이 필요
+    at = _pos_status_plan(_start(), date(2024, 1, 1), date(2024, 6, 30), SYNTHETIC_DIR / "center" / "1-19")
+    assert any("18개월 중 0개월 확인" in w.value for w in at.warning)
+    assert not any(b.label == msg.GET_RUN_PARTIAL for b in at.button)
+    assert next(b for b in at.button if b.label == msg.GET_RUN).disabled
+    assert any(msg.GET_NO_MONTHS in c.value for c in at.caption)
+
+
+def test_보는_기간의_파일이_없으면_까닭을_알린다(tmp_path):
+    """전년 파일만 받은 폴더: 확인된 달이 있어 단추는 열리지만 보는 기간에는 자료가 없음.
+    «예상하지 못한 문제» 대신 그 기간의 자료가 없다고 알림."""
+    import shutil
+
+    from oreum.config import SYNTHETIC_DIR
+
+    for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*_2025*"):
+        shutil.copy(f, tmp_path / f.name)
+    at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), tmp_path)
+    assert any("18개월 중 12개월 확인" in w.value for w in at.warning)
+    next(b for b in at.button if b.label == msg.GET_RUN_PARTIAL).click().run(timeout=60)
+    assert not at.exception
+    assert at.session_state.step == "get"
+    errors = " ".join(e.value for e in at.error)
+    assert "보는 기간" in errors and "2026-01-01" in errors and "2026-06-30)의 자료가 없습니다" in errors
+    assert "예상하지 못한" not in errors

@@ -181,6 +181,14 @@ def _back_button(key: str) -> None:
         st.rerun()
 
 
+def _months_done(draft, check, m) -> int:
+    """계획에 필요한 달 가운데 파일로 확인된 달 수 (받기 화면의 «n개월 중 m개월 확인»과 같은 셈)."""
+    return sum(
+        len(months) - len({i.month for i in m.missing if i.dataset_id == ds_id})
+        for ds_id, months in expected_months(draft, check).items()
+    )
+
+
 def get_view(rules) -> None:
     draft, check = ss.draft, ss.check
     _back_button("back_get")
@@ -205,8 +213,16 @@ def get_view(rules) -> None:
     partial = m is not None and bool(m.missing) and bool(m.files)
     label = msg.GET_RUN_PARTIAL if partial else msg.GET_RUN
     need_files = bool(check.files.manual) and not synthetic and (m is None or not m.files)
+    # 파일은 읽었는데 계획에 필요한 달이 하나도 없음: 눌러도 분석할 것이 없어 잠금
+    no_months = (
+        bool(check.files.manual) and not synthetic and not need_files and _months_done(draft, check, m) == 0
+    )
     if need_files:
         st.caption(msg.GET_NEED_FILES)
+    elif no_months:
+        label = msg.GET_RUN
+        st.caption(msg.GET_NO_MONTHS)
+        need_files = True
     if st.button(label, type="primary", disabled=need_files or jobs.busy()):
         jobs.start("analyze")
     if ss.pop("auto_run", False) and not need_files:  # 계획 확인에서 «이 계획으로 분석»을 누름

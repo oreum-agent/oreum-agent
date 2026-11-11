@@ -55,6 +55,10 @@ def _year_back(d: date, years: int) -> date:
     return (pd.Timestamp(d) - pd.DateOffset(years=years)).date()
 
 
+class NoPeriodData(ValueError):
+    """보는 기간에 자료가 한 칸도 없음. 분석 쪽(pipeline)이 «진행할 수 없습니다» 안내로 바꿉니다."""
+
+
 def compute_status(panel: pd.DataFrame, targets: list[str], start: date, end: date) -> StatusResult:
     """대상 지역 현황. 패널에 전년 자료가 있으면 증감률도 계산합니다."""
     period = _period_of(panel)
@@ -63,7 +67,7 @@ def compute_status(panel: pd.DataFrame, targets: list[str], start: date, end: da
     unit = w[targets].sum(axis=1, min_count=len(targets))
     cur = _range(unit, start, end).dropna()
     if cur.empty:
-        raise ValueError(f"패널에 {start}~{end} 자료가 없습니다")
+        raise NoPeriodData(f"패널에 {start}~{end} 자료가 없습니다")
 
     mean = cur.mean()
     index_series = [IndexPoint(date=d.date(), index=round(float(100 * v / mean), 4)) for d, v in cur.items()]
