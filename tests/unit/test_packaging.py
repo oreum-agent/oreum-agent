@@ -45,8 +45,45 @@ def test_lock은_uv_lock과_같은_버전이다():
     assert "pytest" not in lock and "ruff" not in lock  # 개발 도구는 빼고
 
 
-def test_실행기는_쓰이는_포트를_건너뛴다():
-    """예전엔 8501을 다른 프로그램이 쓰면 오름이 뜨지 않았음 (요구사항 NFR-03)."""
+def test_실행기는_쓰이는_포트를_건너뛴다(monkeypatch):
+    """예전엔 8501을 다른 프로그램이 쓰면 오름이 뜨지 않았음 (요구사항 NFR-03).
+
+    어느 포트가 막혔는지는 가짜로 정함. 전에는 진짜 포트 하나를 잡고 «그 옆 49개 중 하나는 비어 있다»고
+    봤는데, Windows가 100개씩 막아 둔 구간(Hyper-V 등의 제외 범위) 바로 앞 포트가 잡히면 옆이 모두
+    막혀 실패했음 (2026-11-11, 3만 번에 12번. 전체 시험에서 가끔 실패하던 원인).
+    """
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import launch
+
+    blocked = {8501: OSError("쓰는 중"), 8502: PermissionError("Windows가 막아 둔 구간")}
+    tried = []
+
+    class FakeSocket:
+        def __init__(self, *args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def bind(self, addr):
+            tried.append(addr)
+            if addr[1] in blocked:
+                raise blocked[addr[1]]
+
+    monkeypatch.setattr(launch.socket, "socket", FakeSocket)
+    assert launch.free_port(range(8501, 8511)) == 8503  # 쓰는 포트도, 막아 둔 포트도 건너뜀
+    assert tried == [("127.0.0.1", 8501), ("127.0.0.1", 8502), ("127.0.0.1", 8503)]  # 이 PC에서만, 차례로
+    assert launch.free_port(range(8501, 8503)) is None  # 모두 막혔으면 None
+
+
+def test_실행기는_진짜로_쓰이는_포트를_쓰인다고_본다():
+    """가짜가 아닌 진짜 소켓으로 한 번: 다른 프로그램이 잡은 포트는 비었다고 하지 않음.
+    잡힌 그 포트 하나만 물으므로 이 PC의 다른 포트 상태와 무관."""
     import socket
     import sys
 
@@ -56,9 +93,7 @@ def test_실행기는_쓰이는_포트를_건너뛴다():
     with socket.socket() as busy:
         busy.bind(("127.0.0.1", 0))
         taken = busy.getsockname()[1]
-        assert free_port(range(taken, taken + 1)) is None
-        got = free_port(range(taken, taken + 50))
-        assert got is not None and got != taken
+        assert free_port([taken]) is None
 
 
 def test_불러오는_중_화면과_실행기는_같은_포트와_오름_그림을_본다():
