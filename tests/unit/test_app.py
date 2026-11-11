@@ -851,3 +851,30 @@ def test_보는_기간의_파일이_없으면_까닭을_알린다(tmp_path):
     errors = " ".join(e.value for e in at.error)
     assert "보는 기간" in errors and "2026-01-01" in errors and "2026-06-30)의 자료가 없습니다" in errors
     assert "예상하지 못한" not in errors
+
+
+def test_다른_단계에_다녀와도_센터_폴더_칸이_남는다():
+    """폴더 칸은 받기 화면에서만 그려져, 계획 확인에 다녀오면 값이 사라졌음: 확인 결과는 남았는데 칸은
+    비어 있고, 계획을 바꾼 뒤에는 경로를 다시 적어야 했음 (2026-11-11 A4를 화면에서 확인하다 발견)."""
+    from oreum.config import SYNTHETIC_DIR
+
+    folder = str(SYNTHETIC_DIR / "center" / "1-19")
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.BACK_TO_PLAN).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
+    assert at.session_state.step == "get"
+    assert at.text_input(key="center_dir").value == folder
+
+
+def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
+    """«센터에서 내려받은 CSV 폴더(…)는 오름이 지우지 않습니다» 안내가 한 번도 나오지 않았음:
+    결과 화면에서는 폴더 칸이 그려지지 않아 그 값이 이미 사라진 뒤였음."""
+    from oreum.config import SYNTHETIC_DIR
+
+    folder = str(SYNTHETIC_DIR / "center" / "1-19")
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
+    at.run(timeout=30)  # 다시 그려져도 남음
+    assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
