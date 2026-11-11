@@ -31,7 +31,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from oreum.llm import make_client  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
 from oreum.spec import series_ids  # noqa: E402
@@ -152,9 +151,7 @@ def main() -> None:
         from oreum.pipeline import offline_check
 
         hub, extra = bundle.coverage(), offline_check(rules)
-    client = make_client()
-    if client is None:
-        sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
+    client = llm_opts.client(rules)
     cases = [json.loads(line) for line in CASES.open(encoding="utf-8")]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only]

@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from oreum.data import bundle  # noqa: E402
-from oreum.llm import make_client  # noqa: E402
 from oreum.pipeline import offline_check  # noqa: E402
 from oreum.plan.loop import PlanSession  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
@@ -117,10 +116,8 @@ def main() -> None:
     ap.add_argument("--only", nargs="*")
     llm_opts.add(ap)
     args = ap.parse_args()
-    client = make_client()
-    if client is None:
-        sys.exit(".env에 ANTHROPIC_API_KEY가 없습니다")
     rules, opt_tag = llm_opts.apply(load_rules(), args)
+    client = llm_opts.client(rules)
     today, coverage = date.today(), bundle.coverage()
     global SAID_CHECK
     SAID_CHECK = not args.no_said_check

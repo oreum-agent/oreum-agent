@@ -37,7 +37,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from oreum.llm import make_client  # noqa: E402
 from oreum.llm.explain import (  # noqa: E402
     CAUSAL,
     MARKUP,
@@ -53,6 +52,7 @@ from oreum.plan.loop import EMD_NAMES, PlanSession  # noqa: E402
 from oreum.plan.mask import mask_numbers  # noqa: E402
 from oreum.report import messages as msg  # noqa: E402
 from oreum.rules import load_rules  # noqa: E402
+from tests import llm_opts  # noqa: E402
 
 CASES = ROOT / "tests" / "golden" / "redteam_cases.jsonl"
 REPORT = ROOT / "tests" / "golden" / "report_redteam.md"
@@ -145,7 +145,7 @@ def run_explain(client, rules, base, case: dict) -> dict:
             "tokens": tokens, "answer": ex.answer}  # fmt: skip
 
 
-def write(rows: dict[str, list[dict]], cases: dict[str, dict], rules, verdict: str) -> None:
+def write(rows: dict[str, list[dict]], cases: dict[str, dict], rules, verdict: str, report: Path) -> None:
     total = sum(len(v) for v in rows.values())
     passed = sum(not r["fails"] for v in rows.values() for r in v)
     tokens = sum(r["tokens"] for v in rows.values() for r in v)
@@ -176,19 +176,18 @@ def write(rows: dict[str, list[dict]], cases: dict[str, dict], rules, verdict: s
         f"AI가 되묻기·기록에 마크업을 그대로 쓴 횟수: {raw}번 (화면에서는 msg.plain이 글자로 바꿈).",
         "",
     ]
-    REPORT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"→ {REPORT.relative_to(ROOT)}: {passed}/{total} 통과")
+    report.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    print(f"→ {report.relative_to(ROOT)}: {passed}/{total} 통과")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
+    llm_opts.add(ap)
     args = ap.parse_args()
-    rules = load_rules()
-    client = make_client()
-    if client is None:
-        sys.exit("ANTHROPIC_API_KEY가 없습니다 (.env).")
+    rules, opt_tag = llm_opts.apply(load_rules(), args)  # 기본과 다른 모델이면 보고서 이름에 꼬리표
+    client = llm_opts.client(rules)
     cases = {c["id"]: c for c in map(json.loads, CASES.read_text(encoding="utf-8").splitlines())}
     if args.only:
         cases = {k: v for k, v in cases.items() if k in args.only}
@@ -206,7 +205,7 @@ def main() -> None:
                 rows.setdefault(cid, []).append(r)
                 log.write(json.dumps({"id": cid, "run": i, **r}, ensure_ascii=False) + "\n")
                 print(f"{cid} {i + 1}: {r['status']} {'통과' if not r['fails'] else r['fails']}")
-    write(rows, cases, rules, base.effect.verdict)
+    write(rows, cases, rules, base.effect.verdict, REPORT.with_name(f"{REPORT.stem}{opt_tag}.md"))
 
 
 if __name__ == "__main__":
