@@ -45,3 +45,29 @@ def test_화면_문구는_가운뎃점이나_대시로_항목을_잇지_않는�
         and (" \u00b7 " in n.value or " \u2014 " in n.value)
     ]
     assert bad == []
+
+
+def test_시험은_이_PC의_실제_키를_읽지_않는다():
+    """키가 있는 개발 PC에서 화면 시험 16개가 건너뛰어졌음 (2026-11-11 설계 점검).
+    tests/conftest.py의 _no_real_env가 모든 시험에 빈 .env를 보여 줍니다."""
+    from oreum import config
+    from oreum.data.hub import hub_key
+    from oreum.llm import make_client
+
+    assert make_client() is None and make_client("openai") is None and hub_key() is None
+    assert all(config.read_env(name) is None for name in config.KEY_NAMES)
+
+
+def test_시험을_환경에_따라_건너뛰지_않는다():
+    """«키가 있으면 건너뜀» 한 줄이 복사되어 14곳이 됐고, 주 경로 시험이 개발 PC에서 돌지 않았음.
+    환경이 필요하면 건너뛰지 말고 시험 안에서 그 환경을 만듭니다 (conftest, monkeypatch)."""
+    from oreum.config import ROOT
+
+    bad = [
+        f"{f.relative_to(ROOT).as_posix()}:{i}"
+        for f in sorted((ROOT / "tests").rglob("*.py"))
+        if f.name != "test_conventions.py"
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+        if "skipif(" in line and ("make_client" in line or "read_env" in line or "environ" in line)
+    ]
+    assert bad == []
