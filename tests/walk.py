@@ -62,7 +62,7 @@ SKIP_KEYS = re.compile(r"^(open_|save_|past_doc_|key_)|^open_dir$|^allow_network
 def _skip_label(label: str) -> bool:
     from oreum.report import messages as msg
 
-    return label in {msg.CLEAR_RUNS_GO, msg.LEAVE_GO, msg.FILE_OPEN, msg.FOLDER_OPEN, msg.PAST_OPEN}
+    return label in {msg.CLEAR_RUNS_GO, msg.LEAVE_GO, msg.FILE_OPEN, msg.FOLDER_OPEN}
 
 
 class FakeLLM:
