@@ -22,7 +22,7 @@ from views.result import get_view, result_view  # noqa: E402
 
 from oreum import __version__, pipeline  # noqa: E402
 from oreum.config import mask_key, read_env, write_env  # noqa: E402
-from oreum.data import bundle  # noqa: E402
+from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
 from oreum.pipeline import clear_runs, draft_from_revisit, list_runs, older_runs, remove_runs  # noqa: E402
@@ -33,6 +33,8 @@ from oreum.rules import default_rules  # noqa: E402
 _loading.empty()
 ss = st.session_state
 ss.setdefault("step", "ask")
+# 끌어다 놓은 파일은 이 화면(session)의 보관함에만 둠: 다른 브라우저 화면과 섞이지 않고, 화면이 닫히면 사라짐
+ingest.use_uploads(ss.setdefault("uploads", {}))
 rules = default_rules()
 # 설정에서 고른 모델. 고르지 않았으면 키가 있는 회사의 모델 (판정 규칙이 아니라 규칙 해시에는 들어가지 않음)
 model = ss.get("model") or default_model(rules.llm.model)

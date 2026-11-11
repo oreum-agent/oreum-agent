@@ -878,3 +878,21 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
     at.run(timeout=30)  # 다시 그려져도 남음
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
+
+
+def test_올린_파일은_화면마다_따로_보관한다():
+    """올린 파일을 프로세스 한 곳에 두어, 다른 브라우저 화면이 계획을 세우면 내가 올린 파일이 지워졌음
+    (2026-11-11 «이용 마치기»를 만들기 전에 두 화면으로 돌려 보다 발견). 화면(session)마다 따로 둠."""
+    from oreum.data import ingest
+
+    a, b = _start(), _start()
+    assert a.session_state.uploads is not b.session_state.uploads
+    a.session_state.uploads["upload://x/a.csv"] = b"a"  # 가 화면이 올린 파일
+    pos = next(o for o in b.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    b.selectbox[0].set_value(pos)
+    b.radio(key="f_kind").set_value("status").run(timeout=30)
+    b.multiselect[0].set_value(["애월읍"])
+    next(x for x in b.button if x.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert b.session_state.step == "review"
+    assert a.session_state.uploads == {"upload://x/a.csv": b"a"}  # 나 화면이 계획을 세워도 남음
+    assert not ingest._UPLOADS  # 화면 밖(프로세스 공용)에는 두지 않음
