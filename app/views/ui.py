@@ -56,6 +56,9 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .or-verdict b {font-size: 1.15rem; font-weight: 600; line-height: 1.4;}
 /* 입력칸 아래 Streamlit 영어 안내(«Press Enter to apply» 등)는 통째로 가림 */
 [data-testid="InputInstructions"] {display: none;}
+/* 표·그림에 마우스를 올리면 뜨는 도구 단추(«Download as CSV», «Search», «Fullscreen» 등)는 설명이 영어이고
+   CSS로 바꿀 수 없어 통째로 가림. 조회표는 화면의 내려받기 단추로 받음 (2026-11-12) */
+[data-testid="stElementToolbar"] {display: none;}
 .or-hint {font-size: 0.85rem; color: #5F635F; margin-right: 2px;}
 .st-key-or_hero {background: #F2F7F5; border-radius: 0.75rem; padding: 1.1rem 1.25rem;}
 .st-key-or_hero [data-testid="stMetric"] {background: #FFFFFF;}
