@@ -37,7 +37,6 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .stButton button[kind="tertiary"] {border: 1px solid #E3E5E1; border-radius: 999px; padding: 2px 14px;
                                     background: #F6F7F5; font-size: 0.85rem; min-height: 0;}
 .stButton button[kind="tertiary"]:hover {border-color: #0F6E56; color: #0F6E56;}
-[data-testid="stVerticalBlockBorderWrapper"] {background: #FFFFFF;}
 [data-testid="stSidebar"] h3 {font-size: 0.95rem; color: #5F635F;}
 .or-head {display: flex; align-items: center; gap: 12px; margin-bottom: 0.4rem;}
 .or-logo {width: 40px; height: 40px; border-radius: 10px; background: #0F6E56;
@@ -55,6 +54,7 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
            border-radius: 999px; margin-right: 10px;}
 .or-verdict {display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0.2rem 0 0.6rem;}
 .or-verdict b {font-size: 1.15rem; font-weight: 600; line-height: 1.4;}
+/* 입력칸 아래 Streamlit 영어 안내(«Press Enter to apply» 등)는 통째로 가림 */
 [data-testid="InputInstructions"] {display: none;}
 .or-hint {font-size: 0.85rem; color: #5F635F; margin-right: 2px;}
 .st-key-or_hero {background: #F2F7F5; border-radius: 0.75rem; padding: 1.1rem 1.25rem;}
@@ -71,12 +71,6 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 [data-testid="stFileUploaderDropzoneInstructions"] * {display: none;}
 [data-testid="stFileUploaderDropzoneInstructions"]::after
   {content: "파일 하나당 1GB까지 · CSV"; font-size: 0.8rem; color: #5F635F;}
-/* 입력칸의 Streamlit 영어 안내(«Press Enter to apply», «… to submit form»)를 한국어로 (2026-11-10).
-   양식(form)은 사이드바의 재방문 코드 칸 하나뿐 */
-[data-testid="InputInstructions"] span {font-size: 0;}
-[data-testid="InputInstructions"] span::after {content: "Enter로 적용"; font-size: 0.75rem;}
-[data-testid="stTextArea"] [data-testid="InputInstructions"] span::after {content: "Ctrl+Enter로 적용";}
-[data-testid="stForm"] [data-testid="InputInstructions"] span::after {content: "Enter로 불러오기";}
 /* 키보드 Tab을 누르면 왼쪽 위에 뜨는 Streamlit 영어 링크 «Skip to main content»를 한국어로
    (2026-11-10 패키지 점검 ①) */
 [data-testid="stSkipToContent"] {font-size: 0;}
