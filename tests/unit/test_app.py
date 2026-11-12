@@ -1059,3 +1059,59 @@ def test_AI_연결이_막히면_까닭을_알리고_폼으로_이어간다(monke
     assert msg.PLAN_FAIL["LLM_OFFLINE"] in " ".join(w.value for w in at.warning)
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     assert at.session_state.step == "review" and "plan_fail" not in at.session_state  # 계획이 정해지면 끝
+
+
+def _streamlit_names_in_our_css() -> set[str]:
+    """오름의 CSS·스크립트가 기대는 Streamlit 내부 이름 (data-testid 값과 .st로 시작하는 클래스)."""
+    import re
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
+    src = ui.CSS + "".join(
+        (MAIN.parents[1] / "packaging" / f).read_text(encoding="utf-8")
+        for f in ("first_load.css", "server_closed.js", "loading.html")
+    )
+    names = set(re.findall(r"data-testid=[\"']([^\"']+)[\"']", src))
+    names |= set(re.findall(r"\.(st[A-Z][A-Za-z]+|block-container)\b", ui.CSS))
+    return names
+
+
+def test_CSS가_기대는_Streamlit_내부_이름이_지금_화면_파일에_있다():
+    """Streamlit이 이름을 바꾸면 CSS 규칙이 말없이 죽음. stVerticalBlockBorderWrapper 규칙이 그렇게 죽었음
+    (2026-11-11 설계 점검 B1: 내부 이름 15종에 잡는 시험은 1개뿐). 설치된 Streamlit의 화면 파일과 대조함.
+    «stBaseButton-secondary»처럼 화면 파일이 이어 붙여 만드는 이름은 앞부분(stBaseButton-)으로 찾음."""
+    import streamlit
+
+    bundle = "".join(
+        f.read_text(encoding="utf-8", errors="ignore")
+        for f in (Path(streamlit.__file__).parent / "static" / "static" / "js").glob("*.js")
+    )
+    names = _streamlit_names_in_our_css()
+    assert len(names) >= 10, names  # 뽑는 식이 깨져 빈 목록으로 통과하지 않게
+    gone = sorted(
+        n for n in names if n not in bundle and not ("-" in n and n.rsplit("-", 1)[0] + "-${" in bundle)
+    )
+    assert not gone, f"Streamlit {streamlit.__version__} 화면 파일에 없는 이름: {gone}"
+
+
+def test_통째로_가린_부품에_딸린_CSS_규칙을_두지_않는다():
+    """«InputInstructions»를 display: none으로 가려 놓고(2026-11-05), 그 안의 영어 안내를 한국어로 바꾸는 규칙
+    4줄을 뒤에 더해(2026-11-10) 아무 일도 하지 않는 규칙이 남아 있었음 (실제 서버에서 확인: 늘 가려짐)."""
+    import re
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", ui.CSS.split("<style>")[1])
+    hidden = [
+        sel.strip()
+        for sel, body in rules
+        if re.fullmatch(r"\[data-testid=\"\w+\"\]", sel.split("*/")[-1].strip()) and "display: none" in body
+    ]
+    hidden = [h.split("*/")[-1].strip() for h in hidden]
+    assert '[data-testid="InputInstructions"]' in hidden
+    dead = [sel.strip() for sel, _ in rules for h in hidden if h in sel and sel.split("*/")[-1].strip() != h]
+    assert not dead, dead
