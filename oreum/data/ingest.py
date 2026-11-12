@@ -153,12 +153,16 @@ def _read(
 
     칸이 남는 줄(헤더보다 값이 많음)은 읽지 못해 버리고, 그 줄 수를 df.attrs["bad_lines"]에 남깁니다
     (전에는 세지 않아 조용히 사라졌음, 2026-11-11 설계 점검 B4). 칸이 모자란 줄(끝이 잘린 줄)은 버리지 않고
-    빈칸으로 읽어, 뒤에서 값·날짜가 빈 행으로 세어집니다. 빈칸은 빈 문자열로 둡니다."""
+    빈칸으로 읽어, 뒤에서 값·날짜가 빈 행으로 세어집니다. 빈칸은 빈 문자열로 둡니다.
+
+    index_col=False: 첫 자료 줄의 칸이 머리글보다 많으면 pandas가 첫 칸을 줄 이름으로 짐작해 모든 칼럼을
+    한 칸씩 밀어 읽으므로 그 짐작을 끕니다 (2026-11-12, 줄 끝마다 쉼표가 붙은 파일을 통째로 못 읽었음).
+    알고 남긴 것: 첫 자료 줄만 넘치면 그 줄은 버리지 않고 넘친 칸만 잘라 읽습니다 (파일당 한 줄)."""
     with warnings.catch_warnings(record=True) as caught:  # pandas는 버린 줄을 경고로만 알림
         warnings.simplefilter("always", pd.errors.ParserWarning)
         df = pd.read_csv(
             io.BytesIO(_bytes(path)), encoding=encoding, dtype=str, usecols=usecols, sep=sep,
-            on_bad_lines="warn", keep_default_na=False,
+            on_bad_lines="warn", keep_default_na=False, index_col=False,
         )  # fmt: skip
     bad = sum(
         str(w.message).count("Skipping line")
