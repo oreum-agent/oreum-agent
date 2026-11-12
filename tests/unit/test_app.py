@@ -1115,3 +1115,15 @@ def test_통째로_가린_부품에_딸린_CSS_규칙을_두지_않는다():
     assert '[data-testid="InputInstructions"]' in hidden
     dead = [sel.strip() for sel, _ in rules for h in hidden if h in sel and sel.split("*/")[-1].strip() != h]
     assert not dead, dead
+
+
+def test_표와_그림의_영어_도구_단추를_가린다():
+    """표·그림에 마우스를 올리면 «Show/hide columns», «Download as CSV», «Search», «Fullscreen»이 영어로 떴음
+    (2026-11-12 실측). CSS로는 그 글자를 바꿀 수 없어 도구 막대를 통째로 가림. 조회표는 화면의 내려받기
+    단추로 받음. Streamlit이 이 이름을 바꾸면 «내부 이름» 시험이 잡음."""
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
+    assert '[data-testid="stElementToolbar"] {display: none;}' in ui.CSS
