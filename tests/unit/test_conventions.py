@@ -125,3 +125,34 @@ def test_사용설명서가_부르는_화면_이름이_실제_화면에_있다()
     assert names >= MANUAL_NOT_ON_SCREEN, MANUAL_NOT_ON_SCREEN - names  # 안 쓰는 예외는 지움
     missing = sorted(n for n in names - MANUAL_NOT_ON_SCREEN if n.strip("… ") not in src)
     assert not missing, missing
+
+
+# 화면 문구가 «»로 적었지만 화면의 이름이 아닌 것 (꼴을 보여 주는 예시)
+MESSAGE_QUOTES_NOT_NAMES = {
+    "고칠 것 있음 (날짜 확인 필요), 주의 (영리 목적 반출 제한)",
+    "진행할 수 없습니다: 이유. 허브 사정. 할 수 있는 일…",
+}
+
+
+def test_화면_문구가_부르는_화면_이름이_실제_화면에_있다():
+    """설정 칸 도움말이 «한도를 넘습니다» 안내를 따른다고 했는데 그런 문장은 화면에 없었음 (2026-11-12).
+    문구가 «»로 부른 말이 «» 밖의 글자(실제 단추·칸·안내)로도 있는지 봄."""
+    kinds = (".py", ".md", ".yaml", ".bat", ".txt", ".html", ".js", ".css")
+    src = "".join(
+        _read(p) for d in ("oreum", "app", "packaging") for p in (ROOT / d).rglob("*") if p.suffix in kinds
+    )
+    bare = re.sub(r"«[^»]*»", "", src)  # 다른 문구가 «»로 부른 것은 근거가 아님
+    text = _read(ROOT / "oreum" / "report" / "messages.py")
+    code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
+    names = set(re.findall(r"«([^»{}]+)»", code))
+    assert len(names) >= 20, len(names)  # 뽑는 식이 깨져 빈 목록으로 통과하지 않게
+    assert names >= MESSAGE_QUOTES_NOT_NAMES, MESSAGE_QUOTES_NOT_NAMES - names  # 안 쓰는 예외는 지움
+    missing = sorted(n for n in names - MESSAGE_QUOTES_NOT_NAMES if n.strip("… ") not in bare)
+    assert not missing, missing
+
+
+def test_설정_칸을_부르는_안내는_칸_이름_상수를_쓴다():
+    """«허브 하루 호출 한도»로 불렀는데 칸 이름은 «허브 하루 호출 한도 (유동인구)»였음 (2026-11-12)."""
+    from oreum.report import messages as msg
+
+    assert f"«{msg.SETTING_HUB_QUOTA}»" in msg.HUB_OVER_DAILY
