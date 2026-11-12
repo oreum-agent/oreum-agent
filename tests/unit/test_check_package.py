@@ -28,6 +28,12 @@ cp = _load("check_package")
 bp = _load("build_package")
 
 
+@pytest.fixture(autouse=True)
+def _bat을_실제로_돌리지_않는다(monkeypatch):
+    """start.bat을 실제로 돌리면 이 PC의 브라우저에 탭이 열림. 시험에서는 부르는지만 봄."""
+    monkeypatch.setattr(cp, "bat_problems", lambda root: [])
+
+
 @pytest.fixture
 def package(tmp_path) -> Path:
     """검사에 걸리지 않는 가장 작은 가짜 패키지 (python.exe 등은 빈 파일)."""
@@ -134,3 +140,36 @@ def test_묶기는_검사에서_걸리면_zip을_지우고_멈춘다(tmp_path, m
         bp.main()
     assert "가짜 문제" in str(stop.value) and "지웠습니다" in str(stop.value)
     assert not list(out.glob("*.zip")) and (out / "oreum-0.1").is_dir()
+
+
+GUIDE = "[오름] python 폴더가 없습니다.\n[오름] 아무 키나 누르면 이 창이 닫힙니다.\n"
+
+
+def test_python_폴더가_없을_때_안내가_그대로_나오고_1로_끝나면_걸리지_않는다():
+    assert cp.missing_python_verdict(1, GUIDE.replace("\n", "\r\n").encode("utf-8"), b"", GUIDE) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "stdout", "want"),
+    [
+        (0, GUIDE.encode("utf-8"), "종료 코드가 1이 아닙니다"),
+        (1, GUIDE.encode("cp949"), "한국어 안내가 그대로 나오지 않습니다"),  # 글자가 깨져 나옴
+        (1, b"", "한국어 안내가 그대로 나오지 않습니다"),
+        (1, GUIDE.encode("utf-8") + "'치하는' is not recognized as an internal".encode(), "cmd 오류"),
+        (1, GUIDE.encode("utf-8") + "'x'은(는) 내부 또는 외부 명령".encode(), "cmd 오류"),
+    ],
+)
+def test_python_폴더가_없을_때_start_bat_결과가_어긋나면_걸린다(code, stdout, want):
+    """start.bat에 한글 줄이 있어 cmd가 줄을 잘못 읽었음 (2026-11-10). 실제 실행 결과의 판정만 봄:
+    실제로 돌리는 것은 Windows에서 패키지를 묶을 때 (bat_missing_python_problems)."""
+    assert any(want in p for p in cp.missing_python_verdict(code, stdout, b"", GUIDE))
+
+
+def test_start_bat은_서버가_뜬_패키지에서만_돌리고_끌_수_있다(package, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cp, "bat_problems", lambda root: calls.append(root) or ["bat 문제"])
+    monkeypatch.setattr(cp, "run_problems", lambda root: (["서버 문제"], None))
+    assert cp.check_package(package) == ["서버 문제"] and not calls  # 서버가 안 뜨면 돌리지 않음
+    monkeypatch.setattr(cp, "run_problems", lambda root: ([], 1.0))
+    assert cp.check_package(package, bat=False) == [] and not calls
+    assert cp.check_package(package) == ["bat 문제"] and calls == [package.resolve()]
