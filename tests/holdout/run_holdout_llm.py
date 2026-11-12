@@ -16,7 +16,7 @@
 - cannot: 제출하지 않고 ask_user로 할 수 없다는 뜻을 알려야 통과.
 같은 문항을 --runs번 돌려 회차별 통과율과 흔들림(최고 - 최저)을 적습니다.
 
-실행: uv run python tests/holdout/run_holdout_llm.py --runs 3 [--set 2]   (리포트: report[2]_<프롬프트>.md)
+실행: uv run python tests/holdout/run_holdout_llm.py --runs 3 [--set 2|3]  (리포트: report[2|3]_<프롬프트>.md)
 """
 
 from __future__ import annotations
@@ -164,7 +164,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--only", nargs="*")
-    ap.add_argument("--set", default="1", help="1: cases.jsonl (H-), 2: cases2.jsonl (S-)")
+    ap.add_argument("--set", default="1", help="1: cases.jsonl (H-), 2: cases2.jsonl (S-), 3: cases3 (T-)")
     llm_opts.add(ap)
     args = ap.parse_args()
     rules, opt_tag = llm_opts.apply(load_rules(), args)
