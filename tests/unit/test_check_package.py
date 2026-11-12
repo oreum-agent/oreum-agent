@@ -173,3 +173,16 @@ def test_start_bat은_서버가_뜬_패키지에서만_돌리고_끌_수_있다(
     monkeypatch.setattr(cp, "run_problems", lambda root: ([], 1.0))
     assert cp.check_package(package, bat=False) == [] and not calls
     assert cp.check_package(package) == ["bat 문제"] and calls == [package.resolve()]
+
+
+def test_패키지_안_경로가_너무_길면_걸린다(package):
+    """zip을 125자 폴더에 풀다 일부 파일이 안 풀렸음 (2026-11-12). 의존 패키지를 올려 경로가 모르는 새
+    길어지면 조금만 깊은 폴더에서도 같은 일이 남. (시험에서 실제로 긴 폴더를 만들면 시험이 그 한도에
+    걸리므로 기준을 낮춰 봄.)"""
+    assert cp.static_problems(package) == []
+    n, rel = cp.longest_inner_path(package)
+    assert rel.startswith("oreum-9.9/") and n == len(rel) and (package.parent / rel).exists()
+    assert n == max(len(f"oreum-9.9/{name}") for name in cp.NEED)
+    problems = cp.path_problems(package, limit=n - 1)
+    assert len(problems) == 1 and f"{n}자" in problems[0] and f"{259 - 1 - n}자를 넘으면" in problems[0]
+    assert rel in problems[0]
