@@ -492,7 +492,7 @@ td.num, th.num { text-align: right; }
     const seq = {
       bang: [
         ['tool', 'estimate_effect', '소표본 읍면동 2곳 제외(승차 일평균 30 미만). 공간 가짜 사건 38곳 → 공간 검정 경로 확정'],
-        ['tool', 'estimate_effect', '비교 지역: 인접(안덕면·한경면) 제외 후 사건 전 6개월 상관 상위 5곳 평균'],
+        ['tool', 'estimate_effect', '비교 지역: 인접(안덕면·한경면) 제외 후 사건 전 6개월 흐름이 가장 가까운 5곳 평균'],
         ['tool', 'falsify', '가짜 사건 38곳 계산. 실제 |z|=3.1 이상인 곳 0 → p = 1/39 ≈ 0.026'],
         ['tool', 'falsify', '사전 추세 순위 p = 0.41 → 통과'],
         state.rain ? ['tool', 'falsify', '비 온 날 1일 빼고 재계산: +10.2% (부호·크기 유지)'] : ['rule', '판정 하향', '강수 자료 없음 → 민감도 미실시, 상한 약함'],
