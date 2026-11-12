@@ -192,3 +192,27 @@ def test_칸_수가_맞지_않는_줄이_절반이_넘으면_분석하지_않는
         center_panel(profile_csv(tmp_path, plan, check), "center:1-07", plan.metric_id)
     assert "칸 수가 맞지 않는 줄이 절반이 넘어" in str(stop.value) and f"{many:,}줄" in str(stop.value)
     assert "넘침" not in str(stop.value)  # 줄의 내용은 문구에 넣지 않음
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("첫 자료 줄만 한 칸 넘침", "d1,A,1,넘침\nd2,B,2\nd3,C,3\n"),
+        ("모든 줄 끝에 쉼표", "d1,A,1,\nd2,B,2,\nd3,C,3,\n"),
+        ("첫 자료 줄이 두 칸 넘침", "d1,A,1,x,y\nd2,B,2\nd3,C,3\n"),
+    ],
+)
+def test_첫_자료_줄에_칸이_넘쳐도_칼럼이_밀리지_않는다(tmp_path, name, body):
+    """첫 자료 줄의 칸이 머리글보다 많으면 pandas가 첫 칸을 줄 이름으로 짐작해 모든 칼럼을 한 칸씩 밀어
+    읽었음 (2026-11-12). 줄 끝마다 쉼표가 붙은 멀쩡한 파일도 통째로 못 읽었고, 받기 화면은 날짜 칸에서
+    지역을 읽었음. 그 짐작을 끔."""
+    from oreum.data.ingest import _read
+
+    p = tmp_path / "a.csv"
+    p.write_text("날짜,지역,값\n" + body, encoding="utf-8")
+    df = _read(p, "utf-8")
+    assert list(df.columns) == ["날짜", "지역", "값"], name
+    assert df.values.tolist() == [["d1", "A", "1"], ["d2", "B", "2"], ["d3", "C", "3"]], name
+    assert list(df.index) == [0, 1, 2], name  # 첫 칸이 줄 이름으로 빠지지 않음
+    only = _read(p, "utf-8", usecols=lambda c: c == "날짜")
+    assert only["날짜"].tolist() == ["d1", "d2", "d3"], name  # 받기 화면이 읽는 날짜 칸
