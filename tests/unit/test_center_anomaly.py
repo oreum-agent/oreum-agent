@@ -161,3 +161,34 @@ def test_칸이_남는_줄은_세어_알리고_모자란_줄은_버리지_않는
     clean = tmp_path / "b.csv"
     clean.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
     assert _read(clean, "utf-8").attrs["bad_lines"] == 0
+
+
+def _break_lines(path, share: float) -> int:
+    """자료 줄 가운데 뒤에서부터 share만큼에 칸을 하나 더 붙임 (칸 수가 맞지 않는 줄). 망가뜨린 줄 수.
+    (첫 자료 줄에 칸이 넘치면 pandas가 칼럼을 한 칸씩 밀어 읽는 다른 문제가 있어 뒤에서부터.)"""
+    raw = path.read_bytes()
+    bom = raw[:3] if raw.startswith(b"\xef\xbb\xbf") else b""
+    lines = raw[len(bom) :].decode("utf-8").splitlines()
+    n = int((len(lines) - 1) * share)
+    lines[len(lines) - n :] = [x + ",넘침" for x in lines[len(lines) - n :]]
+    path.write_bytes(bom + ("\n".join(lines) + "\n").encode("utf-8"))
+    return n
+
+
+def test_칸_수가_맞지_않는_줄이_절반이_넘으면_분석하지_않는다(tmp_path):
+    """깨진 줄은 세어 알리기만 해서, 파일이 거의 다 깨져도 남은 몇 줄로 판정까지 갔음 (2026-11-12).
+    값을 못 읽은 행과 같은 기준(절반)으로 막고, 그보다 적으면 전처럼 세어 알림."""
+    plan, check = status_plan("center:1-07", months=1)
+    paths = write_plan_files(tmp_path, "center:1-07", plan, check)
+    whole = [p.read_bytes() for p in paths]
+    few = sum(_break_lines(p, 0.3) for p in paths)
+    panel, _ = center_panel(profile_csv(tmp_path, plan, check), "center:1-07", plan.metric_id)
+    assert few > 0 and panel.attrs["read"]["bad_lines"] == few
+    assert any(f"줄 {few:,}개는 읽지 못해 뺐습니다" in n for n in read_notes(panel.attrs["read"], 0, "값"))
+    for p, raw in zip(paths, whole, strict=True):
+        p.write_bytes(raw)
+    many = sum(_break_lines(p, 0.6) for p in paths)
+    with pytest.raises(IngestError) as stop:
+        center_panel(profile_csv(tmp_path, plan, check), "center:1-07", plan.metric_id)
+    assert "칸 수가 맞지 않는 줄이 절반이 넘어" in str(stop.value) and f"{many:,}줄" in str(stop.value)
+    assert "넘침" not in str(stop.value)  # 줄의 내용은 문구에 넣지 않음

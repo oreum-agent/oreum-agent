@@ -402,7 +402,7 @@ def is_synthetic(manifest: IngestManifest) -> bool:
 # 말없이 빠지거나 두 번 더해지는 값이 없게 종류별로 셉니다.
 MISSING_TOKENS = {"", "null", "na", "n/a", "nan", "none", "-", "--", "."}
 TOTAL_TOKENS = {"합계", "소계", "총계", "전체", "계", "total", "subtotal", "sum"}
-MAX_BAD_SHARE = 0.5  # 값을 못 읽은 행이 이보다 많으면 분석하지 않음
+MAX_BAD_SHARE = 0.5  # 값을 못 읽은 행, 칸 수가 맞지 않는 줄이 이보다 많으면 분석하지 않음
 OUTLIER_TIMES = 20  # 같은 지역의 다른 기간 중앙값보다 이만큼 크면 «튀는 값»으로 알림
 
 
@@ -515,6 +515,13 @@ def center_panel(
         raise IngestError(f"{ds.name_ko} 파일이 없습니다")
     bad_lines = sum(f.attrs.get("bad_lines", 0) for f in frames)  # 합치면 attrs가 사라지므로 먼저 셈
     df = pd.concat(frames, ignore_index=True)
+    # 깨진 줄이 읽은 줄보다 많으면(전체의 절반 초과) 남은 줄로 판정하지 않음: 파일이 잘못 저장됐을 가능성이 큼
+    if bad_lines and bad_lines / (bad_lines + len(df)) > MAX_BAD_SHARE:
+        raise IngestError(
+            f"{ds.name_ko}: 칸 수가 맞지 않는 줄이 절반이 넘어 분석할 수 없습니다 "
+            f"({bad_lines + len(df):,}줄 가운데 {bad_lines:,}줄). 파일이 잘못 저장됐을 수 있으니 "
+            "조회 시스템에서 다시 받아 주세요"
+        )
     read: dict[str, int] = {"rows": len(df), "bad_lines": bad_lines}
     before = len(df)
     df = df.drop_duplicates()
