@@ -21,6 +21,7 @@ build_package.py가 zip을 만든 뒤 마지막 단계로 부릅니다. 문제�
 3. start.bat: packaging/의 원본과 같고, 영어·숫자만이고, 줄 끝이 CRLF인지
 4. 실행기: 파일 감시를 끄는지
 5. 실행: 패키지의 python으로 start.bat과 같은 방식으로 서버를 띄워, 첫 화면과 오름만 가진 그림이 받아지는지
+   그리고 패키지 안 가장 긴 경로가 MAX_INNER_PATH자를 넘지 않는지 (넘으면 조금만 깊은 폴더에 풀어도 안 풀림)
 6. start.bat 실제 실행 (2026-11-12, 설계 점검 B5): cmd로 start.bat을 그대로 돌림.
    - python 폴더가 없는 폴더에서: 한국어 안내가 깨지지 않고 나오고 종료 코드 1로 끝나는지
    - 패키지 폴더에서: 옛 포트 파일을 지우고 서버가 뜨는지, cmd가 줄을 잘못 읽은 오류가 없는지
@@ -57,6 +58,11 @@ BLOCKS = {
     "oreum-server-closed": ("script", PACKAGING / "server_closed.js"),
 }
 WATCHER_OFF = '"--server.fileWatcherType", "none"'
+# Windows는 전체 경로가 259자를 넘는 파일을 풀지 못합니다 (긴 경로 설정을 켜지 않은 보통 PC).
+# 패키지 안 가장 긴 경로(«oreum-<번호>/…»)가 160자면 푸는 폴더 경로가 98자까지 안전합니다.
+# 1.6은 154자(104자까지 안전)였음: 다운로드 폴더 약 46자, OneDrive 바탕화면 약 60자 (2026-11-12 실측).
+WINDOWS_MAX_PATH = 259
+MAX_INNER_PATH = 160
 # cmd가 bat의 줄을 잘못 읽었을 때 찍는 말 (영어·한국어 Windows). 2026-11-10 «'치하는' is not recognized…»
 CMD_ERRORS = (
     "is not recognized", "내부 또는 외부 명령", "syntax of the command", "명령 구문",
@@ -124,6 +130,28 @@ def launcher_problems(root: Path) -> list[str]:
     return []
 
 
+def longest_inner_path(root: Path) -> tuple[int, str]:
+    """패키지 안 가장 긴 경로의 글자 수와 그 경로 (zip에 들어가는 꼴: «oreum-<번호>/lib/…»)."""
+    best = (0, "")
+    for p in root.rglob("*"):
+        rel = f"{root.name}/{p.relative_to(root).as_posix()}"
+        if len(rel) > best[0]:
+            best = (len(rel), rel)
+    return best
+
+
+def path_problems(root: Path, limit: int = MAX_INNER_PATH) -> list[str]:
+    """깊은 폴더에 풀면 일부 파일이 풀리지 않는 문제 (2026-11-12: 125자 폴더에 풀다 실패)."""
+    n, rel = longest_inner_path(root)
+    if n <= limit:
+        return []
+    safe = WINDOWS_MAX_PATH - 1 - n
+    return [
+        f"패키지 안 가장 긴 경로가 {n}자입니다 (기준 {limit}자). 푸는 폴더 경로가 {safe}자를 넘으면 "
+        f"일부 파일이 풀리지 않습니다: {rel}"
+    ]
+
+
 def static_problems(root: Path) -> list[str]:
     """서버를 띄우지 않고 파일만 보는 검사."""
     return [
@@ -131,6 +159,7 @@ def static_problems(root: Path) -> list[str]:
         *index_problems(root),
         *start_bat_problems(root),
         *launcher_problems(root),
+        *path_problems(root),
     ]
 
 
@@ -317,6 +346,8 @@ def check_package(root: Path, run: bool = True, bat: bool = True) -> list[str]:
     서버가 뜨지 않으면 start.bat은 돌리지 않습니다."""
     root = root.resolve()  # 상대 경로로 받으면 서버를 그 폴더에서 띄울 때 경로가 두 번 겹침
     problems = static_problems(root)
+    longest = longest_inner_path(root)[0]
+    print(f"가장 긴 경로 {longest}자: 푸는 폴더 경로가 {WINDOWS_MAX_PATH - 1 - longest}자 이하면 다 풀립니다")
     if run and not problems:
         more, seconds = run_problems(root)
         problems += more
