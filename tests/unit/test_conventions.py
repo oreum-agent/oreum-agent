@@ -99,3 +99,29 @@ def test_AI_실행기는_모델의_회사에_맞는_클라이언트를_쓴다():
         if re.search(r"make_client\(\s*\)", p.read_text(encoding="utf-8"))
     ]
     assert not bad, bad
+
+
+# 사용설명서가 «»로 부르지만 오름 화면의 글자가 아닌 것 (Windows의 이름, 설명서가 지은 이름, 예시)
+MANUAL_NOT_ON_SCREEN = {
+    "압축 풀기",  # Windows 탐색기
+    "바로 가기 만들기",  # Windows 탐색기
+    "오름 서버 창",  # 설명서가 «오름 서버 - 닫지 마세요» 창에 붙인 줄임 이름
+    "데이터 · 지역 · 기간",  # 조회표의 칼럼 셋을 묶어 부른 말
+    "41번 중 1번꼴",  # 숫자가 든 예시 (틀은 «{n}번 중 {k}번꼴»)
+    "저장된 키 n개를 지워도 됩니다",  # 숫자 자리를 n으로 적음 (틀은 «저장된 키 {n}개를 지워도 됩니다»)
+}
+
+
+def test_사용설명서가_부르는_화면_이름이_실제_화면에_있다():
+    """설명서는 «다시 묻기»로 고치라는데 단추 이름은 «계획 고치기»였음 (2026-11-11 설계 점검 B2).
+    설명서가 «»로 부른 말이 앱·패키지의 글자에 그대로 있는지 봄. 화면 문구를 바꾸면 설명서도 여기서 걸림."""
+    manual = _read(ROOT / "사용설명서.md")
+    kinds = (".py", ".md", ".yaml", ".bat", ".txt", ".html", ".js", ".css")
+    src = "".join(
+        _read(p) for d in ("oreum", "app", "packaging") for p in (ROOT / d).rglob("*") if p.suffix in kinds
+    )
+    names = set(re.findall(r"«([^»]+)»", manual))
+    assert len(names) >= 40, len(names)  # 뽑는 식이 깨져 빈 목록으로 통과하지 않게
+    assert names >= MANUAL_NOT_ON_SCREEN, MANUAL_NOT_ON_SCREEN - names  # 안 쓰는 예외는 지움
+    missing = sorted(n for n in names - MANUAL_NOT_ON_SCREEN if n.strip("… ") not in src)
+    assert not missing, missing
