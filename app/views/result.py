@@ -436,10 +436,12 @@ def _verdict_card(effect, rules, a) -> None:
     _explain_card()
     _trend_card(a)
     with ui.card(msg.CARD_CHECKS):
-        lines = []
+        lines, title = [], msg.CHECK_TITLE  # (종류, 항목 이름, 문장)
         if effect.pretrend is not None:
             level = pretrend_level(effect, rules)
-            lines.append(f"{'✓' if level == 'ok' else '⚠️'} {msg.CHECK_LINE_PRETREND[level]}")
+            lines.append(
+                ("ok" if level == "ok" else "warn", title["pretrend"], msg.CHECK_LINE_PRETREND[level])
+            )
         rain = effect.rain
         if rain.status == "done" and rain.effect_pct_no_rain is not None:
             rain_text = msg.CHECK_LINE_RAIN_DONE.format(
@@ -454,13 +456,13 @@ def _verdict_card(effect, rules, a) -> None:
         )  # fmt: skip
         if same_way and effect.verdict != "undecidable":  # 숫자 차이가 커도 판정은 같음을 함께 (B11)
             rain_text += msg.CHECK_LINE_RAIN_SAME
-        lines.append(f"{'✓' if rain.status == 'done' else '·'} {rain_text}")
-        lines.append(f"· {msg.CHECK_LINE_ROUTE[effect.route]}")
+        lines.append(("ok" if rain.status == "done" else "info", title["rain"], rain_text))
+        lines.append(("info", title["route"], msg.CHECK_LINE_ROUTE[effect.route]))
         for code in effect.downgrades:  # 상한(강수 없음 등)과 사전 추세 경계는 아래 한계 문구에 이미 있음
             if code in ("RAIN_SHRINK", "RAIN_SIGN_FLIP"):
-                lines.append(f"⚠️ {DOWNGRADE_KO[code]}")
-        lines += [f"⚠️ {line}" for line in effect.limitations]
-        st.markdown(msg.md("  \n".join(lines)))
+                lines.append(("warn", title["downgrade"], DOWNGRADE_KO[code]))
+        lines += [("warn", title["limit"], line) for line in effect.limitations]
+        ui.check_list(lines)
     _robust_card(a)
     with st.expander(msg.DETAIL):
         rows = []  # 항목 · 값 · 뜻 (통계 용어는 여기에만, 뜻을 옆에 붙임)

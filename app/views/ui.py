@@ -222,6 +222,24 @@ def effect_strip(effect) -> None:
     st.caption(note)
 
 
+CHECK_ICON = {"ok": ("✓", "#0F6E56"), "warn": ("⚠", "#B26A00"), "info": ("•", "#6B6F6A")}
+
+
+def check_list(items: list[tuple[str, str, str]]) -> None:
+    """«믿어도 되나?» 목록. 줄마다 (종류, 항목 이름, 문장): 아이콘 칸 + 굵은 항목 이름 + 문장.
+
+    문장이 길어 줄이 바뀌어도 아이콘 아래로 들어가지 않고 글 칸 안에서 이어집니다.
+    """
+    rows = "".join(
+        '<div style="display:flex;gap:0.6rem;align-items:baseline;padding:0.3rem 0">'
+        f'<span style="flex:0 0 1.2rem;text-align:center;font-weight:700;color:{CHECK_ICON[kind][1]}">'
+        f"{CHECK_ICON[kind][0]}</span>"
+        f"<span><b>{escape(title)}</b><br>{escape(text)}</span></div>"
+        for kind, title, text in items
+    )
+    st.markdown(rows, unsafe_allow_html=True)
+
+
 def progress(done: int, total: int) -> None:
     pct = 0 if total == 0 else round(100 * done / total)
     st.markdown(f'<div class="or-progress"><i style="width:{pct}%"></i></div>', unsafe_allow_html=True)
