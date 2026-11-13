@@ -229,15 +229,27 @@ def check_list(items: list[tuple[str, str, str]]) -> None:
     """«믿어도 되나?» 목록. 줄마다 (종류, 항목 이름, 문장): 아이콘 칸 + 굵은 항목 이름 + 문장.
 
     문장이 길어 줄이 바뀌어도 아이콘 아래로 들어가지 않고 글 칸 안에서 이어집니다.
+    검사한 것(✓ 통과, ⚠ 주의)과 검사가 아닌 참고(•)를 두 묶음으로 나누고 묶음마다 아이콘의 뜻을 적습니다.
+    한 목록에 섞여 있어 «•»가 통과하지 못한 검사처럼 읽혔음 (2026-11-13 사용자 제보).
     """
-    rows = "".join(
-        '<div style="display:flex;gap:0.6rem;align-items:baseline;padding:0.3rem 0">'
-        f'<span style="flex:0 0 1.2rem;text-align:center;font-weight:700;color:{CHECK_ICON[kind][1]}">'
-        f"{CHECK_ICON[kind][0]}</span>"
-        f"<span><b>{escape(title)}</b><br>{escape(text)}</span></div>"
-        for kind, title, text in items
-    )
-    st.markdown(rows, unsafe_allow_html=True)
+
+    def group(head: str, rows: list[tuple[str, str, str]]) -> str:
+        if not rows:
+            return ""
+        body = "".join(
+            '<div style="display:flex;gap:0.6rem;align-items:baseline;padding:0.3rem 0">'
+            f'<span style="flex:0 0 1.2rem;text-align:center;font-weight:700;color:{CHECK_ICON[kind][1]}">'
+            f"{CHECK_ICON[kind][0]}</span>"
+            f"<span><b>{escape(title)}</b><br>{escape(text)}</span></div>"
+            for kind, title, text in rows
+        )
+        style = "font-size:0.82rem;color:#6B6F6A;margin:0.6rem 0 0.1rem"  # CSS 파일은 건드리지 않음
+        return f'<p style="{style}">{escape(head)}</p>{body}'
+
+    tests = [i for i in items if i[0] != "info"]
+    notes = [i for i in items if i[0] == "info"]
+    html = group(msg.CHECK_GROUP_TESTS, tests) + group(msg.CHECK_GROUP_NOTES, notes)
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def progress(done: int, total: int) -> None:
