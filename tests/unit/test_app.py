@@ -83,6 +83,28 @@ def test_가짜_사건_풀이는_비교_방식마다_있다():
     assert "다른 지역" in msg.STRIP_NOTE["spatial"] and "다른 시기" in msg.STRIP_NOTE["temporal"]
 
 
+def test_점_그림의_점마다_어느_지역인지와_숫자가_달려_있다():
+    """회색 점이 어느 지역인지, 얼마나 벌어졌는지 화면에서 알 수 없었음 (2026-11-13 사용자 제보)."""
+    from oreum.data import refs
+
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    e = at.session_state.analysis.effect
+    assert len(e.placebo_labels) == len(e.placebo_pct) == len(e.placebo_z) == e.n_placebo
+    svg = next(m.value for m in at.markdown if "<svg" in m.value and "or-dot" in m.value)
+    assert svg.count("<title>") == e.n_placebo + 1  # 회색 점마다 + 실제 사건
+    names = dict(zip(refs.emd()["emd_cd"].astype(str), refs.emd()["emd_nm"], strict=True))
+    first = msg.STRIP_TIP.format(who=names[e.placebo_labels[0]], pct=e.placebo_pct[0], z=e.placebo_z[0])
+    assert first in svg
+    target = at.session_state.analysis.plan.targets[0].emd_nm
+    assert msg.STRIP_TIP.format(who=msg.STRIP_TIP_REAL.format(target=target), pct=e.effect_pct, z=e.z) in svg
+    notes = " ".join(c.value for c in at.caption)
+    assert msg.STRIP_NOTE_AXIS in notes and msg.STRIP_NOTE_HOVER in notes
+    assert "placebo_labels" not in e.model_dump_json() and "placebo_pct" not in e.model_dump_json()
+
+
 def test_추이_그림_아래에_지수가_무엇인지와_이번_대상이_적힌다():
     """«추이 (지수)»와 선 색 설명만으로는 무슨 지수인지 알 수 없었음 (2026-11-13)."""
     at = AppTest.from_file(str(MAIN)).run(timeout=30)

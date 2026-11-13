@@ -428,6 +428,27 @@ def _headline(effect) -> str | None:
     return text.format(pct=abs(effect.effect_pct), way=way)
 
 
+def _strip_tips(effect, a) -> tuple[list[str] | None, str | None]:
+    """점 그림에서 마우스를 올렸을 때 보일 글: 회색 점마다 어느 지역(시기)인지와 숫자, 실제 사건의 숫자."""
+    if effect.z is None or effect.effect_pct is None:
+        return None, None
+    target = ", ".join(dict.fromkeys(t.emd_nm for t in a.plan.targets))
+    who = msg.STRIP_TIP_REAL.format(target=target)
+    real = msg.STRIP_TIP.format(who=who, pct=effect.effect_pct, z=effect.z)
+    if len(effect.placebo_labels) != len(effect.placebo_z):  # 시차 시행은 이름이 없음
+        return None, real
+    ref = refs.emd()
+    names = dict(zip(ref["emd_cd"].astype(str), ref["emd_nm"], strict=True))
+    tips = []
+    for label, pct, z in zip(effect.placebo_labels, effect.placebo_pct, effect.placebo_z, strict=True):
+        if effect.route == "temporal":
+            who = msg.STRIP_TIP_WHEN.format(start=label)
+        else:
+            who = ", ".join(names.get(c, c) for c in label.split("+"))
+        tips.append(msg.STRIP_TIP.format(who=who, pct=pct, z=z))
+    return tips, real
+
+
 def _verdict_card(effect, rules, a) -> None:
     with ui.card(msg.CARD_RESULT, hero=True):
         ui.verdict(effect.verdict, _headline(effect))
@@ -436,7 +457,7 @@ def _verdict_card(effect, rules, a) -> None:
 
             for r in effect.undecidable_reasons:
                 st.write(f"- {REASON_KO[r]}")
-        ui.effect_strip(effect)
+        ui.effect_strip(effect, *_strip_tips(effect, a))
         if effect.verdict == "undecidable":  # 판단 불가의 숫자는 «자세히»에만 (크게 보이면 효과로 읽힘)
             st.caption(msg.UNDECIDABLE_NUMBERS)
         else:
