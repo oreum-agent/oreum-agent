@@ -335,6 +335,12 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     captions = " ".join(c.value for c in at.caption)
     assert msg.LIMIT_POP_ESTIMATE not in captions and msg.LIMIT_SPILLOVER not in captions
     assert any(m.label.startswith("41곳 중 순위") for m in at.metric)  # 법정동 데이터는 41곳
+    # 순위가 무엇을 언제부터 언제까지 견준 것인지, 왜 43곳이 아닌지 (2026-11-13)
+    a = at.session_state.analysis
+    captions = " ".join(c.value for c in at.caption)
+    assert msg.STATUS_RANK_LESS.format(total=43, n=2) in captions
+    assert str(a.plan.fetch_range.start) in captions and "총매출액" in captions
+    assert msg.STATUS_RANK_NOT_EFFECT not in captions  # 현황에는 «효과와 다른 숫자» 말이 필요 없음
 
 
 def test_설정에_허브_키_칸이_있다():

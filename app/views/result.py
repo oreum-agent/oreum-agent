@@ -12,7 +12,7 @@ from pathlib import Path
 import streamlit as st
 from views import jobs, ui
 
-from oreum.data import bundle
+from oreum.data import bundle, refs
 from oreum.data.ingest import (
     IngestError,
     add_upload,
@@ -27,7 +27,15 @@ from oreum.data.ingest import (
     required_columns,
     upload_path,
 )
-from oreum.pipeline import NotReady, analyze, finish, remove_run, revisit_plan, robust_text
+from oreum.pipeline import (
+    NotReady,
+    analyze,
+    finish,
+    remove_run,
+    revisit_plan,
+    robust_text,
+    status_range,
+)
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
@@ -486,6 +494,18 @@ def _verdict_card(effect, rules, a) -> None:
             st.write(f"판정 조정: {DOWNGRADE_KO[code]}")
 
 
+def _rank_note(a) -> str:
+    """순위가 무엇을 언제부터 언제까지 견준 것인지, 왜 43곳이 아닌지."""
+    rank = a.status.rank
+    start, end = status_range(a.plan, a.check)
+    metric = metric_label(a.plan.dataset_ids[0], a.plan.metric_id)
+    note = msg.STATUS_RANK_NOTE.format(start=start, end=end, metric=metric, of=rank.of)
+    total = len(refs.emd())
+    if rank.of < total:
+        note += msg.STATUS_RANK_LESS.format(total=total, n=total - rank.of)
+    return note + (msg.STATUS_RANK_NOT_EFFECT if a.effect is not None else "")
+
+
 def _status_card(a) -> list[str]:
     """«전년·다른 지역과 견주면?» 보여 줄 숫자가 없으면 카드 대신 그 까닭을 돌려줘 한계에 넣습니다 (C26)."""
     s = a.status
@@ -501,6 +521,8 @@ def _status_card(a) -> list[str]:
     with ui.card(msg.CARD_STATUS):
         for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
             col.metric(label, value)
+        if s is not None and s.rank is not None:
+            st.caption(msg.md(_rank_note(a)))
         for line in reason:
             st.caption(line)
         if a.anomaly is not None:
