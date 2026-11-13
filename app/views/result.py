@@ -277,8 +277,8 @@ def _trend_png(a) -> bytes | None:
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
     src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
-    png = figures.index_figure(points, msg.TREND_TITLE, src, event=a.event, synthetic=a.synthetic,
-                               compare=compare)  # fmt: skip
+    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
+    png = figures.index_figure(points, title, src, event=a.event, synthetic=a.synthetic, compare=compare)
     ss._trend = (a, png)
     return png
 
@@ -378,12 +378,25 @@ def _robust_card(a) -> None:
             st.dataframe(rows, hide_index=True, width="stretch")
 
 
+def _trend_note(a) -> str:
+    """추이 그림 읽는 법: 선이 무엇인지(이번 대상·비교 지역 수·사건 날짜)와 지수가 무엇인지."""
+    target = ", ".join(t.emd_nm for t in a.plan.targets) or msg.FORM_ISLAND
+    lines = msg.TREND_NOTE_TARGET.format(target=target)
+    both = bool(a.compare_index)
+    if both:
+        lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
+    if a.event is not None:
+        lines += msg.TREND_NOTE_EVENT.format(start=a.event[0], end=a.event[1])
+    return f"{lines}  \n{msg.TREND_NOTE_INDEX}{msg.TREND_NOTE_INDEX_BOTH if both else ''}"
+
+
 def _trend_card(a) -> None:
     """추이 그림 카드 «어떻게 움직였나?» — 판정 카드 바로 아래 (결론 → 그림 → 검사 순서)."""
     if png := _trend_png(a):
         with ui.card(msg.CARD_TREND):
             st.image(png, width="stretch")
-            st.caption(msg.TREND_NOTE)
+            st.caption(msg.md(_trend_note(a)))
+            st.caption(msg.TREND_NOTE_FILE)
 
 
 def _explain_card() -> None:

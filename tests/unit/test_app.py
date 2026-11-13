@@ -83,6 +83,19 @@ def test_가짜_사건_풀이는_비교_방식마다_있다():
     assert "다른 지역" in msg.STRIP_NOTE["spatial"] and "다른 시기" in msg.STRIP_NOTE["temporal"]
 
 
+def test_추이_그림_아래에_지수가_무엇인지와_이번_대상이_적힌다():
+    """«추이 (지수)»와 선 색 설명만으로는 무슨 지수인지 알 수 없었음 (2026-11-13)."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    a = at.session_state.analysis
+    notes = " ".join(c.value for c in at.caption)
+    assert msg.TREND_NOTE_INDEX in notes and a.plan.targets[0].emd_nm in notes
+    if a.event is not None:
+        assert str(a.event[0]) in notes  # 노란 띠가 며칠인지
+
+
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
     from datetime import date
 
