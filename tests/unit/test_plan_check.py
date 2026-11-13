@@ -344,6 +344,11 @@ def test_첫_화면_추천의_제주_전체_예시는_기본_한도로_받을_�
     assert "여름" in msg.ASK_EXAMPLES["제주 전체 캠페인"]
     res = check({**ISLAND, "fetch_range": [f"{year}-07-01", f"{year}-08-31"]}, hub_coverage=BUNDLE)
     assert res.ok and res.hub_calls_needed <= int(1000 * QUOTA_STOP)
+    # 지금 내장 데이터로는 허브에서 받을 것이 없어야 함 (2023년 여름을 받느라 40분쯤 걸렸음, 2026-11-13)
+    from oreum.data import bundle
+
+    form = {**ISLAND, "fetch_range": [f"{year}-07-01", f"{year}-08-31"]}
+    assert check(form, hub_coverage=bundle.coverage()).hub_calls_needed == 0
 
 
 def test_구간을_나누지_않는_경우는_받을_기간_전체를_쓴다():

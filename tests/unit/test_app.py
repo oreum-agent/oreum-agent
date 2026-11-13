@@ -391,7 +391,7 @@ def test_폼_입력_오류는_한국어_한_줄로(kw, want):
     assert "multi" not in errors and "single" not in errors  # 내부 이름이 화면에 나오지 않게
 
 
-def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch):
+def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch, bundle_from_2023_11):
     """예전엔 계획 확인을 통과하고 분석 실행에서야 «덮지 않습니다»로 막혔음."""
     from datetime import date
 
@@ -402,7 +402,7 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
 
 
-def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는다(monkeypatch):
+def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는다(monkeypatch, bundle_from_2023_11):
     """«이대로는 분석할 수 없습니다»라고 알리면서 «이 계획으로 분석»은 눌려, 받기 화면에 가서야 막혔음
     (2026-11-13 사용자 제보: 제주 전체, 예년 자료를 받으려면 5,971회)."""
     from datetime import date, timedelta
