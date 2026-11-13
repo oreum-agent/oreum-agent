@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -91,9 +91,23 @@ def test_추이_그림_아래에_지수가_무엇인지와_이번_대상이_적�
     next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
     a = at.session_state.analysis
     notes = " ".join(c.value for c in at.caption)
-    assert msg.TREND_NOTE_INDEX in notes and a.plan.targets[0].emd_nm in notes
-    if a.event is not None:
-        assert str(a.event[0]) in notes  # 노란 띠가 며칠인지
+    assert a.plan.targets[0].emd_nm in notes and str(a.event[0]) in notes  # 노란 띠가 며칠인지
+    # 한 사건의 효과 판정은 판정이 잰 것을 그대로 그림: 사건 직전 = 100, 아래 칸은 차이 % (2026-11-13)
+    assert a.event_path and msg.TREND_NOTE_PATH in notes and msg.TREND_NOTE_GAP in notes
+    assert msg.TREND_NOTE_INDEX not in notes  # «조회 기간 평균 = 100» 설명은 이 그림에 맞지 않음
+    inside = [g for d, _, _, g in a.event_path if a.event[0] <= d <= a.event[1]]
+    assert sum(inside) / len(inside) == pytest.approx(a.effect.effect_pct, abs=1e-3)
+    assert a.event_path[-1][0] <= a.event[1] + timedelta(days=14)
+
+
+def test_현황_추이_그림에는_지수_설명이_그대로_있다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert not at.exception and at.session_state.analysis.event_path is None
+    assert msg.TREND_NOTE_INDEX in " ".join(c.value for c in at.caption)
 
 
 def test_믿어도_되나_목록은_줄마다_아이콘과_항목_이름이_있다():

@@ -279,13 +279,19 @@ def _trend_png(a) -> bytes | None:
     cached = ss.get("_trend")
     if cached and cached[0] is a:
         return cached[1]
+    src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
+    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
+    if a.event_path:  # 한 사건의 효과 판정(일 단위): 판정이 잰 것을 그대로 (사건 직전 = 100, 아래는 차이 %)
+        png = figures.event_figure(
+            a.event_path, title, src, event=a.event, effect_pct=a.effect.effect_pct, synthetic=a.synthetic
+        )
+        ss._trend = (a, png)
+        return png
     points, compare = s.index_series, a.compare_index
     if a.event is not None and a.plan.period == "D":
         lo, hi = a.event[0] - timedelta(days=90), a.event[1] + timedelta(days=30)
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
-    src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
-    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
     png = figures.index_figure(points, title, src, event=a.event, synthetic=a.synthetic, compare=compare)
     ss._trend = (a, png)
     return png
@@ -390,6 +396,10 @@ def _trend_note(a) -> str:
     """추이 그림 읽는 법: 선이 무엇인지(이번 대상·비교 지역 수·사건 날짜)와 지수가 무엇인지."""
     target = ", ".join(t.emd_nm for t in a.plan.targets) or msg.FORM_ISLAND
     lines = msg.TREND_NOTE_TARGET.format(target=target)
+    if a.event_path:
+        lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
+        lines += msg.TREND_NOTE_EVENT.format(start=a.event[0], end=a.event[1])
+        return "  \n".join([lines, msg.TREND_NOTE_PATH, msg.TREND_NOTE_GAP])
     both = bool(a.compare_index)
     if both:
         lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
