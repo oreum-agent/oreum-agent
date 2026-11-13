@@ -454,14 +454,14 @@ def _verdict_card(effect, rules, a) -> None:
         if effect.effect_pct is not None:
             rows.append((msg.TILE_EFFECT, f"{effect.effect_pct:+.1f}%", msg.DETAIL_EFFECT))
         rows += [
-            (msg.DETAIL_P[0], effect.p, msg.DETAIL_P[1]),
-            (msg.DETAIL_Z[0], effect.z, msg.DETAIL_Z[1]),
-            (msg.DETAIL_N[0], effect.n_placebo, msg.DETAIL_N[1]),
+            (f"{msg.DETAIL_P[0]} (p)", effect.p, msg.DETAIL_P[1]),
+            (f"{msg.DETAIL_Z[0]} (z)", effect.z, msg.DETAIL_Z[1]),
+            (f"{msg.DETAIL_N[0]} (N)", effect.n_placebo, msg.DETAIL_N[1]),
         ]
         if effect.pretrend is not None:
             v = rules.verdict
             mean = msg.DETAIL_PRETREND[1].format(fail=v.pretrend_fail_p, warn=v.pretrend_warn_p)
-            rows.append((msg.DETAIL_PRETREND[0], effect.pretrend.p, mean))
+            rows.append((f"{msg.DETAIL_PRETREND[0]} (사전 추세 p)", effect.pretrend.p, mean))
         table = [msg.DETAIL_HEAD] + [f"| {a_} | {b_} | {c_} |" for a_, b_, c_ in rows if b_ is not None]
         st.markdown(msg.md(chr(10).join(table)))
         if effect.comparison:
