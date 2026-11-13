@@ -7,6 +7,7 @@ import io
 import logging
 import os
 from datetime import timedelta
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -28,9 +29,11 @@ from oreum.data.ingest import (
     upload_path,
 )
 from oreum.pipeline import (
+    EFFECT_KINDS,
     NotReady,
     analyze,
     finish,
+    plan_summary,
     remove_run,
     revisit_plan,
     robust_text,
@@ -41,7 +44,7 @@ from oreum.report import figures
 from oreum.report import messages as msg
 from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, limits_for, pretrend_level
 from oreum.report.revisit import encode, format_code
-from oreum.spec import get_spec, load_spec, metric_label
+from oreum.spec import get_spec, load_spec, metric_label, series_name
 
 log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은 «오름 서버» 창에
 ss = st.session_state
@@ -530,9 +533,39 @@ def _status_card(a) -> list[str]:
     return []
 
 
+def _asked(a) -> None:
+    """«무엇을 분석했나»: 질문, 어디서·무엇을·언제, 분석 방식. 결과 화면 맨 위.
+
+    결론 문장 «사건 기간에 비교 지역보다 N% 많았습니다»에는 지역·지표·날짜가 없어, 앞 화면(계획 확인)을
+    지나온 뒤에는 무엇이 많았다는 것인지 읽히지 않았음 (2026-11-13 사용자 제보). «사건»이 무엇인지도 여기서.
+    """
+    plan = a.plan
+    effect = plan.kind in EFFECT_KINDS
+    shown = plan_summary(plan) if plan.question.startswith("(") else plan.question
+    spans = {(t.start, t.end) for t in plan.targets}
+    if len(spans) == 1:
+        start, end = next(iter(spans))
+        when = f"{start} ~ {end}"
+    elif spans:
+        when = ", ".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in plan.targets)
+    else:
+        when = f"{plan.fetch_range.start} ~ {plan.fetch_range.end}"
+    where = ", ".join(dict.fromkeys(t.emd_nm for t in plan.targets)) or msg.FORM_ISLAND
+    ds = get_spec(plan.dataset_ids[0])
+    what = f"{series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
+    label = msg.CARD_PLAN_WHEN_EFFECT if effect else msg.CARD_PLAN_WHEN_STATUS
+    st.markdown(f'<p class="or-card-title">{escape(msg.CARD_ASKED)}</p>', unsafe_allow_html=True)
+    st.markdown(f"**«{msg.plain(shown)}»**")
+    lines = [msg.ASKED_LINE.format(where=where, what=what, label=label, when=when), msg.KIND_TEXT[plan.kind]]
+    if effect:
+        lines.append(msg.ASKED_EVENT)
+    st.caption(msg.md("  \n".join(lines)))
+
+
 def result_view(rules) -> None:
     a = ss.analysis
     _back_button("back_result")
+    _asked(a)
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
