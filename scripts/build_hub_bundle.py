@@ -59,10 +59,10 @@ def build_pop() -> dict:
     if not days:
         raise SystemExit("유동인구 캐시가 없습니다. scripts/hub_fetch.py pop 으로 먼저 받으세요.")
     df = pd.concat(days, ignore_index=True).sort_values(["date", "emd_cd"])
-    # 첫날부터 이어지는 기간만 묶음. 크게 떨어진 날(나눠 받는 중)은 캐시에만 두고 사이가 채워지면 묶음
-    _, last = continuous_span(df["date"].unique())
-    later = sorted(d for d in df["date"].unique() if d > last)
-    df = df[df["date"] <= last]
+    # 가장 길게 이어지는 기간만 묶음. 크게 떨어진 날(나눠 받는 중, 예년 같은 기간만 받은 조각)은 캐시에만 둠
+    first, last = continuous_span(df["date"].unique())
+    apart = sorted(d for d in df["date"].unique() if not first <= d <= last)
+    df = df[(df["date"] >= first) & (df["date"] <= last)]
     for col in ("visit", "resident", "worker"):
         df[col] = df[col].round(2)
 
@@ -83,7 +83,7 @@ def build_pop() -> dict:
         "n_days": len(dates),
         "missing_days": missing_days(dates),
         "rejected": rejected,
-        "partial": [p for p in partial if p["date"] <= last],
+        "partial": [p for p in partial if first <= p["date"] <= last],
         "rows": len(df),
         "emd_per_day": 43,
     }
@@ -92,10 +92,10 @@ def build_pop() -> dict:
         f"빠진 날 {len(info['missing_days'])}일, 제외 {len(rejected)}일, "
         f"그날만 뺀 행정동 {len(info['partial'])}건"
     )
-    if later:
+    if apart:
         print(
-            f"떨어진 {len(later)}일({later[0]} ~ {later[-1]})은 사이가 비어 이번엔 묶지 않았습니다. "
-            f"{last} 다음 날부터 이어 받으면 묶입니다."
+            f"떨어진 {len(apart)}일({apart[0]} ~ {apart[-1]})은 사이가 비어 이번엔 묶지 않았습니다. "
+            f"{first} ~ {last}에 이어지도록 사이를 받으면 묶입니다."
         )
     return info
 
