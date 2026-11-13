@@ -552,6 +552,12 @@ STRIP_NOTE = {
 STRIP_NOTE_READ = " 색 점이 실제 사건이고, 오른쪽일수록 비교 지역보다 많았다는 뜻입니다."
 STRIP_NOTE_NONE = " 실제 사건만큼 크게 벌어진 가짜 사건은 없습니다."
 STRIP_NOTE_SOME = " 실제 사건만큼 크게 벌어진 가짜 사건이 {m}개 있습니다."
+# 가로 위치의 단위와 마우스 올리기 (2026-11-13: 점이 어느 지역인지, 가로축이 무엇인지 화면에 없었음)
+STRIP_NOTE_AXIS = " 가로 위치는 평소 흔들림의 몇 배로 벌어졌는지이고, 위아래 위치에는 뜻이 없습니다."
+STRIP_NOTE_HOVER = " 점에 마우스를 올리면 어느 것인지와 숫자가 보입니다."
+STRIP_TIP = "{who}: 비교 지역보다 {pct:+.1f}%, 평소 흔들림의 {z:+.1f}배"
+STRIP_TIP_REAL = "실제 사건 ({target})"
+STRIP_TIP_WHEN = "{start}에 시작했다고 친 경우"
 STRIP_LEFT = "← 비교 지역보다 적음"
 STRIP_RIGHT = "비교 지역보다 많음 →"
 STRIP_REAL = "실제 사건"

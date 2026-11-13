@@ -528,8 +528,9 @@ def _judge(
     rain: tuple[RainCheck, list[str]],
     rules: Rules,
     limitations: list[str],
+    labels: list[str] | None = None,
 ) -> EffectResult:
-    """가짜 사건 분포 → p·사전 추세 → 판정표·하향 규칙."""
+    """가짜 사건 분포 → p·사전 추세 → 판정표·하향 규칙. labels는 화면 점 그림용 이름 (판정에 안 씀)."""
     z_sim = np.array([x.z for x in sims])
     p = _rank_p(obs.z, z_sim, obs.direction if rules.verdict.tails == "one" else "two")
     pt_p = _pretrend_p(obs, sims, rules.verdict.pretrend_basis)
@@ -541,6 +542,8 @@ def _judge(
         **base, "effect_pct": _round(obs.effect), "sign": _sign(obs.effect), "z": _round(obs.z),
         "p": round(p, 4), "n_placebo": len(sims), "placebo_z_summary": summary, "pretrend": pretrend,
         "rain": rain[0], "limitations": limitations, "placebo_z": [round(float(x), 4) for x in z_sim],
+        "placebo_labels": list(labels or []),
+        "placebo_pct": [round(float(x.effect_pct), 4) for x in sims] if labels else [],
     }  # fmt: skip
     if not pretrend.passed:
         return EffectResult(**common, verdict="undecidable", undecidable_reasons=["PRETREND_FAIL"])
@@ -581,6 +584,7 @@ def falsify(
         starts = [pd.Timestamp(a) for a in _temporal_windows(ev, rules)]
         locs = [int(w.index.get_loc(a)) for a in starts if a in w.index]
         sims = [_unit_effect(w, ev.targets, a, n, grid, rules, **fixed) for a in locs]
+        labels = [str(w.index[a].date()) for a in locs]
         min_n = p_cfg.temporal_min_n
     else:
         real = _unit_effect(w, ev.targets, s, n, grid, rules, comparison=core.comparison)
@@ -596,7 +600,9 @@ def falsify(
         if real is not None and own_basis:
             pool = [c for c in core.eligible if c not in blocked]
             real = replace(real, slope_alt=_pretrend_slope(w, ev.targets, s, grid, pool, rules))
+        labels = ["+".join(unit) for unit in core.placebo_units]
         min_n = p_cfg.spatial_min_n
+    labels = [name for x, name in zip(sims, labels, strict=True) if x is not None]
     sims = [x for x in sims if x is not None]
     if real is None or len(sims) < min_n:
         return _undecidable(base, ["FEW_PLACEBO"], core.effect_pct, core.z, len(sims))
@@ -607,7 +613,8 @@ def falsify(
         outcome = _rain_unit(w, ev.targets, s, n, core.comparison, grid, rules, rain)
         rain_res = _rain_check(outcome, core.effect_pct, rules)
     obs = Observed(core.effect_pct, core.z, real.slope, ev.direction, core.route, real.slope_alt)
-    return _judge(base, obs, sims, rain_res, rules, _limitations(core.route, rain_res[0], core.excluded))
+    limits = _limitations(core.route, rain_res[0], core.excluded)
+    return _judge(base, obs, sims, rain_res, rules, limits, labels)
 
 
 # ---------------------------------------------------------------- 시차 시행

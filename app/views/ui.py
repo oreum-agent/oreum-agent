@@ -166,11 +166,14 @@ def verdict(verdict_key: str, headline: str | None = None) -> None:
     )
 
 
-def effect_strip(effect) -> None:
+def effect_strip(effect, tips: list[str] | None = None, real_tip: str | None = None) -> None:
     """가짜 사건(회색 점)들 사이에서 실제 사건(판정 색 점)이 어디쯤인지 한 줄로.
 
     오름은 신뢰 구간 대신 가짜 사건과 견주어 판정하므로, 그 견주기를 그대로 그립니다.
     값은 화면 안에서만 씁니다 (placebo_z는 기록·LLM으로 나가지 않음).
+    tips·real_tip은 점에 마우스를 올렸을 때 보일 글 (어느 지역인지, 얼마나 벌어졌는지).
+    tips는 회색 점 순서대로.
+    점을 키우고 세로로 더 흩어, 붙어 있는 점도 하나씩 가리킬 수 있게 했습니다 (2026-11-13 사용자 제보).
     """
     zs, z = effect.placebo_z, effect.z
     if effect.verdict == "undecidable" or not zs or z is None:
@@ -178,43 +181,52 @@ def effect_strip(effect) -> None:
     lo, hi = min(*zs, z, 0.0), max(*zs, z, 0.0)
     pad = (hi - lo) * 0.06 or 1.0
     lo, hi = lo - pad, hi + pad
-    w, h = 640, 64
+    w, h, mid = 640, 104, 52
+    rows = (-30, -18, -6, 6, 18, 30)  # 회색 점을 흩는 세로 자리 (뜻 없음). 가운데 줄은 실제 사건 자리로 비움
+
+    def tip(text: str | None) -> str:
+        return f"<title>{escape(text)}</title>" if text else ""
 
     def x(v: float) -> float:
         return 12 + (v - lo) / (hi - lo) * (w - 24)
 
+    named = tips if tips and len(tips) == len(zs) else [None] * len(zs)
     dots = "".join(
-        f'<circle cx="{x(v):.1f}" cy="{30 + (i * 37 % 15) - 7}" r="3.5" fill="#B4B2A9" opacity="0.7"/>'
+        f'<circle class="or-dot" cx="{x(v):.1f}" cy="{mid + rows[i * 5 % len(rows)]}" r="5" fill="#B4B2A9" '
+        f'opacity="0.75" stroke="#FFFFFF" stroke-width="1">{tip(named[i])}</circle>'
         for i, v in enumerate(zs)
     )
     zero = x(0.0)
     rx = x(z)
     anchor = "end" if rx > w - 60 else "start" if rx < 60 else "middle"
     real = (
-        f'<circle cx="{rx:.1f}" cy="30" r="8" fill="{DOT[effect.verdict]}" stroke="#FFFFFF" '
-        'stroke-width="2"/>'
-        f'<text x="{rx:.1f}" y="13" font-size="11" fill="#3A3D39" text-anchor="{anchor}">'
+        f'<circle class="or-dot" cx="{rx:.1f}" cy="{mid}" r="10" fill="{DOT[effect.verdict]}" '
+        f'stroke="#FFFFFF" stroke-width="2">{tip(real_tip)}</circle>'
+        f'<text x="{rx:.1f}" y="{mid - 16}" font-size="11" fill="#3A3D39" text-anchor="{anchor}">'
         f"{escape(msg.STRIP_REAL)}</text>"
     )
     # 가로선 양 끝에 방향을 적음 («차이 없음» 글자와 겹치는 쪽은 뺌)
     ends = ""
     if zero > 190:
-        ends += f'<text x="12" y="62" font-size="11" fill="#6B6F6A">{escape(msg.STRIP_LEFT)}</text>'
+        ends += f'<text x="12" y="{h - 4}" font-size="11" fill="#6B6F6A">{escape(msg.STRIP_LEFT)}</text>'
     if zero < w - 190:
         ends += (
-            f'<text x="{w - 12}" y="62" font-size="11" fill="#6B6F6A" text-anchor="end">'
+            f'<text x="{w - 12}" y="{h - 4}" font-size="11" fill="#6B6F6A" text-anchor="end">'
             f"{escape(msg.STRIP_RIGHT)}</text>"
         )
     svg = (
         f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" '
         f'aria-label="{escape(msg.STRIP_ARIA)}">'
-        f'<line x1="12" x2="{w - 12}" y1="30" y2="30" stroke="#E3E5E1"/>'
-        f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="10" y2="50" stroke="#6B6F6A" stroke-dasharray="3 3"/>'
-        f'<text x="{zero:.1f}" y="62" font-size="11" fill="#6B6F6A" text-anchor="middle">'
+        f'<line x1="12" x2="{w - 12}" y1="{mid}" y2="{mid}" stroke="#E3E5E1"/>'
+        f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="12" y2="{h - 18}" stroke="#6B6F6A" '
+        'stroke-dasharray="3 3"/>'
+        f'<text x="{zero:.1f}" y="{h - 4}" font-size="11" fill="#6B6F6A" text-anchor="middle">'
         f"{escape(msg.STRIP_ZERO)}</text>{ends}{dots}{real}</svg>"
     )
     n = effect.n_placebo or len(zs)
-    note = msg.STRIP_NOTE[effect.route].format(n=n) + msg.STRIP_NOTE_READ
+    note = msg.STRIP_NOTE[effect.route].format(n=n) + msg.STRIP_NOTE_READ + msg.STRIP_NOTE_AXIS
+    if tips:
+        note += msg.STRIP_NOTE_HOVER
     if effect.p is not None:  # p = (실제만큼 큰 가짜 사건 수 + 1) / (N + 1)
         m = max(1, round(effect.p * (n + 1))) - 1
         note += msg.STRIP_NOTE_SOME.format(m=m) if m else msg.STRIP_NOTE_NONE

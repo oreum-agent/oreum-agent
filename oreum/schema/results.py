@@ -71,6 +71,10 @@ class EffectResult(Model):
     seed: int = Field(ge=0, lt=2**32)
     # 가짜 사건 z 분포. 그림(가짜 사건 분포)에만 쓰고 JSON·실행 기록·LLM으로는 내보내지 않습니다 (8.1).
     placebo_z: list[float] = Field(default=[], exclude=True)
+    # 가짜 사건마다 무엇인지(지역 코드를 «+»로 이은 것, 시간 경로는 시작일)와 효과 %. placebo_z와 같은 순서.
+    # 화면의 점 그림에서 마우스를 올렸을 때만 씀 (기록·LLM으로 나가지 않음). 시차 시행은 비어 있음
+    placebo_labels: list[str] = Field(default=[], exclude=True)
+    placebo_pct: list[float] = Field(default=[], exclude=True)
 
     @model_validator(mode="after")
     def _consistent(self) -> EffectResult:
