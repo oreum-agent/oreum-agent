@@ -77,8 +77,10 @@ def _date_axis(ax) -> None:
     m, d = ("%#m", "%#d") if sys.platform == "win32" else ("%-m", "%-d")
     fmt = ConciseDateFormatter(
         loc,
-        formats=["%Y년", f"{m}월", f"{d}일", "%H:%M", "%H:%M", "%S초"],
-        zero_formats=["", "%Y년", f"{m}월", f"{m}월 {d}일", "%H:%M", "%H:%M"],
+        # 날짜 눈금은 «9월 1일 · 9월 15일 · 10월 1일»처럼 달을 함께: «9월 · 15일 · 10월 · 15일»은
+        # 달과 날이 번갈아 나와 헷갈렸음 (2026-11-13 사용자 제보)
+        formats=["%Y년", f"{m}월", f"{m}월 {d}일", "%H:%M", "%H:%M", "%S초"],
+        zero_formats=["", "%Y년", f"{m}월 {d}일", f"{m}월 {d}일", "%H:%M", "%H:%M"],
         offset_formats=["", "%Y년", f"%Y년 {m}월", f"%Y년 {m}월 {d}일", "%Y-%m-%d", "%Y-%m-%d %H:%M"],
     )
     ax.xaxis.set_major_formatter(fmt)
@@ -105,6 +107,53 @@ def index_figure(
         d = points[0].date
         ax.set_xlim(d - timedelta(days=45), d + timedelta(days=45))
     _shade(ax, event)
+    return _finish(fig, source, synthetic)
+
+
+def event_figure(
+    path: list[tuple[date, float, float, float]], title: str, source: str, *, event: tuple[date, date],
+    effect_pct: float, synthetic: bool = False,
+) -> bytes:  # fmt: skip
+    """사건 앞뒤 그림 (화면 전용): 위는 대상·비교 지역 지수, 아래는 그 차이(%).
+
+    판정이 잰 것을 그대로 그립니다 (oreum.analysis.effect.event_path): 두 선 모두 사건 직전 기준 기간
+    평균이 100이라 사건 전에는 겹쳐 가고, 아래 칸의 사건 기간 평균이 결론의 %입니다.
+    전에는 조회 기간 전체 평균을 100으로 놓고 넉 달을 그려, 명절 같은 다른 봉우리가 더 크게 보이고
+    결론의 숫자가 그림 어디에도 없었음 (2026-11-13 사용자 제보).
+    """
+    plt.rcParams["font.family"] = _font()
+    plt.rcParams["axes.unicode_minus"] = False
+    fig, (top, low) = plt.subplots(
+        2, 1, figsize=(SIZE[0], 5.2), sharex=True, gridspec_kw={"height_ratios": [3, 2], "hspace": 0.12}
+    )
+    fig.subplots_adjust(bottom=0.14, top=0.86)
+    days = [p[0] for p in path]
+    top.set_title(title, fontsize=12, loc="left", pad=22)
+    top.plot(days, [p[2] for p in path], color=MUTED, lw=1.4, label="비교 지역 평균")
+    top.plot(days, [p[1] for p in path], color=ACCENT, lw=1.6, label="대상 지역")
+    top.axhline(100, color=MUTED, lw=0.8, ls="--")
+    top.set_ylabel("지수 (사건 직전 평균 = 100)", fontsize=9)
+    top.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0, label="사건 기간")
+    top.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=9)
+    gap = [p[3] for p in path]
+    low.fill_between(days, gap, 0, color=ACCENT, alpha=0.18, lw=0)
+    low.plot(days, gap, color=ACCENT, lw=1.2)
+    low.axhline(0, color=MUTED, lw=0.8, ls="--")
+    low.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0)
+    low.set_ylabel("비교 지역과의 차이 (%)", fontsize=9)
+    inside = [g for d, g in zip(days, gap, strict=True) if event[0] <= d <= event[1]]
+    peak = max(inside, key=abs) if inside else effect_pct
+    right = event[1] >= days[-1] - timedelta(days=10)  # 띠가 오른쪽 끝에 붙으면 글자를 왼쪽에
+    low.annotate(
+        f"사건 기간 평균 {effect_pct:+.1f}%", xy=(event[0] if right else event[1], peak),
+        xytext=(-8 if right else 8, 0), textcoords="offset points", fontsize=10, color="#1F2321",
+        ha="right" if right else "left", va="center", fontweight="bold",
+    )  # fmt: skip
+    for ax in (top, low):
+        ax.tick_params(axis="y", labelsize=8)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    _date_axis(low)
     return _finish(fig, source, synthetic)
 
 
