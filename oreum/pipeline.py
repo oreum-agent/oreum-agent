@@ -75,6 +75,15 @@ class Analysis:
     no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
 
 
+def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
+    """현황(전년 대비·순위)을 내는 기간. 현황·제주 전체는 보는 기간, 효과 판정은 분석에 쓴 조회 기간 전체.
+
+    화면이 순위 옆에 «언제부터 언제까지의 합계인지»를 적을 때 같은 값을 씁니다.
+    """
+    r = plan.fetch_range if plan.kind in ("status", "islandwide") else check.fetch_range
+    return r.start, r.end
+
+
 class _Clock:
     """단계별 걸린 시간(초, 소수 둘째 자리)을 모읍니다. «with clock("effect"): …»."""
 
@@ -462,9 +471,7 @@ def analyze(
                         out.robust = robustness(panel, ev, out.effect, rules, rain)
         except EffectInputError as e:
             out.errors.append(str(e))
-    start, end = (check.fetch_range.start, check.fetch_range.end)
-    if plan.kind in ("status", "islandwide"):
-        start, end = plan.fetch_range.start, plan.fetch_range.end
+    start, end = status_range(plan, check)
     with clock("status"):
         try:
             out.status = compute_status(panel, codes, start, end)
