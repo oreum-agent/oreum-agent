@@ -135,8 +135,7 @@ def compute_anomaly(panel: pd.DataFrame, start: date, end: date, rules: Rules) -
 def _wording(z: float, years: list[int]) -> str:
     """인과 표현 없이 «예년보다 달랐다/비슷했다»만 씁니다."""
     span = f"{years[0]}~{years[-1]}년" if len(years) > 1 else f"{years[0]}년"
-    if abs(z) < MILD_Z:
-        how = "비슷했습니다"
-    else:
-        how = ("크게 " if abs(z) >= STRONG_Z else "다소 ") + ("높았습니다" if z > 0 else "낮았습니다")
+    if abs(z) < MILD_Z:  # «예년보다 비슷했습니다»는 틀린 말이라 조사를 바꿈 (2026-11-13)
+        return f"도 전체는 예년({span} 같은 기간)과 비슷했습니다"
+    how = ("크게 " if abs(z) >= STRONG_Z else "다소 ") + ("높았습니다" if z > 0 else "낮았습니다")
     return f"도 전체는 예년({span} 같은 기간)보다 {how}"
