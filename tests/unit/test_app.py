@@ -66,6 +66,21 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     # 결론 줄은 배지와 같은 말 대신 «…% 많았습니다» (판단 불가만 배지 문구) — 2026-11-06 디자인 점검
     headline = [h.split("{")[0] for h in (msg.VERDICT_HEADLINE, msg.VERDICT_HEADLINE_NONE)]
     assert any(h in shown for h in headline) or msg.VERDICT_BADGE["undecidable"][1] in shown
+    # 숫자마다 무엇을 어떻게 잰 것인지 풀이가 보임 (물음표 풍선·«p = …»만으로는 알 수 없었음, 2026-11-13)
+    effect = at.session_state.analysis.effect
+    if effect.verdict != "undecidable":
+        notes = " ".join(c.value for c in at.caption)
+        assert msg.STRIP_NOTE[effect.route].format(n=effect.n_placebo) in notes
+        assert msg.TILE_CHANCE_NOTE.split("{")[0] in notes and "방문인구" in notes
+        assert all(c.emd_nm in notes for c in effect.comparison)  # 비교 지역 이름이 풍선 밖에도
+    assert "p = " not in shown and msg.DETAIL_P[0] in shown and msg.DETAIL_P[1] in shown
+
+
+def test_가짜_사건_풀이는_비교_방식마다_있다():
+    """회색 점은 지역 비교면 «다른 지역», 시기 비교면 «다른 시기»라 풀이가 방식마다 달라야 함.
+    전에는 모두 «행사가 없던 때»라고 했음 (2026-11-13)."""
+    assert set(msg.STRIP_NOTE) == set(msg.ROUTE_TEXT)
+    assert "다른 지역" in msg.STRIP_NOTE["spatial"] and "다른 시기" in msg.STRIP_NOTE["temporal"]
 
 
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):

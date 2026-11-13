@@ -33,7 +33,7 @@ from oreum.report import figures
 from oreum.report import messages as msg
 from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, limits_for, pretrend_level
 from oreum.report.revisit import encode, format_code
-from oreum.spec import get_spec, load_spec
+from oreum.spec import get_spec, load_spec, metric_label
 
 log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은 «오름 서버» 창에
 ss = st.session_state
@@ -295,23 +295,24 @@ def _no_yoy_reason(a) -> str:
     return msg.STATUS_NO_YOY
 
 
-def _tiles(effect) -> None:
-    """숫자 타일 3개: 얼마나 달라졌나 · 우연일 가능성 · 무엇과 비교했나."""
+def _tiles(effect, a) -> None:
+    """숫자 타일 3개: 얼마나 달라졌나 · 우연일 가능성 · 무엇과 비교했나. 타일마다 아래에 풀이 한 줄."""
     c1, c2, c3 = st.columns(3)
     if effect.effect_pct is not None:
         c1.metric(msg.TILE_EFFECT_Q, f"{effect.effect_pct:+.1f}%", help=msg.TILE_EFFECT)
+        metric = metric_label(a.plan.dataset_ids[0], a.plan.metric_id)
+        c1.caption(msg.TILE_EFFECT_NOTE.format(metric=metric))
     if (k := chance_k(effect)) is not None:
-        c2.metric(
-            msg.TILE_CHANCE_Q,
-            msg.TILE_CHANCE_VALUE.format(n=effect.n_placebo + 1, k=k),
-            help=msg.TILE_CHANCE,
-        )
+        total = effect.n_placebo + 1
+        c2.metric(msg.TILE_CHANCE_Q, msg.TILE_CHANCE_VALUE.format(n=total, k=k), help=msg.TILE_CHANCE)
+        c2.caption(msg.TILE_CHANCE_NOTE.format(pct=f"{100 * k / total:.1f}"))
     names = [c.emd_nm for c in effect.comparison]
     if names:  # «5곳»만으로는 무엇과 견줬는지 알 수 없어 이름으로 (2026-11-06 디자인 점검)
         shown = (
             names[0] if len(names) == 1 else msg.TILE_REGIONS_MORE.format(first=names[0], more=len(names) - 1)
         )
         c3.metric(msg.TILE_REGIONS_Q, shown, help=", ".join(names))
+        c3.caption(msg.TILE_REGIONS_NOTE.format(n=len(names), names=", ".join(names)))
     else:
         c3.metric(msg.TILE_REGIONS_Q, msg.ROUTE_TEXT[effect.route])
 
@@ -418,7 +419,7 @@ def _verdict_card(effect, rules, a) -> None:
         if effect.verdict == "undecidable":  # 판단 불가의 숫자는 «자세히»에만 (크게 보이면 효과로 읽힘)
             st.caption(msg.UNDECIDABLE_NUMBERS)
         else:
-            _tiles(effect)
+            _tiles(effect, a)
     _explain_card()
     _trend_card(a)
     with ui.card(msg.CARD_CHECKS):
@@ -449,12 +450,23 @@ def _verdict_card(effect, rules, a) -> None:
         st.markdown(msg.md("  \n".join(lines)))
     _robust_card(a)
     with st.expander(msg.DETAIL):
+        rows = []  # 항목 · 값 · 뜻 (통계 용어는 여기에만, 뜻을 옆에 붙임)
         if effect.effect_pct is not None:
-            st.write(f"{msg.TILE_EFFECT} = {effect.effect_pct:+.1f}%")
-        st.write(f"p = {effect.p}, z = {effect.z}, 가짜 사건 N = {effect.n_placebo}")
-        st.write("비교 지역: " + ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison))
+            rows.append((msg.TILE_EFFECT, f"{effect.effect_pct:+.1f}%", msg.DETAIL_EFFECT))
+        rows += [
+            (msg.DETAIL_P[0], effect.p, msg.DETAIL_P[1]),
+            (msg.DETAIL_Z[0], effect.z, msg.DETAIL_Z[1]),
+            (msg.DETAIL_N[0], effect.n_placebo, msg.DETAIL_N[1]),
+        ]
         if effect.pretrend is not None:
-            st.write(f"사전 추세 p = {effect.pretrend.p}")
+            v = rules.verdict
+            mean = msg.DETAIL_PRETREND[1].format(fail=v.pretrend_fail_p, warn=v.pretrend_warn_p)
+            rows.append((msg.DETAIL_PRETREND[0], effect.pretrend.p, mean))
+        table = [msg.DETAIL_HEAD] + [f"| {a_} | {b_} | {c_} |" for a_, b_, c_ in rows if b_ is not None]
+        st.markdown(msg.md(chr(10).join(table)))
+        if effect.comparison:
+            items = ", ".join(f"{c.emd_nm}({c.corr})" for c in effect.comparison)
+            st.write(msg.DETAIL_REGIONS.format(items=items))
         for code in effect.downgrades:
             st.write(f"판정 조정: {DOWNGRADE_KO[code]}")
 
