@@ -428,6 +428,9 @@ def review_view(rules) -> None:
         else:
             data = msg.DATA_READY
         rng = msg.PLAN_RANGE.format(start=check.fetch_range.start, end=check.fetch_range.end)
+        if check.fetch_windows:  # 제주 전체: 그 사이를 다 받는 것이 아니라 해마다 같은 기간만
+            spans = ", ".join(f"{w.start} ~ {w.end}" for w in check.fetch_windows)
+            rng = msg.PLAN_WINDOWS.format(spans=spans)
         cap = msg.CAP_LABEL.format(cap=msg.CAP_TEXT[check.expected.cap])
         lines = [data, cap]
         if draft.kind in EFFECT_KINDS and draft.period == "D":  # 강수 확인은 일 단위 효과 판정에만 씀

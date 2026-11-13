@@ -407,3 +407,78 @@ def test_목록은_내가_만든_것만_보이고_나머지는_따로_찾아_지
     assert old == [tmp_path / "20261110-090000-aaaaaa"]
     assert remove_runs(old, tmp_path) > 0
     assert [r.run_id for r in list_runs(tmp_path)] == ["20261110-100000-bbbbbb"]  # 이번 것은 그대로
+
+
+ISLAND = {"question": "q", "kind": "islandwide", "metric_id": "pop_visit", "dataset_ids": ["hub:583"],
+          "targets": [], "period": "D"}  # fmt: skip
+
+
+def _island(start: str, end: str):
+    from oreum.schema.plan import PlanDraft
+
+    d = PlanDraft.model_validate({**ISLAND, "fetch_range": {"start": start, "end": end}})
+    return d, plan_check(d, R)
+
+
+def test_제주_전체는_필요한_날만_남겨도_결과가_같다():
+    """보는 기간과 예년 같은 기간만 받기로 한 근거: 그 사이 날은 이례성·현황 계산에 쓰이지 않음
+    (2026-11-13)."""
+    import pandas as pd
+
+    from oreum import pipeline
+
+    d, c = _island("2024-07-01", "2024-08-31")
+    assert len(c.fetch_windows) == R.anomaly.years + 1
+    full = analyze(d, c, R, synthetic=True)
+    orig = pipeline.load_panel
+
+    def only_wanted(*a, **k):
+        panel, rain = orig(*a, **k)
+        keep = pd.to_datetime(panel["date"]).dt.date.map(c.wanted)
+        assert 0 < keep.sum() < len(panel) / 4  # 넷 중 셋 넘게 덜어 냄
+        return panel[keep].reset_index(drop=True), rain
+
+    pipeline.load_panel = only_wanted
+    try:
+        part = analyze(d, c, R, synthetic=True)
+    finally:
+        pipeline.load_panel = orig
+    assert full.anomaly is not None and part.anomaly == full.anomaly
+    assert part.status == full.status and part.notes == full.notes and not part.errors
+
+
+def test_제주_전체는_허브에서_예년_같은_기간만_받아_끝까지_분석한다(monkeypatch, tmp_path):
+    """2026년 여름을 보면 내장 데이터에 없는 것은 2023년 여름뿐: 62일(434회)만 받고, 그 사이(2023-09~10)를
+    받지 않았다고 빈 날로 알리지 않음. 전에는 2023-07-01~10-31을 통째로(861회) 받으려 했음 (2026-11-13)."""
+    from oreum.data import hub, refs
+    from oreum.pipeline import hub_gap, hub_over_quota
+
+    class Api:
+        calls = 0
+
+        def __call__(self, api, key, params):
+            Api.calls += 1
+            rows = [
+                {"baseDate": params["startDate"], "city": e.city, "emd": e.emd_nm, "gender": g, "ageGroup": a,
+                 "resdPop": "2", "workPop": "1", "visitPop": "3"}
+                for e in refs.emd().itertuples() for g in ("남", "여") for a in range(8)
+            ]  # fmt: skip
+            n = params["number"]
+            return {"totCnt": len(rows), "hasMore": n * hub.PAGE < len(rows),
+                    "data": rows[(n - 1) * hub.PAGE : n * hub.PAGE]}  # fmt: skip
+
+    monkeypatch.setattr(hub, "HUB_CACHE", tmp_path)
+    monkeypatch.setattr(hub, "call", Api())
+    monkeypatch.setattr(hub, "hub_key", lambda: "k-test")
+    d, c = _island("2026-07-01", "2026-08-31")
+    assert c.hub_calls_needed == 62 * 7 and not hub_over_quota(c)
+    assert hub_gap(d, c, R)[0] is not None  # 보충을 끄면 2023년 여름이 없어 막힘
+    a = analyze(d, c, R, allow_network=True)
+    assert Api.calls == 62 * 7
+    got = sorted(p.stem for p in (tmp_path / "pop").glob("*.csv"))
+    assert (got[0], got[-1], len(got)) == ("20230701", "20230831", 62)
+    assert a.anomaly is not None and a.anomaly.years == [2023, 2024, 2025] and a.status is not None
+    assert not any(
+        "2023-09" in n or "2023-10" in n for n in a.notes
+    )  # 받지 않은 사이 기간을 빈 날로 알리지 않음
+    assert hub_gap(d, c, R) == (None, None)  # 받아 둔 뒤에는 보충을 꺼도 됨

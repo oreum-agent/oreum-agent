@@ -52,6 +52,18 @@ def test_내장_데이터_밖_날짜를_받아_캐시에_쌓는다(api, tmp_path
     assert len(agg) == 2 * 43 and (agg["visit"] == 3 * 16).all()
 
 
+def test_필요한_날만_받고_나머지는_모자란_날로_세지_않는다(api, tmp_path):
+    """제주 전체 이례성은 보는 기간과 예년 같은 기간만 씀: 그 사이 날은 받지 않음 (2026-11-13)."""
+    need = {date(2025, 1, 2), date(2025, 1, 5)}
+    cov = hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 7), allow_network=True, key="k-test",
+                        today=date(2026, 11, 4), cache=tmp_path, wanted=need.__contains__)  # fmt: skip
+    assert cov.calls_used == 2 * 7 and api.calls == 14 and cov.days_missing == []
+    assert sorted(p.stem for p in (tmp_path / "pop").glob("*.csv")) == ["20250102", "20250105"]
+    off = hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 7), allow_network=False, cache=tmp_path,
+                        wanted=lambda d: d.day <= 3)  # fmt: skip
+    assert off.days_missing == [date(2025, 1, 1), date(2025, 1, 3)]  # 4~7일은 묻지 않았으니 세지 않음
+
+
 def test_이미_받은_날은_다시_부르지_않는다(api, tmp_path):
     kw = {"allow_network": True, "key": "k-test", "today": date(2026, 11, 4), "cache": tmp_path}
     hub.fetch_hub(date(2025, 1, 1), date(2025, 1, 1), **kw)

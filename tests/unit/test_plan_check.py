@@ -295,11 +295,52 @@ def test_제주_전체의_한도_안내는_받을_기간을_사건_기간이라_
     form = {"kind": "islandwide", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
             "targets": [], "fetch_range": ["2024-07-01", "2024-08-31"]}  # fmt: skip
     res = check(form, hub_coverage=(date(2023, 11, 1), date(2026, 8, 31)))
-    assert res.hub_calls_needed == 853 * 7 and res.ok
+    assert res.hub_calls_needed == 186 * 7 and res.ok  # 예년 여름 세 번 (62일 × 3)만. 전에는 853일
     text = next(p.detail for p in res.problems if p.code == "HUB_QUOTA")
     assert "사건 기간" not in text and "옮겨" not in text
     assert "예년 같은 기간(2021-07-01부터)" in text and "분석할 수 없습니다" in text
     assert "허브 하루 호출 한도 (유동인구)" in text
+
+
+ISLAND = {
+    "kind": "islandwide",
+    "metric_id": "pop_visit",
+    "dataset_ids": ["hub:583"],
+    "period": "D",
+    "targets": [],
+}
+BUNDLE = (date(2023, 11, 1), date(2026, 8, 31))
+
+
+@pytest.mark.parametrize(
+    ("view", "calls"),
+    [
+        (["2024-07-01", "2024-08-31"], 186 * 7),  # 2021·2022·2023년 여름이 내장 밖
+        (["2024-08-01", "2024-08-31"], 93 * 7),  # 한 달이면 기본 한도(950회)로도 받을 수 있음
+        (["2026-07-01", "2026-08-31"], 62 * 7),  # 2024·2025년 여름은 내장 안, 2023년만 밖
+    ],
+)
+def test_제주_전체는_보는_기간과_예년_같은_기간만_받는다(view, calls):
+    """그 사이(가을·겨울·봄)는 이례성 계산에 쓰지 않는데 통째로 받으려 했음 (2026-11-13 사용자 제보)."""
+    res = check({**ISLAND, "fetch_range": view}, hub_coverage=BUNDLE)
+    start, end = date.fromisoformat(view[0]), date.fromisoformat(view[1])
+    assert res.hub_calls_needed == calls
+    assert [(w.start, w.end) for w in res.fetch_windows] == [
+        (start.replace(year=start.year - y), end.replace(year=end.year - y)) for y in (3, 2, 1, 0)
+    ]
+    assert (res.fetch_range.start, res.fetch_range.end) == (start.replace(year=start.year - 3), end)
+    assert res.wanted(start) and res.wanted(end.replace(year=end.year - 3))
+    assert not res.wanted(date(start.year - 1, 12, 25))  # 그 사이 날은 필요 없음
+    assert "fetch_windows" not in res.model_dump()  # 기록·LLM으로는 나가지 않음
+
+
+def test_구간을_나누지_않는_경우는_받을_기간_전체를_쓴다():
+    long = check({**ISLAND, "fetch_range": ["2024-01-01", "2025-06-30"]}, hub_coverage=BUNDLE)
+    assert long.fetch_windows == [] and long.wanted(date(2022, 12, 25))  # 1년 넘게 보면 구간이 겹침
+    for case in FORM_CASES[:6]:  # 효과 판정·현황은 사이 기간을 씀 (사건 전 흐름, 전년 같은 달)
+        res = check(case["form"])
+        if case["form"]["kind"] != "islandwide":
+            assert res.fetch_windows == [] and res.wanted(res.fetch_range.start)
 
 
 def test_사건_기간이_내장_밖이면_한도_안내가_내장으로_분석한다고_하지_않는다():
