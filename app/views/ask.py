@@ -14,6 +14,7 @@ from oreum.pipeline import (
     hub_center_text,
     hub_dropped,
     hub_gap,
+    hub_over_quota,
     offline_check,
     plan_summary,
     pre_event_days,
@@ -445,10 +446,14 @@ def review_view(rules) -> None:
         if p.code == "HUB_QUOTA" and not network:  # 보충을 껐으면 허브를 부르지 않으므로 한도 안내는 헷갈림
             continue
         (st.error if p.severity == "error" else st.warning)(msg.md(p.detail))
-    block, note = (None, None) if network else hub_gap(draft, check, rules)
+    # 보충을 켰어도 하루 한도를 넘으면 허브에서 받지 않으므로 끈 것과 같음:
+    # 같은 판단으로 미리 막음 (2026-11-13)
+    over = network and any(p.code == "HUB_QUOTA" for p in check.problems) and hub_over_quota(check)
+    block, note = hub_gap(draft, check, rules) if (not network or over) else (None, None)
     if block:  # 분석 실행에서야 «덮지 않습니다»로 막히던 것을 여기서 미리 (2026-11-05 점검)
         alt = hub_center_text(hub_center_alt(draft, check))  # 같은 지표의 센터 CSV로는 되면 그 길도
-        st.error(msg.problem(" ".join(x for x in (block, alt, msg.HUB_GAP_NETWORK) if x)))
+        how = msg.HUB_GAP_QUOTA if over else msg.HUB_GAP_NETWORK
+        st.error(msg.problem(" ".join(x for x in (block, alt, how) if x)))
     elif note:
         st.caption(msg.md(note))
     for n in [] if block else hub_dropped(draft, check):  # 기간 안의 빈 칸 (막힌 계획엔 군더더기라 뺌)

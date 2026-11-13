@@ -30,7 +30,7 @@ from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
-from oreum.data.hub import cached_pop, fetch_hub
+from oreum.data.hub import cached_pop, fetch_hub, quota_stop
 from oreum.data.ingest import IngestError, center_panel, expected_months, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
@@ -237,6 +237,14 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     if _short_start(plan, rules, cov) is not None:
         return None, f"내장 데이터({cov[0]}~{cov[1]})에 없는 앞쪽 기간은 빼고 분석합니다."
     return gap_text(plan, rules, cov), None
+
+
+def hub_over_quota(check: PlanCheck) -> bool:
+    """인터넷 보충을 켜도 하루 한도 때문에 허브에서 받지 않는 계획인가 (fetch_hub와 같은 셈: 내장·캐시에
+    없는 날 × 7회가 하루에 받을 수 있는 양을 넘음). 이때는 보충을 끈 것과 같아, 계획 확인에서 미리 막습니다.
+    전에는 «분석할 수 없습니다»라고 알리면서 단추는 눌려, 받기 화면에 가서야 막혔음 (2026-11-13)."""
+    rng = check.fetch_range
+    return len(fetch_hub(rng.start, rng.end, allow_network=False).days_missing) * 7 > quota_stop("pop")
 
 
 def _day_list(days: list[date], shown: int = 5) -> str:

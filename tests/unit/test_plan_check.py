@@ -289,6 +289,19 @@ def test_같은_계열의_판을_둘_다_넣어도_한_번만_본다():
     assert [p.code for p in a.problems] == [p.code for p in b.problems] and a.files.manual == b.files.manual
 
 
+def test_제주_전체의_한도_안내는_받을_기간을_사건_기간이라_하지_않는다():
+    """«사건 기간(2021-07-01~2024-08-31)이 내장 데이터 밖»이라고 했지만 그 날짜는 예년까지 포함한 받을
+    기간이었고, 보는 기간(2024-07~08)은 내장 안이었음. 옮길 수 없는 기간을 옮기라고도 했음 (2026-11-13)."""
+    form = {"kind": "islandwide", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+            "targets": [], "fetch_range": ["2024-07-01", "2024-08-31"]}  # fmt: skip
+    res = check(form, hub_coverage=(date(2023, 11, 1), date(2026, 8, 31)))
+    assert res.hub_calls_needed == 853 * 7 and res.ok
+    text = next(p.detail for p in res.problems if p.code == "HUB_QUOTA")
+    assert "사건 기간" not in text and "옮겨" not in text
+    assert "예년 같은 기간(2021-07-01부터)" in text and "분석할 수 없습니다" in text
+    assert "허브 하루 호출 한도 (유동인구)" in text
+
+
 def test_사건_기간이_내장_밖이면_한도_안내가_내장으로_분석한다고_하지_않는다():
     """«내장 데이터로 분석합니다»라고 했지만 사건 기간이 없어 막혔음 (2026-11-10 패키지 점검 ⑤)."""
     form = {**FORM_CASES[0]["form"], "targets": [["대정읍", "2025-11-20", "2025-11-23"]]}
