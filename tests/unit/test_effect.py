@@ -20,6 +20,7 @@ from oreum.analysis.effect import (
     _wide,
     estimate_effect,
     estimate_staggered,
+    event_path,
     falsify,
 )
 from oreum.data import refs
@@ -57,6 +58,21 @@ def test_결과는_결정적이고_스키마를_지킨다():
     targets_and_neighbors = {ev.targets[0], *refs.adjacency()[ev.targets[0]]}
     assert not {c.emd_cd for c in a.comparison} & targets_and_neighbors
     assert a.seed == R.seed and a.sign == "+"
+
+
+def test_화면_그림의_경로는_판정과_같은_숫자를_낸다():
+    """추이 그림이 판정과 다른 기준(조회 기간 평균)으로 그려져 결론의 %가 그림에 없었음 (2026-11-13).
+    경로의 사건 기간 격차 평균이 effect_pct와 같고, 두 지수는 사건 직전 기준 기간 평균이 100."""
+    for seed, size in ((3, 0.15), (5, -0.1), (8, 0.0)):
+        sp, ev = _case(size, seed=seed)
+        res = _run(sp, ev)
+        path = event_path(sp.panel, ev, [c.emd_cd for c in res.comparison], R)
+        inside = path[(path.index >= pd.Timestamp(ev.start)) & (path.index <= pd.Timestamp(ev.end))]
+        assert inside["gap"].mean() == pytest.approx(res.effect_pct, abs=1e-3)
+        base = path[path.index < pd.Timestamp(ev.start)]
+        assert len(base) == R.windows.baseline_days
+        assert base["target"].mean() == pytest.approx(100) and base["compare"].mean() == pytest.approx(100)
+        assert base["gap"].mean() == pytest.approx(0, abs=1e-9)  # 요일을 맞추면 기준 기간 격차 평균은 0
 
 
 def test_한_번_실행은_2초_안():

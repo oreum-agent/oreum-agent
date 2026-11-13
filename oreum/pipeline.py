@@ -18,7 +18,14 @@ from pathlib import Path
 import pandas as pd
 
 from oreum import __version__
-from oreum.analysis.effect import EffectInputError, Event, estimate_effect, estimate_staggered, falsify
+from oreum.analysis.effect import (
+    EffectInputError,
+    Event,
+    estimate_effect,
+    estimate_staggered,
+    event_path,
+    falsify,
+)
 from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
@@ -73,6 +80,8 @@ class Analysis:
     robust: list[Variant] = field(default_factory=list)  # 다르게 해 봐도 같은가 (민감도)
     timings: dict[str, float] = field(default_factory=dict)  # 단계별 걸린 초 (실행 기록·기획서 실측용)
     no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
+    # 실제 사건의 경로 (날짜, 대상 지수, 비교 지역 평균 지수, 요일을 맞춘 격차 %). 화면 그림 전용
+    event_path: list[tuple[date, float, float, float]] | None = None
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -469,6 +478,7 @@ def analyze(
                 if plan.period == "D":  # 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기 (판정 규칙은 그대로)
                     with clock("robust"):
                         out.robust = robustness(panel, ev, out.effect, rules, rain)
+                    out.event_path = _event_path(panel, ev, out.effect, rules)
         except EffectInputError as e:
             out.errors.append(str(e))
     start, end = status_range(plan, check)
@@ -543,6 +553,22 @@ def robust_text(a: Analysis) -> str:
         f"비교 지역을 하나씩 빼거나 사건 기간을 하루씩 바꿔 {n}가지로 다시 판정해 보니 "
         f"{same}가지에서 같은 판정({VERDICT_KO[a.effect.verdict]})이 나왔습니다. {tail}"
     )
+
+
+PATH_AFTER_DAYS = 14  # 화면 추이 그림: 사건이 끝난 뒤 며칠까지 그리나
+
+
+def _event_path(panel, ev: Event, effect: EffectResult, rules: Rules):
+    """화면 추이 그림에 쓸 실제 사건의 경로 (사건 직전 기준 기간 ~ 사건 뒤 2주). 못 그리면 None."""
+    if effect.effect_pct is None or not effect.comparison:
+        return None
+    try:
+        path = event_path(panel, ev, [c.emd_cd for c in effect.comparison], rules)
+    except EffectInputError:
+        return None
+    path = path[path.index <= pd.Timestamp(ev.end) + pd.Timedelta(days=PATH_AFTER_DAYS)].dropna()
+    rows = zip(path.index, path["target"], path["compare"], path["gap"], strict=True)
+    return [(d.date(), float(t), float(c), float(g)) for d, t, c, g in rows] or None
 
 
 def plan_summary(plan: PlanDraft) -> str:
