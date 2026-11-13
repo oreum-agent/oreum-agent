@@ -21,7 +21,7 @@ from views.ask import ask_view, review_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
 from oreum import __version__  # noqa: E402
-from oreum.config import mask_key, read_env, remove_keys, saved_keys, write_env  # noqa: E402
+from oreum.config import key_shape_ok, mask_key, read_env, remove_keys, saved_keys, write_env  # noqa: E402
 from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
 from oreum.llm import KEY_OF, default_model, make_client, model_options, provider_of  # noqa: E402
@@ -99,6 +99,10 @@ def _save_key(provider: str, name: str) -> None:
     value = (ss.get(f"key_{provider}") or "").strip()
     if not value:
         ss.key_empty = provider
+        return
+    if not key_shape_ok(name, value):  # 다른 칸의 키: 저장하지 않고, 칸은 비움 (화면에 키를 남기지 않음)
+        ss[f"key_{provider}"] = ""
+        ss.key_wrong = provider
         return
     write_env(name, value)
     ss[f"key_{provider}"] = ""
@@ -217,6 +221,9 @@ def sidebar() -> None:
                     st.success(msg.SETTING_AI_KEY_DONE)
                 elif ss.get("key_empty") == provider:
                     st.warning(msg.SETTING_KEY_EMPTY)
+                elif ss.get("key_wrong") == provider:
+                    st.warning(msg.SETTING_KEY_WRONG)
+            ss.pop("key_wrong", None)
             ss.pop("key_saved", None)
             ss.pop("key_empty", None)
             # 허브 하루 호출 한도: 키마다 달라(증량 승인) 이 PC에서 정함 (2026-11-10)
