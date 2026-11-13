@@ -353,6 +353,29 @@ def estimate_effect(panel: pd.DataFrame, event: Event, rules: Rules, seed: int |
     )  # fmt: skip
 
 
+def event_path(panel: pd.DataFrame, event: Event, comparison: list[str], rules: Rules) -> pd.DataFrame:
+    """실제 사건의 경로 (화면 그림용, 판정에는 쓰지 않음). 기준 기간 시작부터 패널 끝까지.
+
+    _unit_effect와 같은 식입니다. target·compare는 사건 직전 기준 기간 평균을 100으로 놓은 지수
+    (compare는 비교 지역마다 지수를 낸 뒤 평균), gap은 요일을 맞춘 격차(%)이고,
+    사건 기간 gap의 평균이 effect_pct입니다 (tests/unit/test_effect.py가 지킴).
+    """
+    grid = Grid.of(_period_of(panel), rules)
+    w = _wide(panel)
+    s, _ = _locate(w, event, grid)
+    b = s - grid.baseline
+    cols = [c for c in comparison if c in w.columns]
+    if b < 0 or not cols:
+        raise EffectInputError("사건 전 기준 기간이나 비교 지역이 없어 경로를 그릴 수 없습니다")
+    u = _index(_unit_series(w, event.targets), b, grid.baseline)
+    c = _index(w[cols], b, grid.baseline).mean(axis=1)
+    ratio = u / c
+    key = pd.Series(ratio.index.day_of_week if grid.period == "D" else 0, index=ratio.index)
+    level = _seg(ratio, b, grid.baseline).groupby(_seg(key, b, grid.baseline)).mean()
+    gap = 100 * (ratio / key.map(level) - 1)
+    return pd.DataFrame({"target": u, "compare": c, "gap": gap}).iloc[b:]
+
+
 # ---------------------------------------------------------------- falsify
 
 

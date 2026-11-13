@@ -7,6 +7,7 @@ import io
 import logging
 import os
 from datetime import timedelta
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -28,9 +29,11 @@ from oreum.data.ingest import (
     upload_path,
 )
 from oreum.pipeline import (
+    EFFECT_KINDS,
     NotReady,
     analyze,
     finish,
+    plan_summary,
     remove_run,
     revisit_plan,
     robust_text,
@@ -41,7 +44,7 @@ from oreum.report import figures
 from oreum.report import messages as msg
 from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, limits_for, pretrend_level
 from oreum.report.revisit import encode, format_code
-from oreum.spec import get_spec, load_spec, metric_label
+from oreum.spec import get_spec, load_spec, metric_label, series_name
 
 log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은 «오름 서버» 창에
 ss = st.session_state
@@ -279,13 +282,19 @@ def _trend_png(a) -> bytes | None:
     cached = ss.get("_trend")
     if cached and cached[0] is a:
         return cached[1]
+    src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
+    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
+    if a.event_path:  # 한 사건의 효과 판정(일 단위): 판정이 잰 것을 그대로 (사건 직전 = 100, 아래는 차이 %)
+        png = figures.event_figure(
+            a.event_path, title, src, event=a.event, effect_pct=a.effect.effect_pct, synthetic=a.synthetic
+        )
+        ss._trend = (a, png)
+        return png
     points, compare = s.index_series, a.compare_index
     if a.event is not None and a.plan.period == "D":
         lo, hi = a.event[0] - timedelta(days=90), a.event[1] + timedelta(days=30)
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
-    src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
-    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
     png = figures.index_figure(points, title, src, event=a.event, synthetic=a.synthetic, compare=compare)
     ss._trend = (a, png)
     return png
@@ -390,6 +399,10 @@ def _trend_note(a) -> str:
     """추이 그림 읽는 법: 선이 무엇인지(이번 대상·비교 지역 수·사건 날짜)와 지수가 무엇인지."""
     target = ", ".join(t.emd_nm for t in a.plan.targets) or msg.FORM_ISLAND
     lines = msg.TREND_NOTE_TARGET.format(target=target)
+    if a.event_path:
+        lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
+        lines += msg.TREND_NOTE_EVENT.format(start=a.event[0], end=a.event[1])
+        return "  \n".join([lines, msg.TREND_NOTE_PATH, msg.TREND_NOTE_GAP])
     both = bool(a.compare_index)
     if both:
         lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
@@ -530,9 +543,39 @@ def _status_card(a) -> list[str]:
     return []
 
 
+def _asked(a) -> None:
+    """«무엇을 분석했나»: 질문, 어디서·무엇을·언제, 분석 방식. 결과 화면 맨 위.
+
+    결론 문장 «사건 기간에 비교 지역보다 N% 많았습니다»에는 지역·지표·날짜가 없어, 앞 화면(계획 확인)을
+    지나온 뒤에는 무엇이 많았다는 것인지 읽히지 않았음 (2026-11-13 사용자 제보). «사건»이 무엇인지도 여기서.
+    """
+    plan = a.plan
+    effect = plan.kind in EFFECT_KINDS
+    shown = plan_summary(plan) if plan.question.startswith("(") else plan.question
+    spans = {(t.start, t.end) for t in plan.targets}
+    if len(spans) == 1:
+        start, end = next(iter(spans))
+        when = f"{start} ~ {end}"
+    elif spans:
+        when = ", ".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in plan.targets)
+    else:
+        when = f"{plan.fetch_range.start} ~ {plan.fetch_range.end}"
+    where = ", ".join(dict.fromkeys(t.emd_nm for t in plan.targets)) or msg.FORM_ISLAND
+    ds = get_spec(plan.dataset_ids[0])
+    what = f"{series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
+    label = msg.CARD_PLAN_WHEN_EFFECT if effect else msg.CARD_PLAN_WHEN_STATUS
+    st.markdown(f'<p class="or-card-title">{escape(msg.CARD_ASKED)}</p>', unsafe_allow_html=True)
+    st.markdown(f"**«{msg.plain(shown)}»**")
+    lines = [msg.ASKED_LINE.format(where=where, what=what, label=label, when=when), msg.KIND_TEXT[plan.kind]]
+    if effect:
+        lines.append(msg.ASKED_EVENT)
+    st.caption(msg.md("  \n".join(lines)))
+
+
 def result_view(rules) -> None:
     a = ss.analysis
     _back_button("back_result")
+    _asked(a)
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
