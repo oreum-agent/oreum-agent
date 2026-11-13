@@ -8,6 +8,7 @@ estimate_effect가 경로를 확정합니다 (다르면 route_changed_from_plan)
 from __future__ import annotations
 
 from datetime import date, timedelta
+from itertools import pairwise
 
 import pandas as pd
 
@@ -82,10 +83,31 @@ def _fetch_range(draft: PlanDraft, rules: Rules) -> DateRange:
     return DateRange(start=start, end=end)
 
 
-def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | None, today: date) -> int:
+def _fetch_windows(draft: PlanDraft, rules: Rules, datasets: list[SpecDataset]) -> list[DateRange]:
+    """받을 기간 가운데 실제로 쓰는 구간들. 비어 있으면 받을 기간 전체를 씁니다.
+
+    제주 전체 이례성(일 단위 허브 데이터)은 보는 기간과 직전 anomaly.years년의 같은 기간만 계산에 씁니다
+    (oreum.analysis.status.compute_anomaly, 전년 대비도 그 안). 전에는 그 사이를 통째로 받으려 해
+    두 달을 보는 데 853일(5,971회)을 받아야 했음. 쓰는 날은 186일(1,302회) (2026-11-13 사용자 제보).
+    """
+    hub_only = bool(datasets) and all(d.source == "hub" for d in datasets)
+    if draft.kind != "islandwide" or draft.period != "D" or not hub_only:
+        return []
+    start, end = draft.fetch_range.start, draft.fetch_range.end
+    back = [pd.DateOffset(years=y) for y in range(rules.anomaly.years, -1, -1)]
+    spans = [((pd.Timestamp(start) - b).date(), (pd.Timestamp(end) - b).date()) for b in back]
+    if any(a[1] >= b[0] for a, b in pairwise(spans)):  # 1년 넘게 보면 구간이 겹침
+        return []
+    return [DateRange(start=a, end=b) for a, b in spans]
+
+
+def _hub_calls(
+    ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | None, today: date,
+    windows: list[DateRange] | None = None,
+) -> int:  # fmt: skip
     """내장 데이터 밖이면서 허브에 자료가 있는 날 × 하루 호출 수.
 
-    자료 기간 밖 날짜는 받을 수 없으니 세지 않습니다.
+    자료 기간 밖 날짜는 받을 수 없으니 세지 않습니다. windows가 있으면 그 구간 안의 날만 셉니다.
     """
     first = date.fromisoformat(f"{ds.available_from}-01") if ds.available_from else rng.start
     lo, hi = max(rng.start, first), min(rng.end, _data_end(ds, today))
@@ -94,6 +116,8 @@ def _hub_calls(ds: SpecDataset, rng: DateRange, coverage: tuple[date, date] | No
     days = pd.date_range(lo, hi, freq="D")
     if coverage:
         days = days[(days < pd.Timestamp(coverage[0])) | (days > pd.Timestamp(coverage[1]))]
+    if windows:
+        days = [d for d in days if any(pd.Timestamp(w.start) <= d <= pd.Timestamp(w.end) for w in windows)]
     return len(days) * HUB_CALLS_PER_DAY.get(ds.id, 0)
 
 
@@ -292,11 +316,15 @@ def plan_check(
         )
 
     # 데이터마다 그 데이터의 하루 한도(설정 «허브 하루 호출 한도», 기본 1,000회)와 비교 (2026-11-10)
-    need = {d.id: _hub_calls(d, rng, coverage, today) for d in datasets if d.source == "hub"}
+    windows = _fetch_windows(draft, rules, datasets)
+    need = {d.id: _hub_calls(d, rng, coverage, today, windows) for d in datasets if d.source == "hub"}
     calls = sum(need.values())
     over = [(n, name) for d_id, n in need.items() if (name := dataset_name(d_id)) and n > quota_stop(name)]
     for n, name in over[:1]:
-        if coverage and rng.start < coverage[0]:
+        if windows:  # 받는 것은 구간들뿐: 내장 데이터에 다 들어 있지 않은 구간만 적음
+            out = [w for w in windows if not (coverage and coverage[0] <= w.start and w.end <= coverage[1])]
+            gap = ", ".join(f"{w.start}~{w.end}" for w in out)
+        elif coverage and rng.start < coverage[0]:
             gap = f"{rng.start}~{coverage[0] - timedelta(days=1)}"
         else:
             gap = f"{coverage[1] + timedelta(days=1) if coverage else rng.start}~{rng.end}"
@@ -357,6 +385,7 @@ def plan_check(
         problems=problems,
         files=files,
         fetch_range=rng,
+        fetch_windows=windows,
         expected=expected,
         hub_calls_needed=calls,
     )

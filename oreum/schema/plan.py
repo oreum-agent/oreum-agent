@@ -135,6 +135,13 @@ class PlanCheck(Model):
     fetch_range: DateRange
     expected: Expected
     hub_calls_needed: int = Field(ge=0)
+    # 받을 기간 가운데 실제로 쓰는 구간들 (비어 있으면 fetch_range 전체). 제주 전체 이례성은 보는 기간과
+    # 예년 같은 기간만 쓰므로, 그 사이 날은 허브에서 받지 않음 (2026-11-13). 기록·LLM으로는 나가지 않음
+    fetch_windows: list[DateRange] = Field(default=[], exclude=True)
+
+    def wanted(self, day: date) -> bool:
+        """그날 자료가 분석에 필요한가."""
+        return not self.fetch_windows or any(w.start <= day <= w.end for w in self.fetch_windows)
 
 
 class AutoItem(Model):

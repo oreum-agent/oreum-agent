@@ -417,6 +417,11 @@ def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는�
     errors = " ".join(e.value for e in at.error)
     assert "허브에서 받기에는 하루 한도를 넘습니다" in errors and "예년 같은 기간 자료가 필요한데" in errors
     assert "켜면 허브에서 받아" not in errors  # 이미 켰으므로 «켜면 됩니다»는 틀림
+    # 계획 카드: 통째 기간이 아니라 해마다 같은 기간만 받는다고 적음 (2026-11-13)
+    notes = " ".join(c.value for c in at.caption)
+    for year in (2021, 2022, 2023, 2024):
+        assert msg.md(f"{year}-07-01 ~ {year}-08-31") in notes
+    assert msg.md("2021-07-01 ~ 2024-08-31") not in notes
     assert next(b for b in at.button if b.label in (msg.REVIEW_GO_RUN, msg.REVIEW_GO)).disabled
 
 

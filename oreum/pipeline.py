@@ -154,7 +154,7 @@ def load_panel(
         return panel, None
     cov = bundle.coverage()
     if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 내장 데이터 밖 → 캐시·허브 보충
-        hub = fetch_hub(rng.start, rng.end, allow_network=allow_network)
+        hub = fetch_hub(rng.start, rng.end, allow_network=allow_network, wanted=check.wanted)
         if not hub.days_missing:
             panel = bundle.load_pop(plan.metric_id, rng.start, rng.end, extra=cached_pop(rng.start, rng.end))
             panel.attrs["hub_note"] = (
@@ -232,7 +232,7 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     rng, cov = check.fetch_range, bundle.coverage()
     if cov is not None and cov[0] <= rng.start and rng.end <= cov[1]:
         return None, None
-    if not fetch_hub(rng.start, rng.end, allow_network=False).days_missing:
+    if not fetch_hub(rng.start, rng.end, allow_network=False, wanted=check.wanted).days_missing:
         return None, None
     if _short_start(plan, rules, cov) is not None:
         return None, f"내장 데이터({cov[0]}~{cov[1]})에 없는 앞쪽 기간은 빼고 분석합니다."
@@ -244,7 +244,8 @@ def hub_over_quota(check: PlanCheck) -> bool:
     없는 날 × 7회가 하루에 받을 수 있는 양을 넘음). 이때는 보충을 끈 것과 같아, 계획 확인에서 미리 막습니다.
     전에는 «분석할 수 없습니다»라고 알리면서 단추는 눌려, 받기 화면에 가서야 막혔음 (2026-11-13)."""
     rng = check.fetch_range
-    return len(fetch_hub(rng.start, rng.end, allow_network=False).days_missing) * 7 > quota_stop("pop")
+    missing = fetch_hub(rng.start, rng.end, allow_network=False, wanted=check.wanted).days_missing
+    return len(missing) * 7 > quota_stop("pop")
 
 
 def _day_list(days: list[date], shown: int = 5) -> str:
@@ -278,11 +279,16 @@ class Gaps:
         return sorted(c for c, ds in self.by_emd.items() if any(start <= d <= end for d in ds))
 
 
-def panel_gaps(panel: pd.DataFrame, start: date, end: date) -> Gaps:
-    """패널에서 start~end 안의 빈 칸. 계획 확인 화면(내장 묶음)과 분석(실제 패널)이 같은 함수를 씀."""
+def panel_gaps(
+    panel: pd.DataFrame, start: date, end: date, wanted: Callable[[date], bool] | None = None
+) -> Gaps:
+    """패널에서 start~end 안의 빈 칸. 계획 확인 화면(내장 묶음)과 분석(실제 패널)이 같은 함수를 씀.
+
+    wanted를 주면 그 함수가 참인 날만 봅니다 (받지 않기로 한 날을 빈 날로 세지 않게, PlanCheck.wanted).
+    """
     if start > end or panel.empty:
         return Gaps()
-    days = list(pd.date_range(start, end, freq="D").date)
+    days = [d for d in pd.date_range(start, end, freq="D").date if wanted is None or wanted(d)]
     seen = set(pd.to_datetime(panel["date"]).dt.date)
     have = pd.to_datetime(panel["date"]).dt.date.groupby(panel["emd_cd"]).agg(set)
     by_emd = {}
@@ -345,7 +351,7 @@ def hub_dropped(plan: PlanDraft, check: PlanCheck) -> list[str]:
     lo, hi = max(check.fetch_range.start, cov[0]), min(check.fetch_range.end, cov[1])
     if lo > hi:
         return []
-    gaps = panel_gaps(bundle.load_pop(plan.metric_id, lo, hi), lo, hi)
+    gaps = panel_gaps(bundle.load_pop(plan.metric_id, lo, hi), lo, hi, check.wanted)
     return gap_notes(plan, gaps, island_out=sorted(gaps.by_emd) if plan.kind == "islandwide" else [])
 
 
@@ -460,7 +466,7 @@ def analyze(
     gaps = Gaps()
     if ds.source == "hub" and not synthetic:  # 기간 안의 빈 칸 (채우지 않고 알림)
         lo, hi = max(check.fetch_range.start, out.data_start), min(check.fetch_range.end, out.data_end)
-        gaps = panel_gaps(panel, lo, hi)
+        gaps = panel_gaps(panel, lo, hi, check.wanted)
         island_out = sorted(gaps.by_emd) if plan.kind == "islandwide" else []
         if island_out:  # 한 지역의 빈 날 때문에 도 전체가 사라지지 않게: 그 지역을 올해·예년 모두에서 뺌
             panel = panel[~panel["emd_cd"].isin(island_out)].reset_index(drop=True)

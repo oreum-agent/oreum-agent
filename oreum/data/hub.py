@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -263,14 +264,17 @@ def fetch_hub(
     key: str | None = None,
     today: date | None = None,
     cache: Path | None = None,
+    wanted: Callable[[date], bool] | None = None,
 ) -> HubCoverage:
     """내장 데이터(+이미 받은 캐시)로 덮지 못하는 날을 허브 API로 보충합니다 (유동인구).
 
     호출이 오늘 남은 한도보다 많이 필요하면 받지 않고 내장 데이터로만 분석하도록 알립니다 (HUB_QUOTA).
+    wanted를 주면 start~end 가운데 그 함수가 참인 날만 봅니다 (PlanCheck.wanted: 제주 전체 이례성은
+    보는 기간과 예년 같은 기간만 씀). 나머지 날은 받지도, 모자란 날로 세지도 않습니다.
     """
     today = today or date.today()
     last_day = today - timedelta(days=1)
-    want = pd.date_range(start, min(end, last_day), freq="D").date
+    want = [d for d in pd.date_range(start, min(end, last_day), freq="D").date if wanted is None or wanted(d)]
     cov = bundle.coverage()
     in_bundle = {d for d in want if cov and cov[0] <= d <= cov[1]}
     in_cache = {d for d in want if (_dir(cache) / "pop" / f"{d:%Y%m%d}.csv").exists()}

@@ -743,6 +743,8 @@ FORM_EXAMPLES = {
 CARD_PLAN_WHEN_EFFECT = "사건 기간"
 CARD_PLAN_WHEN_STATUS = "보는 기간"
 PLAN_RANGE = "비교에 쓰는 앞 기간까지 포함한 데이터 기간: {start} ~ {end}"
+# 제주 전체 이례성: 보는 기간과 예년 같은 기간만 씀 (그 사이는 받지 않음, 2026-11-13)
+PLAN_WINDOWS = "견주는 데 쓰는 데이터 기간 (해마다 같은 기간만): {spans}"
 BACK_TO_PLAN = "← 계획 확인으로"
 PAST_CODE = "재방문 코드 {code}"
 # 앞 사람이 만든 보고서가 다음 사람 사이드바에 보이지 않게, 그 화면에서 만든 것만 목록에 두고
