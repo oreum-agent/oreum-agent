@@ -62,6 +62,22 @@ def mask_key(value: str | None) -> str:
     return value[:4] + "…"
 
 
+def key_shape_ok(name: str, value: str) -> bool:
+    """설정 화면에서 키를 다른 칸에 넣은 것을 막습니다 (2026-11-13: 허브 키가 OpenAI 칸에 저장됐음).
+
+    인터넷 없이 앞머리만 봅니다: Anthropic 키는 «sk-ant-», OpenAI 키는 «sk-»(Anthropic 것 제외),
+    허브 키는 «sk-»가 아닌 것. 모양만 맞는 틀린 키는 질문을 보낼 때 드러납니다 (LLM_AUTH).
+    """
+    value = value.strip()
+    if name == "ANTHROPIC_API_KEY":
+        return value.startswith("sk-ant-")
+    if name == "OPENAI_API_KEY":
+        return value.startswith("sk-") and not value.startswith("sk-ant-")
+    if name == "JEJU_HUB_KEY":
+        return not value.startswith("sk-")
+    return True
+
+
 def write_env(name: str, value: str, env_path: Path | None = None) -> None:
     """.env에 한 줄을 넣거나 바꿉니다 (설정 화면의 키 저장).
 

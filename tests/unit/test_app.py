@@ -374,6 +374,37 @@ def test_키를_저장하면_저장된_키가_바로_바뀐다(tmp_path, monkeyp
     assert not at.sidebar.success and "abcd…" in hub()
 
 
+def test_다른_칸의_키는_저장하지_않는다(tmp_path, monkeypatch):
+    """허브 키를 OpenAI 칸에 넣어도 저장되고 «AI 연결됨»이 나왔음 (2026-11-13 사용자 제보)."""
+    import oreum.config as config
+
+    env = tmp_path / ".env"  # 진짜 .env는 건드리지 않음
+    read, write = config.read_env, config.write_env
+    monkeypatch.setattr(config, "read_env", lambda name, env_path=env: read(name, env_path))
+    monkeypatch.setattr(config, "write_env", lambda name, value, env_path=env: write(name, value, env_path))
+    for name in config.SECRET_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    ai, other_ai = "sk-test-synthetic-value", "sk-ant-" + "test"
+    wrong = {"openai": ["abcd-hub-test", other_ai], "anthropic": ["abcd-hub-test", ai], "hub": [ai, other_ai]}
+    for box, values in wrong.items():
+        for value in values:
+            at.sidebar.text_input(key=f"key_{box}").set_value(value)
+            at.sidebar.button(key=f"save_{box}").click().run(timeout=30)
+            assert not at.exception
+            assert any(msg.SETTING_KEY_WRONG in w.value for w in at.sidebar.warning), (box, value)
+            assert not at.sidebar.success
+            assert at.sidebar.text_input(key=f"key_{box}").value == ""  # 틀린 키도 칸에 남기지 않음
+    assert not env.exists() or not env.read_text(encoding="utf-8").strip()  # 아무것도 저장되지 않음
+    right = {"openai": ai, "anthropic": other_ai, "hub": "abcd-hub-test"}
+    for box, value in right.items():  # 맞는 칸에는 그대로 저장됨
+        at.sidebar.text_input(key=f"key_{box}").set_value(value)
+        at.sidebar.button(key=f"save_{box}").click().run(timeout=30)
+        assert any(msg.SETTING_AI_KEY_DONE in s.value for s in at.sidebar.success), box
+        assert not at.sidebar.warning
+    assert len(config.saved_keys(env)) == 3
+
+
 def test_되묻기에_직접_답하면_다음_되묻기에서_칸이_비어_있다(monkeypatch):
     """전에는 «애월로 보여줘»를 보낸 뒤 다음 되묻기 칸에 그 글이 그대로 남았음 (2026-11-07 사용자 제보)."""
     from types import SimpleNamespace as NS
