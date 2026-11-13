@@ -13,6 +13,7 @@ import pandas as pd
 
 from oreum.data import bundle, refs
 from oreum.data.hub import daily_quota, dataset_name, quota_stop
+from oreum.report.messages import SETTING_HUB_QUOTA
 from oreum.rules import Rules
 from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem
 from oreum.schema.spec import SpecDataset
@@ -308,14 +309,24 @@ def plan_check(
             core = (min(t.start for t in draft.targets), max(t.end for t in draft.targets))
         else:
             core = (rng.start, rng.end)
-        if coverage and coverage[0] <= core[0] and core[1] <= coverage[1]:
-            msg += "내장 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
-        else:  # 사건 기간 자체가 내장 밖이면 «내장 데이터로 분석합니다»는 틀림 (2026-11-10 패키지 점검 ⑤)
-            alts = center_alternatives(draft.metric_id, rng.start, rng.end, today, draft.period)
-            names = ", ".join(series_name(get_spec(a)) for a in alts)
+        alts = center_alternatives(draft.metric_id, rng.start, rng.end, today, draft.period)
+        names = ", ".join(series_name(get_spec(a)) for a in alts)
+        if draft.kind == "islandwide":
+            # 제주 전체는 보는 기간이 내장 안이어도 예년 같은 기간이 없으면 못 함. 전에는 받을 기간을
+            # «사건 기간(2021-07-01~2024-08-31)»이라 적고, 옮길 수 없는 기간을 옮기라고 했음 (2026-11-13)
             alt = f"같은 지표의 센터 CSV({names})로 보거나, " if alts else ""
             msg += (
-                f"사건 기간({core[0]}~{core[1]})이 내장 데이터 밖이라 이대로는 분석할 수 없습니다. "
+                f"견줄 예년 같은 기간({rng.start}부터)의 자료가 내장 데이터에 없어 "
+                "이대로는 분석할 수 없습니다. "
+                f"{alt}허브 한도가 늘었다면 설정 «{SETTING_HUB_QUOTA}»에 적은 뒤 다시 해 주세요"
+            )
+        elif coverage and coverage[0] <= core[0] and core[1] <= coverage[1]:
+            msg += "내장 데이터로 분석합니다 (판정에 꼭 필요한 사건 전 기간이 있으면 그대로 판정)"
+        else:  # 사건 기간 자체가 내장 밖이면 «내장 데이터로 분석합니다»는 틀림 (2026-11-10 패키지 점검 ⑤)
+            alt = f"같은 지표의 센터 CSV({names})로 보거나, " if alts else ""
+            label = "사건 기간" if draft.targets and effect else "보는 기간"
+            msg += (
+                f"{label}({core[0]}~{core[1]})이 내장 데이터 밖이라 이대로는 분석할 수 없습니다. "
                 f"{alt}기간을 내장 데이터 안으로 옮겨 주세요"
             )
         add("HUB_QUOTA", "warn", "fetch_range", msg)

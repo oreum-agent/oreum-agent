@@ -402,6 +402,24 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
 
 
+def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는다(monkeypatch):
+    """«이대로는 분석할 수 없습니다»라고 알리면서 «이 계획으로 분석»은 눌려, 받기 화면에 가서야 막혔음
+    (2026-11-13 사용자 제보: 제주 전체, 예년 자료를 받으려면 5,971회)."""
+    from datetime import date, timedelta
+
+    days = [date(2021, 7, 1) + timedelta(days=i) for i in range(853)]
+    monkeypatch.setattr("oreum.pipeline.fetch_hub", lambda *a, **k: type("C", (), {"days_missing": days})())
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[1].set_value(True).run(timeout=30)  # 인터넷으로 허브 데이터 보충
+    at = _form(at, kind="islandwide", start=date(2024, 7, 1), end=date(2024, 8, 31))
+    assert not at.exception
+    assert any("예년 같은 기간" in w.value and "사건 기간" not in w.value for w in at.warning)
+    errors = " ".join(e.value for e in at.error)
+    assert "허브에서 받기에는 하루 한도를 넘습니다" in errors and "예년 같은 기간 자료가 필요한데" in errors
+    assert "켜면 허브에서 받아" not in errors  # 이미 켰으므로 «켜면 됩니다»는 틀림
+    assert next(b for b in at.button if b.label in (msg.REVIEW_GO_RUN, msg.REVIEW_GO)).disabled
+
+
 def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계가_없다(tmp_path, monkeypatch):
     from datetime import date
 
