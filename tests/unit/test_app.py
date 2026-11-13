@@ -96,6 +96,39 @@ def test_추이_그림_아래에_지수가_무엇인지와_이번_대상이_적�
         assert str(a.event[0]) in notes  # 노란 띠가 며칠인지
 
 
+def test_결과_화면_맨_위에_무엇을_분석했는지_적힌다():
+    """결론 «사건 기간에 비교 지역보다 N% 많았습니다»에 지역·지표·날짜가 없어 무엇이 많았다는 것인지
+    읽히지 않았음. «사건»이 무엇인지도 결과 화면에 없었음 (2026-11-13 사용자 제보)."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert not at.exception
+    plan = at.session_state.analysis.plan
+    marks = [m.value for m in at.markdown]
+    asked = next(i for i, m in enumerate(marks) if msg.CARD_ASKED in m)
+    assert asked < next(i for i, m in enumerate(marks) if msg.CARD_RESULT in m)  # 판정 카드보다 위
+    notes = " ".join(c.value for c in at.caption)
+    t = plan.targets[0]
+    assert t.emd_nm in notes and str(t.start) in notes and msg.CARD_PLAN_WHEN_EFFECT in notes
+    from oreum.spec import metric_label
+
+    assert metric_label(plan.dataset_ids[0], plan.metric_id) in notes
+    assert msg.KIND_TEXT[plan.kind] in notes and msg.ASKED_EVENT in notes
+
+
+def test_현황만_볼_때는_사건_풀이가_없다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert not at.exception
+    notes = " ".join(c.value for c in at.caption)
+    assert any(msg.CARD_ASKED in m.value for m in at.markdown)
+    assert msg.CARD_PLAN_WHEN_STATUS in notes and msg.ASKED_EVENT not in notes
+
+
 def test_믿어도_되나_목록은_줄마다_아이콘과_항목_이름이_있다():
     """«✓ 문장»과 «· 문장»이 한 덩어리 글이라 항목이 나뉘어 보이지 않았음 (2026-11-13)."""
     at = AppTest.from_file(str(MAIN)).run(timeout=30)
