@@ -334,6 +334,18 @@ def test_제주_전체는_보는_기간과_예년_같은_기간만_받는다(vie
     assert "fetch_windows" not in res.model_dump()  # 기록·LLM으로는 나가지 않음
 
 
+def test_첫_화면_추천의_제주_전체_예시는_기본_한도로_받을_수_있다():
+    """추천 «제주 전체 캠페인»이 2024 여름(1,302회)이라 기본 한도(1,000회의 95%)를 넘어, 누르면
+    계획 확인에서 막혔음. 예시를 바꿀 때는 기본 한도 안에 드는지 여기서 확인 (2026-11-13)."""
+    from oreum.data.hub import QUOTA_STOP
+    from oreum.report import messages as msg
+
+    year = int(msg.ASK_EXAMPLES["제주 전체 캠페인"].split()[0])
+    assert "여름" in msg.ASK_EXAMPLES["제주 전체 캠페인"]
+    res = check({**ISLAND, "fetch_range": [f"{year}-07-01", f"{year}-08-31"]}, hub_coverage=BUNDLE)
+    assert res.ok and res.hub_calls_needed <= int(1000 * QUOTA_STOP)
+
+
 def test_구간을_나누지_않는_경우는_받을_기간_전체를_쓴다():
     long = check({**ISLAND, "fetch_range": ["2024-01-01", "2025-06-30"]}, hub_coverage=BUNDLE)
     assert long.fetch_windows == [] and long.wanted(date(2022, 12, 25))  # 1년 넘게 보면 구간이 겹침
