@@ -188,24 +188,38 @@ def effect_strip(effect) -> None:
         for i, v in enumerate(zs)
     )
     zero = x(0.0)
+    rx = x(z)
+    anchor = "end" if rx > w - 60 else "start" if rx < 60 else "middle"
     real = (
-        f'<circle cx="{x(z):.1f}" cy="30" r="8" fill="{DOT[effect.verdict]}" stroke="#FFFFFF" '
+        f'<circle cx="{rx:.1f}" cy="30" r="8" fill="{DOT[effect.verdict]}" stroke="#FFFFFF" '
         'stroke-width="2"/>'
+        f'<text x="{rx:.1f}" y="13" font-size="11" fill="#3A3D39" text-anchor="{anchor}">'
+        f"{escape(msg.STRIP_REAL)}</text>"
     )
+    # 가로선 양 끝에 방향을 적음 («차이 없음» 글자와 겹치는 쪽은 뺌)
+    ends = ""
+    if zero > 190:
+        ends += f'<text x="12" y="62" font-size="11" fill="#6B6F6A">{escape(msg.STRIP_LEFT)}</text>'
+    if zero < w - 190:
+        ends += (
+            f'<text x="{w - 12}" y="62" font-size="11" fill="#6B6F6A" text-anchor="end">'
+            f"{escape(msg.STRIP_RIGHT)}</text>"
+        )
     svg = (
         f'<svg viewBox="0 0 {w} {h}" width="100%" height="{h}" role="img" '
         f'aria-label="{escape(msg.STRIP_ARIA)}">'
         f'<line x1="12" x2="{w - 12}" y1="30" y2="30" stroke="#E3E5E1"/>'
         f'<line x1="{zero:.1f}" x2="{zero:.1f}" y1="10" y2="50" stroke="#6B6F6A" stroke-dasharray="3 3"/>'
         f'<text x="{zero:.1f}" y="62" font-size="11" fill="#6B6F6A" text-anchor="middle">'
-        f"{escape(msg.STRIP_ZERO)}</text>{dots}{real}</svg>"
+        f"{escape(msg.STRIP_ZERO)}</text>{ends}{dots}{real}</svg>"
     )
-    n = effect.n_placebo
-    k = max(1, round(effect.p * (n + 1))) if effect.p is not None else None
-    note = msg.STRIP_NOTE.format(n=n, total=n + 1, k=k) if k else ""
+    n = effect.n_placebo or len(zs)
+    note = msg.STRIP_NOTE[effect.route].format(n=n) + msg.STRIP_NOTE_READ
+    if effect.p is not None:  # p = (실제만큼 큰 가짜 사건 수 + 1) / (N + 1)
+        m = max(1, round(effect.p * (n + 1))) - 1
+        note += msg.STRIP_NOTE_SOME.format(m=m) if m else msg.STRIP_NOTE_NONE
     st.markdown(svg, unsafe_allow_html=True)
-    if note:
-        st.caption(note)
+    st.caption(note)
 
 
 def progress(done: int, total: int) -> None:
