@@ -175,6 +175,26 @@ def test_믿어도_되나_목록은_줄마다_아이콘과_항목_이름이_있�
     block = next(m.value for m in at.markdown if msg.CHECK_LINE_ROUTE[effect.route] in m.value)
     assert f"<b>{msg.CHECK_TITLE['route']}</b>" in block and f"<b>{msg.CHECK_TITLE['rain']}</b>" in block
     assert block.count("display:flex") >= 2  # 줄마다 따로 (한 덩어리 글이 아님)
+    # 검사한 것과 참고를 두 묶음으로, 묶음마다 아이콘의 뜻 (2026-11-13: «•»가 통과 못 한 검사처럼 읽혔음)
+    tests, notes = block.index(msg.CHECK_GROUP_TESTS), block.index(msg.CHECK_GROUP_NOTES)
+    assert tests < block.index(msg.CHECK_TITLE["pretrend"]) < notes < block.index(msg.CHECK_TITLE["route"])
+    assert "•" not in block[tests:notes] and "✓" not in block[notes:] and "⚠" not in block[notes:]
+
+
+def test_검사_목록에_참고가_없으면_참고_묶음_제목도_없다():
+    from views import ui
+
+    assert ui.CHECK_ICON["info"][0] == "•"
+    html = []
+    import streamlit as st
+
+    orig = st.markdown
+    st.markdown = lambda body, **_: html.append(body)
+    try:
+        ui.check_list([("ok", "가", "나"), ("warn", "다", "라")])
+    finally:
+        st.markdown = orig
+    assert msg.CHECK_GROUP_TESTS in html[0] and msg.CHECK_GROUP_NOTES not in html[0]
 
 
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
