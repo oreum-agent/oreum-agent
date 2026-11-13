@@ -68,6 +68,18 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     assert any(h in shown for h in headline) or msg.VERDICT_BADGE["undecidable"][1] in shown
 
 
+def test_믿어도_되나_목록은_줄마다_아이콘과_항목_이름이_있다():
+    """«✓ 문장»과 «· 문장»이 한 덩어리 글이라 항목이 나뉘어 보이지 않았음 (2026-11-13)."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.sidebar.toggle[0].set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    effect = at.session_state.analysis.effect
+    block = next(m.value for m in at.markdown if msg.CHECK_LINE_ROUTE[effect.route] in m.value)
+    assert f"<b>{msg.CHECK_TITLE['route']}</b>" in block and f"<b>{msg.CHECK_TITLE['rain']}</b>" in block
+    assert block.count("display:flex") >= 2  # 줄마다 따로 (한 덩어리 글이 아님)
+
+
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
     from datetime import date
 
