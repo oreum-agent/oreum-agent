@@ -169,14 +169,26 @@ def test_나눠_받아_떨어진_날은_내장_기간에_넣지_않는다():
     from oreum.data.bundle import MAX_GAP_DAYS, continuous_span
 
     old = [d.strftime("%Y-%m-%d") for d in pd.date_range("2024-11-01", "2024-12-31")]
-    later = [d.strftime("%Y-%m-%d") for d in pd.date_range("2025-08-19", "2025-12-31")]
+    later = [d.strftime("%Y-%m-%d") for d in pd.date_range("2025-11-19", "2025-12-31")]  # 더 짧은 조각
     assert continuous_span(old + later) == ("2024-11-01", "2024-12-31")
     # 검사에서 뺀 날처럼 며칠 비는 것은 이어진 것으로 봄
     short_gap = old[:10] + old[10 + MAX_GAP_DAYS :]
     assert continuous_span(short_gap) == ("2024-11-01", "2024-12-31")
     long_gap = old[:10] + old[11 + MAX_GAP_DAYS :]
-    assert continuous_span(long_gap) == ("2024-11-01", "2024-11-10")
+    assert continuous_span(long_gap) == ("2024-11-19", "2024-12-31")  # 떨어진 조각 가운데 긴 쪽
     assert continuous_span([]) is None
+
+
+def test_앞쪽에_떨어진_조각이_있어도_가장_긴_기간을_묶는다():
+    """제주 전체가 예년 여름만 받아 캐시 앞쪽에 62일 조각이 생김. «첫날부터»로 묶으면 내장이 62일로 줄었음."""
+    from oreum.data.bundle import continuous_span
+
+    def days(a, b):
+        return [d.strftime("%Y-%m-%d") for d in pd.date_range(a, b)]
+
+    summers = days("2021-07-01", "2021-08-31") + days("2022-07-01", "2022-08-31")
+    assert continuous_span(summers + days("2023-07-01", "2026-08-31")) == ("2023-07-01", "2026-08-31")
+    assert continuous_span(summers) == ("2022-07-01", "2022-08-31")  # 길이가 같으면 뒤쪽
 
 
 def test_지금_내장_묶음은_빠진_날이_길게_이어지지_않는다():

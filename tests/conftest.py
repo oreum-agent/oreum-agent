@@ -52,3 +52,20 @@ def _no_real_env(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(config, "ENV_PATH", tmp_path_factory.mktemp("env") / ".env")
     for name in config.KEY_NAMES:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def bundle_from_2023_11(monkeypatch):
+    """내장 유동인구가 2023-11-01부터인 것처럼 봅니다 (2026-11-13까지의 내장 기간).
+
+    «내장 데이터에 없는 날»을 전제한 시험이 실제 내장 기간에 기대고 있어, 내장을 2023-07-01부터로 늘리자
+    세 개가 떨어졌음 (2026-11-13). 내장이 더 늘어도 흔들리지 않게, 그런 시험은 이 고정 기간을 씁니다.
+    """
+    from datetime import date
+
+    from oreum.data import bundle
+
+    start = date(2023, 11, 1)
+    raw, cov = bundle._pop_raw, bundle.coverage
+    monkeypatch.setattr(bundle, "_pop_raw", lambda d: raw(d)[lambda df: df["date"] >= start.isoformat()])
+    monkeypatch.setattr(bundle, "coverage", lambda *a, **k: (start, cov(*a, **k)[1]))

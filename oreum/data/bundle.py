@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 
 import pandas as pd
@@ -93,21 +94,26 @@ MAX_GAP_DAYS = 7  # 내장 기간 안에서 봐주는 빈 날 수 (검사에서 
 
 
 def continuous_span(dates: Iterable[str], max_gap: int = MAX_GAP_DAYS) -> tuple[str, str] | None:
-    """첫날부터 끊기지 않고 이어지는 기간 (첫날, 마지막 날). max_gap일보다 길게 비면 그 앞에서 끝냅니다.
+    """끊기지 않고 이어지는 기간 가운데 가장 긴 것 (첫날, 마지막 날). max_gap일보다 길게 비면 거기서 끊깁니다.
 
     허브 한도 때문에 며칠에 나눠 받으면 캐시에 떨어진 날이 생길 수 있음 (2026-11-10, 2025년을 뒤쪽부터 받음).
     그대로 첫날~마지막 날로 묶으면 화면은 빈 몇 달까지 «내장 데이터 기간»으로 보이고, 보충도 그 빈 날을
     내장에 있다고 여겨 받지 않았음. 떨어진 날은 캐시에 남겨 두었다가 사이가 채워지면 묶습니다.
+
+    전에는 «첫날부터» 이어지는 기간이었음. 제주 전체가 예년 같은 기간만 받게 된 뒤로 캐시 앞쪽에 떨어진
+    조각(2021·2022년 여름)이 생겨, 그대로 묶으면 내장이 그 62일로 줄었음 (2026-11-13). 길이가 같으면 뒤쪽.
     """
     have = sorted({pd.Timestamp(d) for d in dates})
     if not have:
         return None
-    end = have[0]
-    for d in have[1:]:
-        if (d - end).days - 1 > max_gap:
-            break
-        end = d
-    return have[0].strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")
+    spans, first = [], have[0]
+    for prev, d in pairwise(have):
+        if (d - prev).days - 1 > max_gap:
+            spans.append((first, prev))
+            first = d
+    spans.append((first, have[-1]))
+    start, end = max(spans, key=lambda s: ((s[1] - s[0]).days, s[1]))
+    return start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")
 
 
 def missing_days(dates: Iterable[str]) -> list[str]:
