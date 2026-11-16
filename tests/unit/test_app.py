@@ -806,9 +806,9 @@ def test_폼에서_데이터를_바꾸면_좁히기를_빼고_알린다(monkeypa
     at.selectbox(key="f_metric").set_value(hub).run(timeout=30)
     at = _resubmit(at)
     assert at.session_state.draft.filters == []
-    assert any("좁히기 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
+    assert any("«일부만 보기» 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
     at.run(timeout=30)  # 한 번만 알림
-    assert not any("좁히기 조건" in w.value for w in at.warning)
+    assert not any("«일부만 보기» 조건" in w.value for w in at.warning)
 
 
 def test_새_AI_질문이면_앞_계획의_기억을_버린다(monkeypatch):

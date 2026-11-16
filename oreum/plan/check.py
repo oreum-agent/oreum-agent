@@ -211,7 +211,7 @@ def plan_check(
             dims |= {k: v for k, v in per[0].items() if all(k in x for x in per)}
         regional = {c.en: c.ko for d in datasets for c in d.columns if c.role in ("region", "region_attr")}
         if f.column in regional:  # 시군구 등으로 좁히면 비교 지역이 빠져 효과 판정이 틀어짐 (2026-11-09)
-            msg = (f"«{regional[f.column]}»은 지역 칸이라 좁힐 수 없습니다 (비교 지역까지 빠집니다). "
+            msg = (f"«{regional[f.column]}»은 지역 칸이라 조건으로 쓸 수 없습니다 (비교 지역까지 빠집니다). "
                    "지역은 targets로 정하세요")  # fmt: skip
             add("FILTER_REGION", "error", f"filters[{i}]", msg)
         elif f.column not in dims:
