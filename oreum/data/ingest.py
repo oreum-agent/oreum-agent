@@ -535,11 +535,11 @@ def center_panel(
     )
     for f in filters or []:
         if f.column not in df.columns:
-            raise IngestError(f"{ds.name_ko} 파일에 좁힐 칸({f.column})이 없습니다")
+            raise IngestError(f"{ds.name_ko} 파일에 조건으로 고른 칸({f.column})이 없습니다")
         df = df[df[f.column].fillna("").str.contains(f.contains.strip(), regex=False)]
         if df.empty:
             ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)
-            raise IngestError(f"{ko}에 «{f.contains}» 글자가 든 행이 없습니다. 검색어를 바꿔 주세요")
+            raise IngestError(f"{ko}에 «{f.contains}» 글자가 든 행이 없습니다. 포함할 말을 바꿔 주세요")
 
     emd = refs.emd()
     if ds.region_level == "emd":

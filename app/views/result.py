@@ -33,6 +33,7 @@ from oreum.pipeline import (
     NotReady,
     analyze,
     finish,
+    no_yoy_reason,
     plan_summary,
     remove_run,
     revisit_plan,
@@ -303,18 +304,6 @@ def _trend_png(a) -> bytes | None:
     return png
 
 
-def _no_yoy_reason(a) -> str:
-    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 빈 날 / 내장 데이터에 전년 없음."""
-    if a.no_yoy_gap:
-        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
-    m = a.manifest
-    if m is not None and m.missing:
-        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
-    if get_spec(a.plan.dataset_ids[0]).source == "center":
-        return msg.STATUS_NO_YOY_CENTER
-    return msg.STATUS_NO_YOY
-
-
 def _tiles(effect, a) -> None:
     """숫자 타일 3개: 얼마나 달라졌나 · 우연일 가능성 · 무엇과 비교했나. 타일마다 아래에 풀이 한 줄."""
     c1, c2, c3 = st.columns(3)
@@ -337,6 +326,9 @@ def _tiles(effect, a) -> None:
         c3.metric(msg.TILE_REGIONS_Q, msg.ROUTE_TEXT[effect.route])
 
 
+REPORT_SUFFIXES = (".docx", ".pdf")  # «열기»를 두는 파일: 보고서
+
+
 def _run_dir(files: list[Path]) -> Path:
     f = files[0]
     return f.parent.parent if f.parent.name in ("figures", "tables") else f.parent
@@ -349,14 +341,17 @@ def _open(path: Path) -> None:
 
 
 def _files_card(files: list[Path]) -> None:
-    """만든 파일 «열기» (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게."""
+    """만든 파일 목록 (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게.
+
+    «열기»는 보고서에만 둡니다. 그림·표·기록까지 줄마다 있던 단추는 «폴더 열기»와 겹쳤음 (2026-11-16).
+    """
     run_dir = _run_dir(files)
     with ui.card(msg.CARD_FILES):
         can_open = hasattr(os, "startfile")
         for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
             c1, c2 = st.columns([4, 1])
             c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} (`{f.relative_to(run_dir).as_posix()}`)")
-            if can_open and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
+            if can_open and f.suffix in REPORT_SUFFIXES and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
                 _open(f)
         st.caption(msg.FILES_SAVED.format(path=run_dir))
         if can_open and st.button(msg.FOLDER_OPEN, key="open_dir"):
@@ -555,7 +550,7 @@ def _status_card(a) -> list[str]:
             tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
-    reason = [_no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
+    reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
     if not tiles and a.anomaly is None:
         return reason
     with ui.card(msg.CARD_STATUS):
@@ -604,7 +599,7 @@ def result_view(rules) -> None:
     _back_button("back_result")
     _asked(a)
     if a.synthetic:
-        st.info(msg.SYNTHETIC_ON)
+        st.info(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:
