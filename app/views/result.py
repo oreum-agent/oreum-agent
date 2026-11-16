@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
-from views import jobs, ui
+from views import jobs, state, ui
 
 from oreum.data import bundle, refs
 from oreum.data.ingest import (
@@ -221,7 +221,7 @@ def get_view(rules) -> None:
     cov = bundle.coverage()
     synthetic = bool(ss.get("synthetic"))
     if synthetic:
-        st.info(msg.SYNTHETIC_ON)
+        ui.note(msg.SYNTHETIC_ON)
         if check.files.manual:  # 센터 데이터 계획인데 CSV 읽기를 건너뜀을 밝힘 (2026-11-08)
             st.caption(msg.SYNTHETIC_SKIPS_CSV)
     elif cov and check.files.auto:
@@ -380,9 +380,7 @@ def _leave_card(run_dir: Path) -> None:
             n = remove_run(run_dir)
             # 지운 뒤 첫 화면으로: 파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음
             # (2026-11-16). 남기는 값은 사이드바 «새 질문»과 같음 (같은 사람이 이어서 쓸 수 있게)
-            for k in list(ss.keys()):
-                if k not in ("synthetic", "my_runs", "old_runs_kept"):
-                    del ss[k]
+            state.new_question()
             ss.leave_done = n  # 첫 화면이 한 번 알림 (여기서 띄우면 화면이 바뀌며 사라짐)
             st.rerun()
 
@@ -667,7 +665,7 @@ def result_view(rules) -> None:
     nos = _sections(a)
     _asked(a, rules, nos)
     if a.synthetic:
-        st.info(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
+        ui.note(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:

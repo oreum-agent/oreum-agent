@@ -281,14 +281,15 @@ def test_첫_화면은_질문_칸이_맨_위이고_버전_문구는_사용법_�
     _old_run(monkeypatch, tmp_path)
     at = _app().run(timeout=30)
     assert not at.exception
-    kinds = [(e.type, getattr(e, "value", "")) for e in at.main if e.type in ("markdown", "warning")]
-    ask = next(i for i, (_, v) in enumerate(kinds) if msg.CARD_ASK in str(v))
-    old = [i for i, (t, _) in enumerate(kinds) if t == "warning"]
-    assert old and ask < old[0]  # 질문 제목이 «전에 만든 보고서» 안내보다 위
+    marks = [m.value for m in at.main.markdown]
+    ask = next(i for i, v in enumerate(marks) if msg.CARD_ASK in v)
+    old = [i for i, v in enumerate(marks) if 'class="or-notice' in v]
+    assert old and ask < old[0]  # 질문 제목이 «전에 만든 보고서» 알림보다 위
     about = msg.ABOUT_VERSION.format(app=__version__, rules=1, hash="").split("(")[0]
-    assert not any(about in c.value for c in at.caption)  # 화면 아래에 늘 보이지 않음
+    # 본문에는 맨 아래 한 줄로만 (2026-11-16에 되살림: 원본 데이터 문장과 함께 작은 글씨로)
+    assert [i for i, c in enumerate(at.main.caption) if about in c.value] == [len(at.main.caption) - 1]
     at.button(key="help").click().run(timeout=30)
-    assert any(about in c.value for c in at.caption)  # 사용법 창 안에는 있음
+    assert sum(about in c.value for c in at.caption) == 2  # 사용법 창 안에도 있음
 
 
 def test_추천_질문은_폼_사례와_이름이_같고_내장_데이터로_바로_분석된다():
@@ -1266,25 +1267,37 @@ def _old_run(monkeypatch, tmp_path):
     return runs / "old"
 
 
+def _old_notice(at) -> str:
+    """오른쪽 아래 «전에 만든 보고서» 알림창의 글 (처음에는 한 줄, «자세히»를 누르면 전체 상자).
+    없으면 빈 글. 2026-11-16부터 처음에는 한 줄로만 떠서, 지우기·그대로 두기는 펼친 뒤에 누름."""
+    lines = [m.value for m in at.main.markdown if 'class="or-notice' in m.value]
+    return " ".join([*lines, *(w.value for w in at.warning if "전에 만든 보고서" in w.value)])
+
+
+def _open_old_notice(at):
+    at.button(key="old_runs_more").click().run(timeout=30)
+    return at
+
+
 def test_전에_만든_보고서는_목록에_없고_첫_화면에서_확인_뒤에만_지운다(tmp_path, monkeypatch):
     """센터 PC를 여러 사람이 쓰면 앞 사람의 보고서가 다음 사람 사이드바에 보였음 (2026-11-10).
     저절로 지우면 반출 신청 전 파일을 잃을 수 있어 확인 뒤에만 지움."""
     old = _old_run(monkeypatch, tmp_path)
     at = _app().run(timeout=30)
-    assert any("전에 만든 보고서 1건" in w.value for w in at.warning)
+    assert "전에 만든 보고서 1건" in _old_notice(at)
     assert not [e for e in at.sidebar.expander if e.label.startswith(msg.PAST_RUNS.split(" (")[0])]
-    go = at.button(key="old_runs_go")
+    go = _open_old_notice(at).button(key="old_runs_go")
     assert go.disabled  # 확인 상자를 먼저
     at.checkbox(key="old_runs_ok").check().run(timeout=30)
     at.button(key="old_runs_go").click().run(timeout=30)
-    assert not old.exists() and not any("전에 만든 보고서" in w.value for w in at.warning)
+    assert not old.exists() and not _old_notice(at)
 
 
 def test_전에_만든_보고서를_그대로_두면_파일은_남고_다시_묻지_않는다(tmp_path, monkeypatch):
     old = _old_run(monkeypatch, tmp_path)
-    at = _app().run(timeout=30)
+    at = _open_old_notice(_app().run(timeout=30))
     at.button(key="old_runs_keep").click().run(timeout=30)
-    assert old.exists() and not any("전에 만든 보고서" in w.value for w in at.warning)
+    assert old.exists() and not _old_notice(at)
 
 
 def test_만든_보고서_목록은_계획_다시_보기_단추_하나와_끊기지_않는_코드(tmp_path, monkeypatch):
@@ -1486,21 +1499,21 @@ def test_만든_보고서_목록은_그_화면에서_만든_것만_보인다():
     assert listed(a) == [msg.PAST_RUNS.format(n=1)]
     b = _app().run(timeout=30)  # 다음 사람의 화면
     assert listed(b) == []
-    assert any("전에 만든 보고서 1건" in w.value for w in b.warning)
+    assert "전에 만든 보고서 1건" in _old_notice(b)
     # 같은 사람이 «새 질문»을 눌러도 제 목록은 남고, 제가 만든 것을 «전에 만든 보고서»로 묻지 않음
     next(x for x in a.sidebar.button if x.label == msg.NEW_QUESTION).click().run(timeout=30)
     assert a.session_state.step == "ask"
     assert listed(a) == [msg.PAST_RUNS.format(n=1)]
-    assert not any("전에 만든 보고서" in w.value for w in a.warning)
+    assert not _old_notice(a)
 
 
 def test_전에_만든_보고서를_그대로_두면_새_질문_뒤에도_다시_묻지_않는다(tmp_path, monkeypatch):
     """«그대로 두기»는 이 화면에서 다시 묻지 않는다는 뜻인데, «새 질문»을 누를 때마다 다시 물었음."""
     _old_run(monkeypatch, tmp_path)
-    at = _app().run(timeout=30)
+    at = _open_old_notice(_app().run(timeout=30))
     at.button(key="old_runs_keep").click().run(timeout=30)
     next(x for x in at.sidebar.button if x.label == msg.NEW_QUESTION).click().run(timeout=30)
-    assert not any("전에 만든 보고서" in w.value for w in at.warning)
+    assert not _old_notice(at)
 
 
 def _made_report():
@@ -1532,7 +1545,7 @@ def test_이용_마치기는_화면을_비우고_보고서는_확인해야만_�
     assert run_dir.is_dir()  # 지워도 된다고 하지 않았으므로 남김
     nxt = _app().run(timeout=30)  # 새로 열린 화면 (다음 사람)
     assert not [e for e in nxt.sidebar.expander if e.label.startswith(msg.PAST_RUNS.split(" (")[0])]
-    assert any("전에 만든 보고서 1건" in w.value for w in nxt.warning)
+    assert "전에 만든 보고서 1건" in _old_notice(nxt)
 
 
 def test_이용_마치기에서_확인하면_내가_만든_보고서만_지운다(tmp_path, monkeypatch):
@@ -1858,3 +1871,427 @@ def test_영리를_체크하고_AI에_물으면_AI가_빠뜨려도_계획에_들
     at2.text_area(key="question").set_value("애월읍 외식업 매출 2026년 상반기 추이")
     next(b for b in at2.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
     assert "활용 목적" not in heads[0] and not at2.session_state.draft.commercial
+
+
+# ---------------------------------------------------------------- 화면 흐름 (2026-11-16): 소개를 거쳐 들어옴
+# 위의 시험은 _app()이 묻기부터 열어 소개 화면을 건너뜀. 실제로 들어오는 길에서만 나는 문제를 여기서 봄.
+
+
+def _enter() -> AppTest:
+    """실제로 들어오는 길: 주소를 새로 열어 소개 화면 → «시작하기» → 묻기."""
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert at.session_state.step == "landing"
+    at.button(key="landing_start").click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "ask"
+    return at
+
+
+def _round_trip(at) -> AppTest:
+    """머리글 «오름 소개» → «시작하기»로 있던 단계에 돌아옴."""
+    step = at.session_state.step
+    at.button(key="to_landing").click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "landing" and len(at.sidebar) == 0
+    at.button(key="landing_start").click().run(timeout=30)
+    assert not at.exception and at.session_state.step == step
+    return at
+
+
+def _sent(widget) -> bool:
+    """서버가 이 칸의 값을 브라우저에 내려보냈는가.
+
+    소개 화면에서는 칸이 그려지지 않아 브라우저가 칸의 값을 잊음. 돌아와 다시 그릴 때 서버가 값을 내려보내지
+    않으면 브라우저는 기본값(꺼짐·빈 칸)을 보여 주고, 다음에 무엇을 누를 때 그 기본값을 서버로 보냄.
+    AppTest는 서버 쪽 값만 보므로 값이 같아 보임 → 내려보냈다는 표시(set_value)까지 봄."""
+    return bool(widget.proto.set_value)
+
+
+def _html(at) -> str:
+    return "".join(h.proto.body for h in at.main.get("html"))
+
+
+def _ui():
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import ui
+
+    return ui
+
+
+def test_소개로_들어와_시작하기를_눌러_폼으로_계획_확인까지():
+    at = _enter()
+    assert at.query_params["started"] == "1" and len(at.sidebar) > 0
+    at.text_area(key="question").set_value("대정읍 방어축제 때 방문이 늘었나")
+    at.selectbox(key="f_one").set_value("대정읍")
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    assert at.subheader[0].value == msg.REVIEW_TITLE
+    assert at.session_state.draft.question == "대정읍 방어축제 때 방문이 늘었나"
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert not at.exception and at.session_state.step == "result"
+
+
+def test_소개에_다녀와도_묻기_화면의_설정과_입력이_남는다():
+    """«가상 데이터로 미리 보기»를 켜고 «오름 소개» → «시작하기»로 돌아오면 스위치가 꺼져 있었고, 그대로
+    진행하면 센터 CSV를 요구했음 (2026-11-16 브라우저에서 재현). 허브 보충·모델·질문·영리·폼 칸도 같은 꼴."""
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True)
+    at.sidebar.toggle(key="allow_network").set_value(True)
+    models = at.sidebar.selectbox(key="model").options
+    at.sidebar.selectbox(key="model").select_index(len(models) - 1)
+    at.text_area(key="question").set_value("애월읍 추석 연휴 방문")
+    at.checkbox(key="commercial").check()
+    at.selectbox(key="f_one").set_value("애월읍")
+    at.date_input(key="f_start").set_value(date(2024, 9, 14))
+    at.date_input(key="f_end").set_value(date(2024, 9, 18)).run(timeout=30)
+    model = at.session_state.model
+    _round_trip(at)
+    want = {
+        "synthetic": True, "allow_network": True, "model": model, "question": "애월읍 추석 연휴 방문",
+        "commercial": True, "f_one": "애월읍", "f_start": date(2024, 9, 14), "f_end": date(2024, 9, 18),
+    }  # fmt: skip
+    for key, value in want.items():
+        (w,) = [x for x in [*at.sidebar, *at.main] if getattr(x, "key", None) == key]
+        assert w.value == value, key
+        assert _sent(w), key  # 브라우저는 제 값을 잊었으므로 서버가 내려보내야 보임
+    # 돌아온 뒤 그대로 진행하면 가상 데이터로 바로 분석 (센터 CSV를 요구하지 않음)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.step == "review" and at.session_state.draft.commercial
+    assert at.session_state.draft.targets[0].emd_nm == "애월읍"
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert at.session_state.step == "result" and at.session_state.analysis.synthetic
+
+
+@pytest.mark.parametrize("step", ["review", "result"])
+def test_소개에_다녀와도_계획_확인과_결과_단계의_설정과_계획이_남는다(step):
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True)
+    at.sidebar.toggle(key="allow_network").set_value(True)
+    at.text_area(key="question").set_value("대정읍 방어축제")
+    at.checkbox(key="commercial").check()
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    if step == "result":
+        next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert at.session_state.step == step
+    draft = at.session_state.draft
+    _round_trip(at)
+    for key in ("synthetic", "allow_network"):
+        assert at.sidebar.toggle(key=key).value and _sent(at.sidebar.toggle(key=key)), key
+    assert at.session_state.draft == draft
+    if step == "result":
+        assert at.session_state.analysis.synthetic
+        return
+    # 계획 확인에서 «계획 고치기»로 가면 질문·영리·폼 값이 계획 그대로
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert at.text_area(key="question").value == "대정읍 방어축제" and at.checkbox(key="commercial").value
+    assert at.selectbox(key="f_one").value == "대정읍" and at.sidebar.toggle(key="synthetic").value
+
+
+def test_소개에_다녀와도_남길_칸과_남기지_않을_칸이_모두_정해져_있다():
+    """소개 화면에 다녀오면 칸의 값이 사라지는 문제를 칸 하나씩 고치지 않게 (2026-11-16).
+    화면에 key를 붙인 칸은 «남김»(views/state.py의 KEEP_KEYS·KEEP_PREFIXES)이거나 아래 «남기지 않음»이어야 함.
+    새 칸을 만들면 여기서 걸리므로 어느 쪽인지 정하게 됨."""
+    import re
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import state
+
+    not_kept = {
+        # 단추 (값이 없음)
+        "help", "intro_ok", "to_landing", "landing_start", "landing_start_end", "end_use_go", "revisit_go",
+        "keys_remove_go", "lock_change_go", "lock_relock", "lock_set", "lock_unlock", "old_runs_go",
+        "old_runs_keep", "old_runs_more", "old_runs_less", "open_dir", "back_get", "back_result",
+        "ex_", "opt_", "open_", "past_plan_", "save_", "map_go_",
+        # 지우기 전 확인 칸: 다녀오면 체크가 풀려 있는 쪽이 안전함
+        "clear_ok", "leave_ok", "old_runs_ok", "end_use_delete", "keys_remove_ok",
+        # 암호·키: 화면에 남기지 않음
+        "lock_pw", "lock_new", "lock_again", "lock_change", "key_",
+        # 값이 이 PC의 설정 파일에 있는 칸, 브라우저만 들고 있는 파일 칸
+        "hub_quota_pop", "center_upload",
+        # 칸이 아니라 이름 붙인 상자
+        "or_land_hero", "or_land_end", "or_notice", "or_notice_mini", "or_ask_box", "or_note",
+    }  # fmt: skip
+    src = "".join(p.read_text(encoding="utf-8") for p in MAIN.parent.rglob("*.py"))
+    keys = set(re.findall(r"""key=f?["']([a-z_]+)""", src))
+    keys |= set(re.findall(r"""_(?:back_button|start)\(["']([a-z_]+)""", src))
+    assert len(keys) >= 40, keys  # 뽑는 식이 깨져 빈 목록으로 통과하지 않게
+    kept = {k for k in keys if k in state.KEEP_KEYS or k in state.KEEP_PREFIXES}
+    assert {"synthetic", "allow_network", "model", "question", "commercial", "f_metric", "st_"} <= kept
+    undecided = sorted(keys - kept - not_kept)
+    assert not undecided, f"소개에 다녀온 뒤 남길지 정하지 않은 칸: {undecided}"
+    assert not kept & not_kept
+
+
+def test_이용_마치기_뒤에는_소개_화면과_알림_하나만_보인다():
+    """«이용 마치기»가 새로 연 화면의 실제 상태: 주소에 시작 표시가 없어 소개부터, 사이드바 없이."""
+    at = AppTest.from_file(str(MAIN))
+    at.query_params["ended"] = "1"
+    at.run(timeout=30)
+    assert not at.exception and at.session_state.step == "landing"
+    assert [t.value for t in at.toast] == [msg.END_USE_DONE]
+    assert len(at.sidebar) == 0 and "ended" not in at.query_params and "started" not in at.query_params
+    assert [b.label for b in at.button] == [msg.LANDING_START, msg.LANDING_START]
+
+
+def test_브라우저_뒤로_가기로_주소의_시작_표시가_사라지면_소개로_간다():
+    """«뒤로»를 눌러도 주소에 표시만 다시 붙고 화면은 그대로였음 (2026-11-16).
+    머리글 «오름 소개»와 같게: 칸의 값을 남기고, «시작하기»로 있던 단계에 돌아옴."""
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.step == "review"
+    del at.query_params["started"]  # 브라우저 «뒤로»
+    at.run(timeout=30)
+    assert not at.exception and at.session_state.step == "landing" and len(at.sidebar) == 0
+    assert "started" not in at.query_params
+    at.button(key="landing_start").click().run(timeout=30)
+    assert at.session_state.step == "review" and at.query_params["started"] == "1"
+    assert at.sidebar.toggle(key="synthetic").value and _sent(at.sidebar.toggle(key="synthetic"))
+
+
+def test_작업_중에는_뒤로_가기로도_소개에_가지_않는다():
+    at = _enter()
+    at.session_state["job"] = {"name": "report"}  # 묻기 화면에서는 돌지 않는 일 → 계속 «작업 중»
+    del at.query_params["started"]
+    at.run(timeout=30)
+    assert at.session_state.step == "ask" and at.query_params["started"] == "1"
+
+
+def test_작업_중에는_오름_소개_단추가_잠긴다():
+    """AI 계획·분석·보고서가 도는 동안 누르면 하던 일이 끊겼음 (2026-11-16). 다른 단추처럼 잠금."""
+    at = _enter()
+    assert not at.button(key="to_landing").disabled
+    at.session_state["job"] = {"name": "report"}
+    at.run(timeout=30)
+    assert at.button(key="to_landing").disabled
+
+
+def _revisit_code() -> str:
+    from oreum.report.revisit import RevisitPlan, encode, format_code
+
+    plan = RevisitPlan(
+        kind="single", dataset_id="hub:583", metric_id="pop_visit", targets=("50130250",),
+        start=date(2024, 11, 28), length=4, rules_version=1, seed=20261120,
+    )  # fmt: skip
+    return format_code(encode(plan))
+
+
+def test_재방문_코드를_불러온_뒤와_새_질문_뒤에는_코드_칸이_빈다():
+    """불러온 뒤에도, «새 질문» 뒤에도 사이드바 칸에 예전 코드가 남아 있었음 (2026-11-16)."""
+    at = _enter()
+    at.sidebar.text_input[0].set_value(_revisit_code())
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    assert at.sidebar.text_input[0].value == "" and _sent(at.sidebar.text_input[0])
+    at.sidebar.text_input[0].set_value("2800-1NZZ-ZSRH-G800-0000-0816-MMG0-00EK")  # 틀린 코드는 남김
+    next(b for b in at.sidebar.button if b.label == msg.SIDEBAR_REVISIT_GO).click().run(timeout=30)
+    assert at.sidebar.text_input[0].value.startswith("2800-") and len(at.sidebar.error) == 1
+    next(b for b in at.sidebar.button if b.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "ask"
+    assert at.sidebar.text_input[0].value == "" and _sent(at.sidebar.text_input[0])
+
+
+def test_새_질문_뒤에는_가상_미리_보기가_꺼지고_알린다():
+    """가상 결과를 본 뒤 «새 질문»을 눌러도 스위치가 켜진 채라, 다음 결과를 진짜로 오해할 수 있었음."""
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True).run(timeout=30)
+    next(b for b in at.sidebar.button if b.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "ask"
+    toggle = at.sidebar.toggle(key="synthetic")
+    assert toggle.value is False and _sent(toggle)  # 브라우저에 남은 «켜짐»을 서버가 꺼서 내려보냄
+    assert [t.value for t in at.toast] == [msg.SYNTHETIC_TURNED_OFF]
+    at.run(timeout=30)
+    assert not at.toast  # 한 번만
+    next(b for b in at.sidebar.button if b.label == msg.NEW_QUESTION).click().run(timeout=30)
+    assert not at.toast  # 꺼져 있었으면 알리지 않음
+
+
+def test_이번_결과를_지운_뒤에는_가상_미리_보기가_꺼지고_알린다():
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    at.checkbox(key="leave_ok").check().run(timeout=30)
+    next(b for b in at.button if b.label == msg.LEAVE_GO).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "ask"
+    toggle = at.sidebar.toggle(key="synthetic")
+    assert toggle.value is False and _sent(toggle)
+    toasts = [t.value for t in at.toast]
+    assert msg.SYNTHETIC_TURNED_OFF in toasts and any("지웠어요" in t for t in toasts)
+
+
+def test_단계가_바뀐_실행에서만_화면을_맨_위로_올린다():
+    """소개 화면 아래쪽 «시작하기»를 누르면 묻기 화면이 가운데부터 보였음 (2026-11-16).
+    스크롤되는 곳은 Streamlit의 stMain. 같은 단계에서 다시 그릴 때는 건드리지 않음 (보던 자리를 잃지 않게)."""
+    ui = _ui()
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert ui.SCROLL_TOP in _html(at)  # 처음 열 때
+    at.run(timeout=30)
+    assert ui.SCROLL_TOP not in _html(at)
+    at.button(key="landing_start_end").click().run(timeout=30)  # 소개 → 묻기
+    assert ui.SCROLL_TOP in _html(at) and 'data-testid="stMain"' in _html(at)
+    first = _html(at)
+    at.sidebar.toggle(key="synthetic").set_value(True).run(timeout=30)  # 같은 단계
+    assert ui.SCROLL_TOP not in _html(at)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)  # 묻기 → 계획 확인
+    assert ui.SCROLL_TOP in _html(at)
+    assert _html(at) != first  # 같은 자리에 같은 글이면 브라우저가 다시 돌리지 않으므로 번호가 달라야 함
+    at.button(key="to_landing").click().run(timeout=30)  # → 소개
+    assert ui.SCROLL_TOP in _html(at)
+    at.button(key="landing_start").click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)  # → 결과
+    assert at.session_state.step == "result" and ui.SCROLL_TOP in _html(at)
+    at.run(timeout=30)
+    assert ui.SCROLL_TOP not in _html(at)
+
+
+def _fake_asks(monkeypatch, questions: list[str]):
+    """AI 대신 되묻기만 하는 가짜 (API 호출·비용 없음)."""
+    from types import SimpleNamespace as NS
+
+    def ask(q, i):
+        tool = NS(
+            type="tool_use", id=f"tu_ask_{i}", name="ask_user", input={"question": q, "options": ["예"]}
+        )
+        return NS(content=[tool], stop_reason="tool_use", usage=NS(input_tokens=1, output_tokens=1))
+
+    class Fake:
+        def __init__(self):
+            self.messages, self.replies = self, [ask(q, i) for i, q in enumerate(questions)]
+
+        def create(self, **_):
+            return self.replies.pop(0)
+
+    fake = Fake()
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: fake)
+
+
+def test_AI_되묻기가_새로_뜨면_그_상자가_보이게_스크롤한다(monkeypatch):
+    """되묻기(질문과 선택지)가 «계획 세우기» 단추 아래 화면 밖에 생겨 사용자가 못 봤음 (2026-11-16)."""
+    ui = _ui()
+    _fake_asks(monkeypatch, ["어느 곳인가요?", "언제인가요?"])
+    at = _enter()
+    assert ui.SCROLL_TO not in _html(at)
+    _ask_ai(at, "축제 효과 보여줘")
+    assert any("어느 곳인가요?" in i.value for i in at.info)
+    assert ui.SCROLL_TO in _html(at) and "st-key-or_ask_box" in _html(at)
+    at.sidebar.toggle(key="allow_network").set_value(True).run(timeout=30)  # 다시 그릴 뿐: 되묻기는 그대로
+    assert any("어느 곳인가요?" in i.value for i in at.info) and ui.SCROLL_TO not in _html(at)
+    next(b for b in at.button if b.label == "예").click().run(timeout=30)  # 답하면 다음 되묻기
+    assert any("언제인가요?" in i.value for i in at.info) and ui.SCROLL_TO in _html(at)
+
+
+def test_전에_만든_보고서_알림은_한_줄로_뜨고_자세히를_눌러야_펼쳐진다(tmp_path, monkeypatch):
+    """오른쪽 아래 알림창이 1024~1366px 창에서 질문 칸 오른쪽 절반과 «종료일» 칸을 덮었음 (2026-11-16).
+    처음에는 한 줄(건수 + «자세히»)만, 누르면 전체 상자가 펼쳐지고 «접기»로 다시 줄임."""
+    old = _old_run(monkeypatch, tmp_path)
+    at = _enter()
+    assert msg.OLD_RUNS_MINI.format(n=1) in _old_notice(at)
+    assert not at.warning and not [c for c in at.checkbox if c.key == "old_runs_ok"]
+    assert [b.key for b in at.main.button if (b.key or "").startswith("old_runs")] == ["old_runs_more"]
+    at.button(key="old_runs_more").click().run(timeout=30)
+    assert msg.OLD_RUNS_TITLE in _old_notice(at) and len(at.warning) == 1
+    assert at.button(key="old_runs_go").disabled  # 확인 칸을 체크해야 켜짐 (그대로)
+    at.button(key="old_runs_less").click().run(timeout=30)
+    assert msg.OLD_RUNS_MINI.format(n=1) in _old_notice(at) and not at.warning
+    at.button(key="old_runs_more").click().run(timeout=30)
+    at.button(key="old_runs_keep").click().run(timeout=30)  # «그대로 두기»로 닫힘 (그대로)
+    assert old.exists() and not _old_notice(at)
+
+
+def test_사이드바_맨_위_날짜_범위는_줄_가운데서_갈리지_않는다():
+    """«내장 데이터 기간: 2023-07-01 ~ 2026-08-» / «31»로 갈렸음 (2026-11-16). 범위를 한 덩어리로."""
+    import re
+
+    at = _enter()
+    (status,) = [c.value for c in at.sidebar.caption if msg.DATA_PERIOD.split(":")[0] in c.value]
+    assert re.search(r'<span class="or-nowrap">\d{4}-\d\d-\d\d ~ \d{4}-\d\d-\d\d</span>', status)
+    assert status.endswith(msg.AI_NO_KEY[-12:]) and status.count("\n") == 1  # 둘째 줄(AI 상태)은 그대로
+
+
+def test_소개_화면의_받아_가요_카드_넷은_고르게_놓인다():
+    """폭에 따라 3장 + 1장으로 나뉘었음 (2026-11-16). 넷은 4열 또는 2×2로만."""
+    ui = _ui()
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    page = "".join(m.value for m in at.main.markdown)
+    four = page.split('class="or-land-grid or-land-four"')
+    assert len(four) == 2 and four[1].split("</div></div>")[0].count('class="or-land-item"') == 4
+    assert page.count('class="or-land-grid"') == 2  # 세 칸짜리 둘은 그대로
+    assert ".or-land-four {grid-template-columns: repeat(4, minmax(0, 1fr));}" in ui.CSS
+    assert ".or-land-four {grid-template-columns: repeat(2, minmax(0, 1fr));}" in ui.CSS
+
+
+def _theme() -> dict:
+    import tomllib
+
+    path = MAIN.parents[1] / ".streamlit" / "config.toml"
+    return tomllib.loads(path.read_text(encoding="utf-8"))["theme"]
+
+
+def test_화면_글자_굵기는_들어_있는_글꼴의_굵기만_쓴다():
+    """Pretendard는 400·600만 들어 있는데 CSS가 700·800을 썼음 (2026-11-16). 보이는 굵기는 600으로 같음."""
+    import re
+
+    have = {str(f["weight"]) for f in _theme()["fontFaces"]}
+    src = "".join(p.read_text(encoding="utf-8") for p in MAIN.parent.rglob("*.py"))
+    used = set(re.findall(r"font-weight:\s*(\d+)", src))
+    assert used and used <= have, used - have
+
+
+def test_불러오는_화면의_바탕색은_앱_바탕색과_같다():
+    """불러오는 화면은 흰색, 앱은 미색이라 넘어갈 때 색이 바뀌었음 (2026-11-16)."""
+    root, bg = MAIN.parents[1], _theme()["backgroundColor"]
+    html = (root / "packaging" / "loading.html").read_text(encoding="utf-8")
+    css = (root / "packaging" / "first_load.css").read_text(encoding="utf-8")
+    assert f"background: {bg};" in html.split("</style>")[0]
+    assert f"background: {bg};" in css
+
+
+def test_안내_상자는_기본_파란색이_아니라_화면의_초록_계열이다():
+    """«가상 데이터로 미리 보는 중»과 AI 되묻기 질문 상자가 Streamlit 기본 파란색이었음 (2026-11-16)."""
+    ui = _ui()
+    assert '.st-key-or_note [data-testid="stAlertContainer"]' in ui.CSS
+    assert '.st-key-or_ask_box [data-testid="stAlertContainer"]' in ui.CSS
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert [i.value for i in at.info] == [msg.SYNTHETIC_ON]
+
+
+@pytest.mark.parametrize("step", ["ask", "review", "result"])
+def test_본문_맨_아래에_원본_데이터_문장과_버전이_늘_보인다(step):
+    """예전에는 모든 화면 아래에 있던 문장과 버전이 새 디자인에서 사라졌음 (2026-11-16)."""
+    from oreum import __version__
+    from oreum.rules import default_rules
+
+    at = _enter()
+    at.sidebar.toggle(key="synthetic").set_value(True).run(timeout=30)
+    if step != "ask":
+        next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    if step == "result":
+        next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
+    assert at.session_state.step == step
+    rules = default_rules()
+    foot = at.main.caption[-1].value
+    assert msg.FOOTER_DATA_STAYS in foot
+    assert msg.ABOUT_VERSION.format(app=__version__, rules=rules.version, hash=rules.hash) in foot
+
+
+def test_받기_화면_맨_아래에도_원본_데이터_문장이_보인다():
+    at = _center_plan_checked(_start())
+    assert at.session_state.step == "get" and msg.FOOTER_DATA_STAYS in at.main.caption[-1].value
+
+
+def test_소개_화면_바닥글은_그대로이고_본문_바닥글은_없다():
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    assert not any(msg.FOOTER_DATA_STAYS in c.value for c in at.caption)
+    assert all(line in "".join(m.value for m in at.main.markdown) for line in msg.LANDING_FOOTER)
+
+
+def test_단계_표시줄_바로_아래의_단추와_제목은_간격을_둔다():
+    """«← 계획 확인으로» 단추와 «계획 확인» 제목이 단계 표시줄에 바짝 붙었음 (2026-11-16)."""
+    rule = '[data-testid="stElementContainer"]:has(.or-steps) + [data-testid="stElementContainer"]'
+    assert rule + " {margin-top: 2rem;}" in _ui().CSS

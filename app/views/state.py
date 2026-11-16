@@ -33,6 +33,62 @@ PLAN_RESULTS = (
 AI_TRACE = ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters")
 
 
+# 소개 화면에 다녀와도 남길 칸 (위젯 key). 소개 화면에서는 사이드바와 본문 칸이 그려지지 않아 브라우저가
+# 그 칸의 값을 잊음. 서버가 다시 내려보내지 않으면 돌아왔을 때 스위치가 꺼져 있고 칸이 비어 있음
+# (2026-11-16 «가상 데이터로 미리 보기»가 조용히 꺼져 센터 CSV를 요구했음).
+# 새 칸을 만들면 여기 넣을지 정함 (tests/unit/test_app.py가 key마다 정했는지 봄).
+KEEP_KEYS = (
+    "synthetic", "allow_network", "model", "revisit_code",  # 사이드바
+    "question", "commercial", "ask_other",  # 묻기
+    "f_metric", "f_kind", "f_one", "f_regions", "f_start", "f_end", "f_rain",  # 입력 폼
+    "filter_col", "filter_word",  # 계획 확인의 좁히기
+    "center_dir",  # 받기의 폴더 칸
+    "add_level",  # 결과의 수준 그림 더하기
+)  # fmt: skip
+KEEP_PREFIXES = ("st_", "map_ds_", "map_")  # 지역별 시작일, 모르는 파일의 데이터·칼럼 연결
+_BUTTON_PREFIXES = ("map_go_",)  # 위와 앞 글자가 같은 단추 (단추의 값은 적어 넣을 수 없음)
+
+
+def keep_widgets() -> None:
+    """소개 화면으로 가기 전에 칸의 값을 칸이 아닌 자리(ss.kept)에 담아 둡니다."""
+    ss.kept = {
+        k: ss[k]
+        for k in list(ss.keys())
+        if k in KEEP_KEYS or (str(k).startswith(KEEP_PREFIXES) and not str(k).startswith(_BUTTON_PREFIXES))
+    }
+
+
+def restore_widgets() -> None:
+    """소개 화면에서 돌아온 첫 실행에서, 칸을 그리기 전에 담아 둔 값을 다시 넣습니다.
+    값을 직접 적어 넣어야 Streamlit이 브라우저에 내려보냅니다 (app/main.py의 _refresh_model과 같은 꼴)."""
+    for k, v in ss.pop("kept", {}).items():
+        ss[k] = v
+
+
+# «새 질문»·«이번 결과 지우기» 뒤에도 남기는 것: 같은 사람이 이어서 쓰므로 내가 만든 보고서 목록과
+# «전에 만든 보고서»의 «그대로 두기» 답
+STAY_ON_NEW = ("my_runs", "old_runs_kept")
+
+
+def new_question() -> None:
+    """«새 질문»·«이번 결과 지우기»: 화면 상태를 비우고 묻기로 갑니다.
+
+    «가상 데이터로 미리 보기»는 끕니다: 켜진 채 다음 질문을 하면 가상 결과를 진짜로 오해할 수 있음
+    (2026-11-16). 껐다는 것은 묻기 화면이 한 번 알립니다 (ss.synthetic_off).
+    상태만 지우면 브라우저가 칸에 들고 있던 값(스위치, 재방문 코드)이 그대로 보이므로, 비울 칸은 값을 적어
+    넣어 브라우저에 내려보냅니다.
+    """
+    was_synthetic = bool(ss.get("synthetic"))
+    for k in list(ss.keys()):
+        if k not in STAY_ON_NEW:
+            del ss[k]
+    ss.step = "ask"  # 지우면 소개부터 다시 나와서, 이어 묻는 사람은 묻기로 바로 (2026-11-15)
+    ss.synthetic = False
+    ss.revisit_code = ""
+    if was_synthetic:
+        ss.synthetic_off = True
+
+
 def _drop_results() -> None:
     for k in PLAN_RESULTS:
         ss.pop(k, None)
