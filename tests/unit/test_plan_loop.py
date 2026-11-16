@@ -85,6 +85,7 @@ def test_되묻기에서_멈추고_답을_받아_이어_간다():
     res = s.start("방어축제 효과 있었어?")
     assert res.status == "ask_user" and res.ask.options == ["2024년", "2025년"]
     res = s.answer("2024년")
+    assert "답: 2024년" in res.log and res.log.index("답: 2024년") > 0  # 되묻기에 한 답도 기록에
     assert res.status == "submitted"
     last_user = client.requests[1]["messages"][-1]["content"]
     assert last_user[0]["type"] == "tool_result" and "2024년" in last_user[0]["content"]
@@ -257,9 +258,10 @@ def test_Agent_기록과_활용_목적():
         reply(use("submit_plan", PLAN)),
     )
     res = session(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객", purpose="논문·사업계획서")
-    assert res.log[0].startswith("명세 검색: «방문객» → 후보")
-    assert "고칠 것 있음" in res.log[1] and "자료 기간 밖" in res.log[1] and "DATE_" not in res.log[1]
-    assert res.log[2].startswith("계획 제출: 통과")
+    assert res.log[0].startswith("질문: ")  # 무엇을 물었는지부터 (2026-11-16)
+    assert res.log[1].startswith("명세 검색: «방문객» → 후보")
+    assert "고칠 것 있음" in res.log[2] and "자료 기간 밖" in res.log[2] and "DATE_" not in res.log[2]
+    assert res.log[3].startswith("계획 제출: 통과")
     assert "활용 목적: 논문·사업계획서" in client.requests[0]["messages"][0]["content"]
 
 
