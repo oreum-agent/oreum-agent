@@ -229,6 +229,28 @@ def center_periods() -> list[str]:
     return out
 
 
+def cn_lines() -> list[str]:
+    """AI 머리말용 중국인 방문인구(허브 589) 안내. 내장 묶음이 없으면 빈 목록.
+
+    프롬프트(plan.v8)는 허브 데이터를 «인터넷 보충으로 늘릴 수 있는 내국인 유동인구» 하나로 알고 있어,
+    그대로 두면 «외국인» 질문에 중국인 자료를 외국인 전체처럼 쓰거나, 내장 밖 기간에 보충을 켜라고 안내함.
+    """
+    cov = bundle.coverage(name="pop_cn")
+    if cov is None:
+        return []
+    hole = "".join(f", {a} ~ {b}은 허브에 자료 없음" for a, b in bundle.holes())
+    return [
+        f"허브 중국인 방문인구(hub:589, 지표 pop_visit_cn) 기간: {cov[0]} ~ {cov[1]} "
+        f"(내장 데이터만 씀, 인터넷 보충으로 늘릴 수 없음{hole})",
+        "- 외국인 전체가 아니라 중국인만 센 자료입니다. 질문이 «중국인»을 말하면 이 데이터를 씁니다.",
+        "- 질문이 «외국인»이라고만 하면 정하지 말고 ask_user로 묻습니다: 중국인만 바로 보기(hub:589), "
+        "외국인 전체를 센터 «단기체류 외국인 유동인구(읍면동)» CSV로 보기.",
+        "- 국적을 말하지 않은 «방문객·관광객·사람»은 지금처럼 내국인 유동인구(hub:583)입니다.",
+        "- 이 데이터에서 HUB_OFFLINE이나 DATA_HOLE(error)이 오면 «인터넷 보충 켜기»는 선택지에 넣지 않고, "
+        "자료가 있는 기간으로 바꾸는 선택지를 줍니다.",
+    ]
+
+
 def _header(
     today: date, coverage: tuple[date, date] | None, purpose: str | None = None, offline: bool = False
 ) -> str:
@@ -236,7 +258,7 @@ def _header(
     hub = f"{coverage[0]} ~ {coverage[1]} (내장 데이터)" if coverage else "내장 데이터 없음"
     if coverage and offline:  # 되물을 때부터 기간 밖임을 함께 알리게 (2026-11-08 시험셋 2 S-11)
         hub += ", 인터넷 보충 꺼짐: 이 기간 밖 허브 날짜는 지금 분석할 수 없음"
-    lines = [f"오늘: {today}", f"허브 유동인구 데이터 기간: {hub}",
+    lines = [f"오늘: {today}", f"허브 유동인구 데이터 기간: {hub}", *cn_lines(),
              "센터 데이터 기간 (CSV를 받아 분석, «~»로 끝나면 지금도 갱신):", *center_periods(),
              "행사표 (행사 날짜는 이 표를 따름):", *(f"- {x}" for x in refs.event_lines(today))]  # fmt: skip
     if purpose:

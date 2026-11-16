@@ -165,3 +165,13 @@ def test_AI_머리말의_보충_꺼짐은_점검을_붙였는지가_아니라_�
     assert on.offline is False
     assert PlanSession(None, default_rules(), extra_check=extra).offline is True  # 주지 않으면 전과 같음
     assert PlanSession(None, default_rules()).offline is False
+
+
+def test_AI_머리말에_중국인_방문인구_기간과_쓰는_법이_있다():
+    from oreum.plan.loop import _header
+
+    head = _header(date(2026, 11, 16), bundle.coverage())
+    assert "hub:589" in head and "pop_visit_cn" in head and "2023-07-01 ~ 2026-08-31" in head
+    assert "2025-04-01 ~ 2025-05-31은 허브에 자료 없음" in head
+    assert "중국인만" in head and "단기체류 외국인 유동인구(읍면동)" in head and "hub:583" in head
+    assert head.index("허브 유동인구 데이터 기간") < head.index("hub:589") < head.index("센터 데이터 기간")

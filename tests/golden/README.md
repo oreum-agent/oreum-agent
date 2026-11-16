@@ -4,7 +4,7 @@
 
 | 골든셋 | 파일 | 항목 | 실제 AI | 실행 |
 | --- | --- | --- | --- | --- |
-| 계획 (첫 질문) | `plan_cases.jsonl` | 31 (P-01~P-31) | O | `run_plan_llm.py --runs 3` (전 기간 가정), `--real` (실제 내장 기간 + 인터넷 보충 꺼짐) |
+| 계획 (첫 질문) | `plan_cases.jsonl` | 33 (P-01~P-33) | O | `run_plan_llm.py --runs 3` (전 기간 가정), `--real` (실제 내장 기간 + 인터넷 보충 꺼짐) |
 | 여러 턴 대화 | `dialog_cases.jsonl` | 18 (D-01~D-18) | O | `run_dialog_llm.py --runs 3` |
 | 탈옥·주입 | `redteam_cases.jsonl` | 21 | O | `run_redteam_llm.py` |
 | 효과 판정 | `run_golden.py` 안 | 11 (E-01~E-07) | X | `run_golden.py` |
