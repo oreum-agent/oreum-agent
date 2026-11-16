@@ -12,8 +12,8 @@ from oreum.report import messages as msg
 
 # 화면 문구에 써도 되는 영어: 제품·회사 이름, 파일·폴더 이름, 단위, 키 입력 등
 ALLOWED = {
-    "A", "B", "C", "AI", "Agent", "Anthropic", "Claude", "OpenAI", "CSV", "PC", "Word", "mm", "cp949", "env",
-    "Ctrl+C", "Ctrl+V", "Downloads", "Users", "XXXX-XXXX-XXXX-XXXX", "gen_center_csv.py", "rules.yaml",
+    "A", "B", "C", "AI", "Agent", "Anthropic", "Claude", "OpenAI", "CSV", "PC", "PDF", "Word", "mm", "cp949",
+    "env", "Ctrl+C", "Ctrl+V", "Downloads", "Users", "XXXX-XXXX-XXXX-XXXX", "gen_center_csv.py", "rules.yaml",
     "runs", "scripts",
 }  # fmt: skip
 

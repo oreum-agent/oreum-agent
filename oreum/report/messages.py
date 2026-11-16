@@ -685,6 +685,7 @@ FILE_OPEN = "열기"
 FOLDER_OPEN = "폴더 열기"
 FILE_KIND = {
     "report": "보고서 (Word)",
+    "report.pdf": "보고서 (PDF, Word가 없을 때)",
     "fig_index": "추이 그림 (지수)",
     "fig_level": "추이 그림 (수준)",
     "fig_placebo": "가짜 사건과 견주기 그림",

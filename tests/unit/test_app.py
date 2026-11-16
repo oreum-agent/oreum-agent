@@ -1116,9 +1116,10 @@ def test_만든_파일_가운데_보고서에만_열기_단추가_있다(monkeyp
     files = at.session_state.render.files
     assert len(files) > 2  # 보고서 말고도 그림·기록이 있음
     opens = [b for b in at.button if b.label == msg.FILE_OPEN]
-    assert len(opens) == 1 and any(b.label == msg.FOLDER_OPEN for b in at.button)
-    opens[0].click().run(timeout=30)
-    assert [p.name for p in opened] == ["report.docx"]
+    assert len(opens) == 2 and any(b.label == msg.FOLDER_OPEN for b in at.button)  # 보고서 docx와 pdf
+    for i in range(2):  # 누를 때마다 새로 찾음 (앞에서 누른 단추 객체는 눌린 채로 남음)
+        [b for b in at.button if b.label == msg.FILE_OPEN][i].click().run(timeout=30)
+    assert [p.name for p in opened] == ["report.docx", "report.pdf"]
 
 
 def test_올린_파일은_화면마다_따로_보관한다():

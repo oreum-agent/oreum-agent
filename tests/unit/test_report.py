@@ -103,7 +103,13 @@ def test_묶음_A는_지수_그림과_증감률_표_보고서를_쓴다(monthly_
     res = render_report(_inp(monthly_status), R, tmp_path)
     assert res.gate.passed and res.written
     names = sorted(p.relative_to(tmp_path / "r_test").as_posix() for p in res.files)
-    assert names == ["export_reason.txt", "figures/fig_index.png", "report.docx", "tables/tbl_yoy.png"]
+    assert names == [
+        "export_reason.txt",
+        "figures/fig_index.png",
+        "report.docx",
+        "report.pdf",
+        "tables/tbl_yoy.png",
+    ]
     assert (tmp_path / "r_test/figures/fig_index.png").read_bytes().startswith(PNG)
     text = "\n".join(p.text for p in Document(tmp_path / "r_test/report.docx").paragraphs)
     assert format_code(CODE) in text and "제주빅데이터센터" in text and "가상 데이터" in text
@@ -264,3 +270,51 @@ def test_AI_문장이_나가는_화면은_모두_plain을_거친다():
     result = (ROOT / "app" / "views" / "result.py").read_text(encoding="utf-8")
     assert "msg.plain(loop.ask.question)" in ask and "msg.plain(opt)" in ask and "msg.plain(line)" in ask
     assert "msg.plain(ex.answer)" in result and "msg.plain(ex.detail)" in result
+
+
+# ---------------------------------------------------------------- 보고서 PDF (2026-11-16)
+
+
+def test_보고서는_docx와_같은_내용의_PDF로도_나온다(tmp_path, monthly_status):
+    """센터 PC에 Word가 있는지 확인하지 못해, Word 없이 열리는 PDF를 함께 냄."""
+    import re
+
+    from oreum.report.pdf import report_pdf
+    from oreum.report.render import report_blocks
+
+    res = render_report(_inp(monthly_status), default_rules(), tmp_path)
+    assert res.written
+    names = sorted(p.name for p in res.files)
+    assert "report.docx" in names and "report.pdf" in names
+    pdf = (tmp_path / "r_test/report.pdf").read_bytes()
+    assert pdf.startswith(b"%PDF-") and len(re.findall(rb"/Type /Page\b", pdf)) >= 1
+    pngs = [p for p in res.files if p.suffix == ".png"]
+    assert pdf.count(b"/Subtype /Image") == len(pngs) > 0  # 그림이 빠지지 않음
+    # 그림은 다시 그리지 않고 원래 화소 그대로 (줄여 넣으면 글자가 뭉개짐)
+    assert set(re.findall(rb"/Width (\d+)", pdf)) == {b"960"}
+    assert b"/FontFile2" in pdf  # 글꼴을 파일에 심음: 한글 글꼴이 없는 PC에서도 깨지지 않음
+    reason = (tmp_path / "r_test/export_reason.txt").read_text(encoding="utf-8")
+    assert "report.pdf" in reason and "report.docx" in reason
+    # 같은 블록이면 같은 파일 (만든 때 고정)
+    blocks = report_blocks(_inp(monthly_status), ["글 한 줄"], {}, ["한계 한 줄"], "출처")
+    assert report_pdf(blocks, "f") == report_pdf(blocks, "f")
+    kinds = [k for k, _ in blocks]
+    assert kinds[0] == "h1" and "h2" in kinds and "bullet" in kinds
+
+
+def test_PDF는_긴_글을_줄_너비에_맞춰_끊고_쪽을_넘긴다():
+    from oreum.report import pdf
+
+    long = "가나다라마바사 " * 60 + "띄어쓰기없이아주길게이어지는말" * 12
+    blocks = [("h1", "제목"), *[("p", long)] * 12, ("h2", "한계"), ("bullet", long)]
+    pages = pdf._Pages(pdf._font())
+    prop = pages._prop(10.5, False)
+    lines = pages.wrap(long, prop, pdf.CONTENT_W)
+    assert len(lines) > 5 and all(pages._width(s, prop) <= pdf.CONTENT_W for s in lines)
+    assert "".join(lines).replace(" ", "") == long.replace(" ", "")  # 끊으면서 글자를 잃지 않음
+    figs = pdf.layout(blocks, "바닥글")
+    assert len(figs) > 1
+    for fig in figs:  # 어느 글자도 위아래 여백 밖으로 나가지 않음
+        ys = [t.get_position()[1] * pdf.PAGE_H for t in fig.texts]
+        assert min(ys) >= 30 and max(ys) <= pdf.PAGE_H - pdf.MARGIN_TOP + 1
+    assert figs[0].texts[-1].get_text() == f"1 / {len(figs)}"

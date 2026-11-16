@@ -348,9 +348,10 @@ def _files_card(files: list[Path]) -> None:
     run_dir = _run_dir(files)
     with ui.card(msg.CARD_FILES):
         can_open = hasattr(os, "startfile")
-        for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
+        for i, f in enumerate(sorted(files, key=lambda p: (p.stem != "report", p.name))):
             c1, c2 = st.columns([4, 1])
-            c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} (`{f.relative_to(run_dir).as_posix()}`)")
+            kind = msg.FILE_KIND.get(f.name) or msg.FILE_KIND.get(f.stem, f.name)
+            c1.write(f"{kind} (`{f.relative_to(run_dir).as_posix()}`)")
             if can_open and f.suffix in REPORT_SUFFIXES and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
                 _open(f)
         st.caption(msg.FILES_SAVED.format(path=run_dir))
