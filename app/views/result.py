@@ -370,9 +370,12 @@ def _leave_card(run_dir: Path) -> None:
         ok = st.checkbox(msg.LEAVE_CONFIRM, key="leave_ok")
         if st.button(msg.LEAVE_GO, disabled=not ok):
             n = remove_run(run_dir)
-            for k in ("render", "render_key", "code", "leave_ok"):
-                ss.pop(k, None)
-            st.toast(msg.LEAVE_DONE.format(n=n))
+            # 지운 뒤 첫 화면으로: 파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음
+            # (2026-11-16). 남기는 값은 사이드바 «새 질문»과 같음 (같은 사람이 이어서 쓸 수 있게)
+            for k in list(ss.keys()):
+                if k not in ("synthetic", "my_runs", "old_runs_kept"):
+                    del ss[k]
+            ss.leave_done = n  # 첫 화면이 한 번 알림 (여기서 띄우면 화면이 바뀌며 사라짐)
             st.rerun()
 
 

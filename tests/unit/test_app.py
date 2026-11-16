@@ -1060,6 +1060,21 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
 
 
+def test_이번_결과를_지우면_첫_화면으로_간다():
+    """파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음 (2026-11-16)."""
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    run_dir = at.session_state.render.files[0].parent
+    assert run_dir.is_dir()
+    at.checkbox(key="leave_ok").check().run(timeout=30)
+    next(b for b in at.button if b.label == msg.LEAVE_GO).click().run(timeout=30)
+    assert not at.exception and not run_dir.exists()
+    assert at.session_state.step == "ask" and "analysis" not in at.session_state
+    assert any("지웠습니다" in t.value for t in at.toast)  # 지웠다는 알림은 첫 화면에서 한 번
+    assert not any(b.label == msg.LEAVE_GO for b in at.button)
+
+
 def test_올린_파일은_화면마다_따로_보관한다():
     """올린 파일을 프로세스 한 곳에 두어, 다른 브라우저 화면이 계획을 세우면 내가 올린 파일이 지워졌음
     (2026-11-11 «이용 마치기»를 만들기 전에 두 화면으로 돌려 보다 발견). 화면(session)마다 따로 둠."""
