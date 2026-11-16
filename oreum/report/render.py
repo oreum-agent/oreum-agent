@@ -44,7 +44,7 @@ REASON_KO = {
     "ALL_COHORTS_DROPPED": "모든 시행 묶음에 비교 지역이 모자랍니다",
 }
 DOWNGRADE_KO = {
-    "PRETREND_BORDER": "행사 전부터 비교 지역과 흐름이 약간 달랐습니다 (한 단계 낮춤)",
+    "PRETREND_BORDER": "사건 전부터 비교 지역과 흐름이 약간 달랐습니다 (한 단계 낮춤)",
     "RAIN_SHRINK": "비 온 날을 빼면 효과가 크게 줄었습니다 (한 단계 낮춤)",
     "RAIN_SIGN_FLIP": "비 온 날을 빼면 효과의 방향이 바뀌었습니다 (한 단계 낮춤)",
     "RAIN_MISSING": "강수 자료가 없어 비 온 날 민감도를 확인하지 못했습니다 (상한: 약함)",
