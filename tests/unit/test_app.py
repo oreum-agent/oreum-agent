@@ -668,66 +668,211 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     assert msg.STATUS_RANK_NOT_EFFECT not in captions  # 현황에는 «효과와 다른 숫자» 말이 필요 없음
 
 
+STAFF_PW = "damdang-2026"
+
+
+def _set_staff_password(at, pw: str = STAFF_PW):
+    """설정 «AI·허브 키»에서 담당자 암호를 처음 정합니다."""
+    at.sidebar.text_input(key="lock_new").set_value(pw)
+    at.sidebar.text_input(key="lock_again").set_value(pw)
+    return at.sidebar.button(key="lock_set").click().run(timeout=30)
+
+
+def _save_key(at, box: str, value: str, pw: str | None = STAFF_PW):
+    at.sidebar.text_input(key=f"key_{box}").set_value(value)
+    if pw is not None:
+        at.sidebar.text_input(key="lock_pw").set_value(pw)
+    return at.sidebar.button(key=f"save_{box}").click().run(timeout=30)
+
+
+def _restart_server() -> None:
+    """오름을 껐다 켠 것처럼: 풀린 키는 프로세스 메모리에만 있음."""
+    from oreum import keylock
+
+    keylock._open.clear()
+    keylock._fails.clear()
+
+
+def _disk() -> str:
+    """오름 폴더에 저장된 글자 전부 (.env와 키 잠금 파일)."""
+    import oreum.config as config
+
+    files = (config.ENV_PATH, config.lock_path())
+    return "".join(f.read_text(encoding="utf-8") for f in files if f.exists())
+
+
+def test_담당자_암호를_정하기_전에는_키_칸이_없다():
+    """키를 글자 그대로 저장하는 길이 화면에 없어야 함 (2026-11-16: .env를 열면 키가 보였음)."""
+    import oreum.config as config
+
+    at = _app().run(timeout=30)
+    assert any(msg.LOCK_SET_NOTE in c.value for c in at.sidebar.caption)
+    assert not [t for t in at.sidebar.text_input if (t.key or "").startswith("key_")]
+    at.sidebar.text_input(key="lock_new").set_value("damdang-2026")
+    at.sidebar.text_input(key="lock_again").set_value("damdang-2027")
+    at.sidebar.button(key="lock_set").click().run(timeout=30)
+    assert any(msg.LOCK_MISMATCH in w.value for w in at.sidebar.warning)
+    _set_staff_password(at, "short")
+    assert any(msg.LOCK_WEAK in w.value for w in at.sidebar.warning)
+    assert config.lock_state() == "none"
+    _set_staff_password(at)
+    assert not at.exception and config.lock_state() == "open"
+    assert any(msg.LOCK_SET_DONE in x.value for x in at.sidebar.success)
+    assert at.sidebar.text_input(key="key_anthropic").value == ""
+    assert STAFF_PW not in _disk()
+
+
 def test_설정에_허브_키_칸이_있다():
     """센터가 자기 허브 키를 넣는 곳 (데이콘 답변: 참가자 키를 쓰지 말고 설정 방법 제공)."""
-    at = _app().run(timeout=30)
+    at = _set_staff_password(_app().run(timeout=30))
     assert any(msg.SETTING_HUB_KEY in c.value for c in at.sidebar.caption)
     assert any(t.key == "key_hub" for t in at.sidebar.text_input)
 
 
-def test_키를_저장하면_저장된_키가_바로_바뀐다(tmp_path, monkeypatch):
+def test_키를_저장하면_저장된_키가_바로_바뀐다(monkeypatch):
     """전에는 «저장된 키: (없음)»이 새로고침해야 바뀌었음 (2026-11-07 사용자 제보)."""
-    import oreum.config as config
-
-    env = tmp_path / ".env"  # 진짜 .env는 건드리지 않음
-    read, write = config.read_env, config.write_env
-    monkeypatch.setattr(config, "read_env", lambda name, env_path=env: read(name, env_path))
-    monkeypatch.setattr(config, "write_env", lambda name, value, env_path=env: write(name, value, env_path))
     monkeypatch.delenv("JEJU_HUB_KEY", raising=False)
-    at = _app().run(timeout=30)
+    at = _set_staff_password(_app().run(timeout=30))
     hub = lambda: next(c.value for c in at.sidebar.caption if msg.SETTING_HUB_KEY in c.value)  # noqa: E731
     assert "(없음)" in hub()
     at.sidebar.button(key="save_hub").click().run(timeout=30)  # 빈 칸이면 안내만
     assert any(msg.SETTING_KEY_EMPTY in w.value for w in at.sidebar.warning)
-    at.sidebar.text_input(key="key_hub").set_value("abcd-test-value")
-    at.sidebar.button(key="save_hub").click().run(timeout=30)
+    _save_key(at, "hub", "abcd-test-value")
     assert not at.exception
     assert "abcd…" in hub()  # 같은 화면에서 바로
     assert any(msg.SETTING_AI_KEY_DONE in s.value for s in at.sidebar.success)
     assert at.sidebar.text_input(key="key_hub").value == ""  # 붙여 넣은 키는 칸에서 지움
+    assert at.sidebar.text_input(key="lock_pw").value == ""  # 암호도 칸에 남기지 않음
+    assert "abcd-test-value" not in _disk()  # 디스크에는 암호화된 것만
     at.run(timeout=30)  # 다른 걸 누르면 저장 안내는 사라지고 키 표시는 남음
     assert not at.sidebar.success and "abcd…" in hub()
 
 
-def test_다른_칸의_키는_저장하지_않는다(tmp_path, monkeypatch):
+def test_다른_칸의_키는_저장하지_않는다(monkeypatch):
     """허브 키를 OpenAI 칸에 넣어도 저장되고 «AI 연결됨»이 나왔음 (2026-11-13 사용자 제보)."""
     import oreum.config as config
 
-    env = tmp_path / ".env"  # 진짜 .env는 건드리지 않음
-    read, write = config.read_env, config.write_env
-    monkeypatch.setattr(config, "read_env", lambda name, env_path=env: read(name, env_path))
-    monkeypatch.setattr(config, "write_env", lambda name, value, env_path=env: write(name, value, env_path))
     for name in config.SECRET_NAMES:
         monkeypatch.delenv(name, raising=False)
-    at = _app().run(timeout=30)
+    at = _set_staff_password(_app().run(timeout=30))
     ai, other_ai = "sk-test-synthetic-value", "sk-ant-" + "test"
     wrong = {"openai": ["abcd-hub-test", other_ai], "anthropic": ["abcd-hub-test", ai], "hub": [ai, other_ai]}
     for box, values in wrong.items():
         for value in values:
-            at.sidebar.text_input(key=f"key_{box}").set_value(value)
-            at.sidebar.button(key=f"save_{box}").click().run(timeout=30)
+            _save_key(at, box, value)
             assert not at.exception
             assert any(msg.SETTING_KEY_WRONG in w.value for w in at.sidebar.warning), (box, value)
             assert not at.sidebar.success
             assert at.sidebar.text_input(key=f"key_{box}").value == ""  # 틀린 키도 칸에 남기지 않음
-    assert not env.exists() or not env.read_text(encoding="utf-8").strip()  # 아무것도 저장되지 않음
+    assert config.saved_keys() == []  # 아무것도 저장되지 않음
     right = {"openai": ai, "anthropic": other_ai, "hub": "abcd-hub-test"}
     for box, value in right.items():  # 맞는 칸에는 그대로 저장됨
-        at.sidebar.text_input(key=f"key_{box}").set_value(value)
-        at.sidebar.button(key=f"save_{box}").click().run(timeout=30)
+        _save_key(at, box, value)
         assert any(msg.SETTING_AI_KEY_DONE in s.value for s in at.sidebar.success), box
         assert not at.sidebar.warning
-    assert len(config.saved_keys(env)) == 3
+    assert len(config.saved_keys()) == 3
+    assert not any(v in _disk() for v in right.values())
+
+
+def test_풀려_있어도_담당자_암호_없이는_키를_바꾸거나_지울_수_없다():
+    """서버가 켜진 동안 키는 풀려 있음: 그때 이용자가 담당자의 키를 바꾸거나 지우지 못해야 함."""
+    import oreum.config as config
+
+    at = _set_staff_password(_app().run(timeout=30))
+    _save_key(at, "anthropic", "sk-ant-" + "staff-key")
+    _save_key(at, "anthropic", "sk-ant-" + "someone-else", pw=None)
+    assert any(msg.LOCK_NEED_PW in w.value for w in at.sidebar.warning)
+    _save_key(at, "anthropic", "sk-ant-" + "someone-else", pw="guess-guess")
+    assert any(msg.LOCK_WRONG in w.value for w in at.sidebar.warning)
+    assert config.read_env("ANTHROPIC_API_KEY") == "sk-ant-" + "staff-key"
+    at.sidebar.checkbox(key="keys_remove_ok").check().run(timeout=30)
+    at.sidebar.button(key="keys_remove_go").click().run(timeout=30)  # 암호 없이 지우기
+    assert any(msg.LOCK_NEED_PW in w.value for w in at.sidebar.warning)
+    assert config.saved_keys() == ["ANTHROPIC_API_KEY"]
+    at.sidebar.button(key="lock_relock").click().run(timeout=30)  # 암호 없이 다시 잠그기
+    assert config.lock_state() == "open"
+    at.sidebar.text_input(key="lock_pw").set_value(STAFF_PW)
+    at.sidebar.checkbox(key="keys_remove_ok").check().run(timeout=30)
+    at.sidebar.button(key="keys_remove_go").click().run(timeout=30)
+    assert not at.exception and config.saved_keys() == [] and config.lock_state() == "none"
+    assert any(msg.KEYS_REMOVE_DONE.format(n=1) in s.value for s in at.sidebar.success)
+
+
+def test_오름을_다시_켜면_키가_잠겨_있고_담당자_암호로_푼다():
+    import oreum.config as config
+
+    at = _set_staff_password(_app().run(timeout=30))
+    _save_key(at, "anthropic", "sk-ant-" + "staff-key")
+    _restart_server()
+    at = _app().run(timeout=30)
+    assert not at.exception and config.lock_state() == "locked"
+    assert any(msg.LOCK_LOCKED in c.value for c in at.sidebar.caption)
+    shown = next(c.value for c in at.sidebar.caption if msg.SETTING_AI_KEYS["anthropic"] in c.value)
+    assert msg.SETTING_AI_KEY_LOCKED in shown and "sk-a" not in shown
+    assert any(msg.AI_LOCKED in c.value for c in at.sidebar.caption)  # «키가 없어»가 아니라 «잠겨 있어»
+    at.sidebar.button(key="lock_unlock").click().run(timeout=30)
+    assert any(msg.LOCK_NEED_PW in w.value for w in at.sidebar.warning)
+    at.sidebar.text_input(key="lock_pw").set_value("guess-guess")
+    at.sidebar.button(key="lock_unlock").click().run(timeout=30)
+    assert any(msg.LOCK_WRONG in w.value for w in at.sidebar.warning) and config.lock_state() == "locked"
+    at.sidebar.text_input(key="lock_pw").set_value(STAFF_PW)
+    at.sidebar.button(key="lock_unlock").click().run(timeout=30)
+    assert not at.exception and config.lock_state() == "open"
+    assert any(msg.LOCK_UNLOCKED in s.value for s in at.sidebar.success)
+    assert config.read_env("ANTHROPIC_API_KEY") == "sk-ant-" + "staff-key"
+    at.sidebar.text_input(key="lock_pw").set_value(STAFF_PW)
+    at.sidebar.button(key="lock_relock").click().run(timeout=30)
+    assert config.lock_state() == "locked" and config.read_env("ANTHROPIC_API_KEY") is None
+
+
+def test_암호를_거듭_틀리면_잠깐_받지_않는다():
+    import oreum.config as config
+    from oreum import keylock
+
+    at = _set_staff_password(_app().run(timeout=30))
+    _restart_server()
+    at = _app().run(timeout=30)
+    for _ in range(keylock.MAX_TRIES):
+        at.sidebar.text_input(key="lock_pw").set_value("guess-guess")
+        at.sidebar.button(key="lock_unlock").click().run(timeout=30)
+        assert any(msg.LOCK_WRONG in w.value for w in at.sidebar.warning)
+    at.sidebar.text_input(key="lock_pw").set_value(STAFF_PW)  # 맞는 암호도 기다려야 함
+    at.sidebar.button(key="lock_unlock").click().run(timeout=30)
+    assert any("초 뒤에" in w.value for w in at.sidebar.warning) and config.lock_state() == "locked"
+
+
+def test_암호_없이_저장돼_있던_키는_암호를_정하면_암호화해_옮긴다():
+    """잠금이 생기기 전의 패키지에서 넣은 키, 개발 PC의 .env."""
+    import oreum.config as config
+
+    config.ENV_PATH.write_text("JEJU_HUB_KEY=abcd-hub-old\nJEJU_HUB_QUOTA_POP=20000\n", encoding="utf-8")
+    at = _app().run(timeout=30)
+    assert any(msg.LOCK_SET_PLAIN.format(n=1) in c.value for c in at.sidebar.caption)
+    _set_staff_password(at)
+    assert not at.exception and config.read_env("JEJU_HUB_KEY") == "abcd-hub-old"
+    assert "abcd-hub-old" not in _disk() and "JEJU_HUB_QUOTA_POP=20000" in _disk()
+
+
+def test_담당자_암호를_바꾼다():
+    import oreum.config as config
+
+    at = _set_staff_password(_app().run(timeout=30))
+    _save_key(at, "hub", "abcd-hub-test")
+    at.sidebar.checkbox(key="lock_change").check().run(timeout=30)
+    at.sidebar.text_input(key="lock_new").set_value("new-pass-2026")
+    at.sidebar.text_input(key="lock_again").set_value("new-pass-2026")
+    at.sidebar.button(key="lock_change_go").click().run(timeout=30)  # 지금 암호 없이는 안 됨
+    assert any(msg.LOCK_NEED_PW in w.value for w in at.sidebar.warning)
+    at.sidebar.text_input(key="lock_pw").set_value(STAFF_PW)
+    at.sidebar.text_input(key="lock_new").set_value("new-pass-2026")
+    at.sidebar.text_input(key="lock_again").set_value("new-pass-2026")
+    at.sidebar.button(key="lock_change_go").click().run(timeout=30)
+    assert not at.exception and any(msg.LOCK_CHANGE_DONE in s.value for s in at.sidebar.success)
+    _restart_server()
+    with pytest.raises(Exception, match="암호"):
+        config.unlock_keys(STAFF_PW)
+    config.unlock_keys("new-pass-2026")
+    assert config.read_env("JEJU_HUB_KEY") == "abcd-hub-test"
 
 
 def test_되묻기에_직접_답하면_다음_되묻기에서_칸이_비어_있다(monkeypatch):
@@ -1419,7 +1564,8 @@ def test_이용_마치기는_AI_키를_건드리지_않는다():
 
 
 def test_키_지우기는_확인한_뒤에만_저장된_키를_모두_지운다():
-    """센터 담당자가 PC를 반납하거나 넘길 때 (2026-11-11 여러 이용자 대책). 허브 한도 숫자는 남김."""
+    """센터 담당자가 PC를 반납하거나 넘길 때 (2026-11-11 여러 이용자 대책). 허브 한도 숫자는 남김.
+    암호를 정하기 전에 글자 그대로 저장된 키는 암호 없이 지웁니다 (지킬 암호가 아직 없음)."""
     from oreum.config import read_env, write_env
 
     write_env("OPENAI_API_KEY", "abcd-openai-test")
@@ -1433,8 +1579,6 @@ def test_키_지우기는_확인한_뒤에만_저장된_키를_모두_지운다(
     assert not at.exception
     assert read_env("OPENAI_API_KEY") is None and read_env("JEJU_HUB_KEY") is None
     assert read_env("JEJU_HUB_QUOTA_POP") == "20000"
-    saved = [c.value for c in at.sidebar.caption if "저장된 키" in c.value]
-    assert len(saved) == 3 and all("(없음)" in c for c in saved)  # 같은 화면에서 바로
     assert any(msg.KEYS_REMOVE_DONE.format(n=2) in s.value for s in at.sidebar.success)
     assert not [b for b in at.sidebar.button if b.key == "keys_remove_go"]  # 지울 키가 없으면 단추도 없음
     at.run(timeout=30)

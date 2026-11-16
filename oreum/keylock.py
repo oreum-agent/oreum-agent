@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import time
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -26,6 +27,10 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 VERSION = 1
 MIN_PASSWORD = 8
 SCRYPT = {"n": 2**15, "r": 8, "p": 1}  # 암호 한 번 맞춰 보는 데 약 0.1초 (마구 넣어 보기를 느리게)
+
+MAX_TRIES = 5  # 이만큼 잇달아 틀리면 WAIT_SEC초 동안 받지 않음 (화면에서 마구 넣어 보기를 막음)
+WAIT_SEC = 30
+_fails: dict[Path, tuple[int, float]] = {}  # 파일 경로 → (잇달아 틀린 횟수, 다시 받을 수 있는 시각)
 
 # 풀린 상태: 파일 경로 → (열쇠, 키 이름 → 값). 프로세스 메모리에만 있음
 _open: dict[Path, tuple[bytes, dict[str, str]]] = {}
@@ -45,6 +50,14 @@ class WrongPassword(KeyLockError):
 
 class WeakPassword(KeyLockError):
     """암호가 너무 짧음."""
+
+
+class TooManyTries(KeyLockError):
+    """암호를 잇달아 틀려 잠깐 받지 않음. seconds초 뒤에 다시."""
+
+    def __init__(self, seconds: int) -> None:
+        super().__init__(f"암호를 여러 번 틀렸습니다. {seconds}초 뒤에 다시 해 주세요")
+        self.seconds = seconds
 
 
 def _key(password: str, salt: bytes, params: dict) -> bytes:
@@ -115,11 +128,17 @@ def create(path: Path, password: str, values: dict[str, str]) -> None:
 def unlock(path: Path, password: str) -> None:
     """암호가 맞으면 이 프로세스에서 풉니다. 틀리면 WrongPassword."""
     data = _load(path)
+    count, until = _fails.get(path, (0, 0.0))
+    if (left := until - time.monotonic()) > 0:
+        raise TooManyTries(int(left) + 1)
     key = _key(password, base64.b64decode(data["salt"]), data["scrypt"])
     try:
         values = json.loads(Fernet(key).decrypt(data["token"].encode("ascii")))
     except InvalidToken:
+        count += 1
+        _fails[path] = (0, time.monotonic() + WAIT_SEC) if count >= MAX_TRIES else (count, 0.0)
         raise WrongPassword("암호가 맞지 않습니다") from None
+    _fails.pop(path, None)
     _open[path] = (key, values)
 
 
@@ -150,6 +169,14 @@ def change_password(path: Path, old: str, new: str) -> None:
     """암호를 바꿉니다. 지금 암호가 맞아야 합니다 (풀려 있어도 다시 확인)."""
     check_password(new)
     unlock(path, old)
+    rekey(path, new)
+
+
+def rekey(path: Path, new: str) -> None:
+    """풀려 있는 키를 새 암호로 다시 잠급니다. 지금 암호를 확인한 바로 뒤에만 부릅니다."""
+    check_password(new)
+    if not is_open(path):
+        raise Locked("키가 잠겨 있습니다. 담당자 암호로 먼저 풀어 주세요")
     _, values = _open[path]
     salt = os.urandom(16)
     key = _key(new, salt, SCRYPT)
