@@ -208,8 +208,23 @@ def test_보고서에_분석_한_줄과_화면과_같은_한계가_들어간다(
     res = render_report(
         _inp(monthly_status, question="(폼 입력)", summary="대정읍 …", limits=lim), R, tmp_path
     )
-    text = "\n".join(p.text for p in Document(tmp_path / "r_test/report.docx").paragraphs)
-    assert "질문: (폼 입력)" not in text and "분석: 대정읍 …" in text
+    doc = Document(tmp_path / "r_test/report.docx")
+    text = "\n".join(p.text for p in doc.paragraphs)
+    # 분석 한 줄은 «한눈에 보기» 표의 대상 줄에 (2026-11-15: 화면과 같은 순서로)
+    glance = {r.cells[0].text: r.cells[1].text for r in doc.tables[0].rows}
+    assert "질문: (폼 입력)" not in text and glance[msg.GLANCE_TARGET] == "대정읍 …"
+    assert list(glance) == [msg.GLANCE_TARGET, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]  # 현황이라 방법 줄 없음
+    assert glance[msg.GLANCE_CAUTION] == msg.GLANCE_NO_CAUTION_DOC  # 문서는 합니다체
+    heads = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
+    want = [
+        msg.GLANCE_TITLE,
+        msg.SECTION_RESULT,
+        msg.SECTION_EVIDENCE,
+        msg.SECTION_LIMITS,
+        msg.SECTION_TAKE_DOC,
+    ]
+    assert [h.split(" ", 1)[-1] if h[:2].isdigit() else h for h in heads] == want
+    assert [h[:2] for h in heads[1:]] == ["01", "02", "03", "04"]
     assert msg.LIMIT_POP_ESTIMATE in text and "2023-12-19부터라" in text
     assert res.gate.passed
     assert limits_for("center:1-19", "status") == []

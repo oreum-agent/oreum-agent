@@ -134,6 +134,27 @@ def chance_k(e) -> int | None:
     return e.placebo_z_summary.rank if e.placebo_z_summary else None
 
 
+def cautions(effect) -> list[str]:
+    """«한눈에 보기»의 주의 줄에 올릴 것 (화면·보고서 공통): 비 때문에 판정을 낮춘 까닭과 이번 분석의 한계.
+    화면 «믿어도 되나?»의 ⚠ 줄과 같은 것. 사전 추세 경계·상한은 limitations에 이미 문장으로 있음."""
+    if effect is None:
+        return []
+    return [DOWNGRADE_KO[c] for c in effect.downgrades if c in ("RAIN_SHRINK", "RAIN_SIGN_FLIP")] + list(
+        effect.limitations
+    )
+
+
+def caution_line(effect, doc: bool = False) -> str:
+    """주의 줄 한 문장: 첫째 것과 «이 밖에 n건», 없으면 «따로 걸린 것은 없습니다».
+    doc=True는 보고서 문서용 (합니다체). 화면은 해요체."""
+    from oreum.report import messages as msg
+
+    found = cautions(effect)
+    if not found:
+        return msg.GLANCE_NO_CAUTION_DOC if doc else msg.GLANCE_NO_CAUTION
+    return found[0] + (msg.GLANCE_CAUTION_MORE.format(n=len(found) - 1) if len(found) > 1 else "")
+
+
 def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     """결과 → 문장과 그 안의 숫자(종류 포함). 인과 표현은 효과 판정에서만, 그것도 판정 단계와 함께."""
     out: list[tuple[str, list[Number]]] = []
@@ -267,24 +288,42 @@ def _docx(
     doc = Document()
     _korean_fonts(doc)
     doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
+    from oreum.report import messages as msg
+
     doc.add_heading("오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""), level=1)
     if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
         doc.add_paragraph(f"질문: {inp.question}")
-    if inp.summary:
-        doc.add_paragraph(f"분석: {inp.summary}")
+    # 화면과 같은 순서로: 한눈에 보기 → 결과 → 근거(그림) → 한계 → 출처 (2026-11-15)
+    rows = [(msg.GLANCE_TARGET, inp.summary)] if inp.summary else []
+    if inp.effect is not None:
+        rows.append((msg.GLANCE_HOW, msg.CHECK_LINE_ROUTE_DOC[inp.effect.route]))
+    if texts:
+        rows.append((msg.GLANCE_RESULT, texts[0]))
+    rows.append((msg.GLANCE_CAUTION, caution_line(inp.effect, doc=True)))
+    doc.add_heading(msg.GLANCE_TITLE, level=2)
+    table = doc.add_table(rows=len(rows), cols=2, style="Table Grid")
+    for cells, (label, text) in zip(table.rows, rows, strict=True):
+        cells.cells[0].width, cells.cells[1].width = Inches(0.8), Inches(5.2)
+        cells.cells[0].text, cells.cells[1].text = label, text
+        cells.cells[0].paragraphs[0].runs[0].bold = True
+    figs = [key for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if key in pngs]
+    names = [msg.SECTION_RESULT, *([msg.SECTION_EVIDENCE] if figs else [])]
+    names += [*([msg.SECTION_LIMITS] if limitations else []), msg.SECTION_TAKE_DOC]
+    head = {name: msg.SECTION_LABEL.format(no=i, name=name) for i, name in enumerate(names, 1)}
+    doc.add_heading(head[msg.SECTION_RESULT], level=2)
     for t in texts:
         doc.add_paragraph(t)
     if inp.robust_line:
         doc.add_paragraph(inp.robust_line)
-    for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy"):
-        if key in pngs:
+    if figs:
+        doc.add_heading(head[msg.SECTION_EVIDENCE], level=2)
+        for key in figs:
             doc.add_picture(io.BytesIO(pngs[key]), width=Inches(6))
     if limitations:
-        doc.add_heading("한계", level=2)
+        doc.add_heading(head[msg.SECTION_LIMITS], level=2)
         for line in limitations:
             doc.add_paragraph(line, style="List Bullet")
-    from oreum.report import messages as msg
-
+    doc.add_heading(head[msg.SECTION_TAKE_DOC], level=2)
     doc.add_paragraph(explain_source_text(inp.explanation))
     doc.add_paragraph(msg.JUDGE_NO_AI)
     doc.add_paragraph(f"출처: {src}")
