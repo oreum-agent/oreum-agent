@@ -21,7 +21,7 @@ from views.ask import ask_view, review_view  # noqa: E402
 from views.landing import landing_view  # noqa: E402
 from views.result import get_view, result_view  # noqa: E402
 
-from oreum import __version__  # noqa: E402
+from oreum import __version__, config, keylock  # noqa: E402
 from oreum.config import key_shape_ok, mask_key, read_env, remove_keys, saved_keys, write_env  # noqa: E402
 from oreum.data import bundle, ingest  # noqa: E402
 from oreum.data.hub import QUOTA_ENV, daily_quota  # noqa: E402
@@ -76,6 +76,8 @@ def _status() -> str:
     name = model_options().get(model, {}).get("name", model)
     if ss.client:
         ai = msg.AI_ON.format(name=name)
+    elif config.lock_state() == "locked" and KEY_OF[provider_of(model)] in saved_keys():
+        ai = msg.AI_LOCKED  # 키는 있는데 담당자가 아직 풀지 않음 («키가 없어»라고 하면 틀림)
     elif not read_env(KEY_OF[provider_of(model)]):  # 고른 모델의 회사 키가 없음 (GPT인데 OpenAI 키 없음)
         ai = msg.AI_NO_KEY.format(name=name, key=msg.SETTING_AI_KEYS[provider_of(model)])
     else:
@@ -111,19 +113,103 @@ def _past_runs() -> None:
                 st.rerun()
 
 
+def _refresh_model() -> None:
+    """«AI 모델» 칸의 «(키 있음)» 글자를 다시 내려보내게 고른 값을 다시 적습니다 (_remove_keys 설명)."""
+    if "model" in ss:
+        ss.model = ss.model
+
+
+def _staff() -> bool:
+    """«담당자 암호» 칸의 암호가 맞는지 봅니다. 맞으면 키도 풀립니다. 칸은 늘 비웁니다.
+
+    키를 풀 때뿐 아니라 넣기·바꾸기·지우기·다시 잠그기에도 부릅니다: 풀려 있는 동안에도 이용자가
+    담당자의 키를 바꾸거나 지울 수 없게 (2026-11-16).
+    """
+    pw, ss.lock_pw = ss.get("lock_pw") or "", ""
+    if not pw:
+        ss.lock_note = ("warning", msg.LOCK_NEED_PW)
+        return False
+    try:
+        config.unlock_keys(pw)
+    except keylock.TooManyTries as e:
+        ss.lock_note = ("warning", msg.LOCK_WAIT.format(sec=e.seconds))
+    except keylock.WrongPassword:
+        ss.lock_note = ("warning", msg.LOCK_WRONG)
+    except keylock.KeyLockError:
+        ss.lock_note = ("error", msg.LOCK_BROKEN)
+    else:
+        return True
+    return False
+
+
+def _new_password() -> str | None:
+    """«새 암호» 두 칸을 읽고 비웁니다. 서로 다르거나 짧으면 알리고 None."""
+    new, again = ss.get("lock_new") or "", ss.get("lock_again") or ""
+    ss.lock_new = ss.lock_again = ""
+    if new != again:
+        ss.lock_note = ("warning", msg.LOCK_MISMATCH)
+    elif len(new) < keylock.MIN_PASSWORD:
+        ss.lock_note = ("warning", msg.LOCK_WEAK)
+    else:
+        return new
+    return None
+
+
+def _set_lock() -> None:
+    """«암호 정하기» 콜백: 담당자 암호를 처음 정합니다. 글자 그대로 있던 키는 암호화해 옮깁니다."""
+    if (new := _new_password()) is None:
+        return
+    try:
+        config.start_lock(new)
+    except keylock.KeyLockError:
+        ss.lock_note = ("error", msg.LOCK_BROKEN)
+        return
+    ss.lock_note = ("success", msg.LOCK_SET_DONE)
+    _refresh_model()
+
+
+def _unlock() -> None:
+    if _staff():
+        ss.lock_note = ("success", msg.LOCK_UNLOCKED)
+        _refresh_model()
+
+
+def _relock() -> None:
+    if _staff():
+        config.relock_keys()
+        ss.lock_note = ("success", msg.LOCK_RELOCKED)
+        _refresh_model()
+
+
+def _change_password() -> None:
+    """«새 암호로 바꾸기» 콜백. 지금 암호(«담당자 암호» 칸)가 맞아야 합니다."""
+    new = _new_password()
+    if new is None:
+        ss.lock_pw = ""
+        return
+    if _staff():  # 지금 암호 확인 (여기서 풀림) → 풀린 키를 새 암호로 다시 잠금
+        path = config.lock_path()
+        keylock.rekey(path, new)
+        ss.lock_note = ("success", msg.LOCK_CHANGE_DONE)
+
+
 def _save_key(provider: str, name: str) -> None:
     """«키 저장» 콜백. 스크립트보다 먼저 돌아서 이번 화면부터 새 키가 반영됩니다. 칸은 비웁니다."""
     value = (ss.get(f"key_{provider}") or "").strip()
+    ss[f"key_{provider}"] = ""  # 어느 경우든 붙여 넣은 키를 화면에 남기지 않음
     if not value:
+        ss.lock_pw = ""
         ss.key_empty = provider
         return
-    if not key_shape_ok(name, value):  # 다른 칸의 키: 저장하지 않고, 칸은 비움 (화면에 키를 남기지 않음)
-        ss[f"key_{provider}"] = ""
+    if not key_shape_ok(name, value):  # 다른 칸의 키: 저장하지 않음
+        ss.lock_pw = ""
         ss.key_wrong = provider
         return
+    if not _staff():
+        return
     write_env(name, value)
-    ss[f"key_{provider}"] = ""
     ss.key_saved = provider
+    _refresh_model()
 
 
 def _remove_keys() -> None:
@@ -132,10 +218,11 @@ def _remove_keys() -> None:
     «AI 모델» 칸은 고른 모델이 그대로면 브라우저가 전에 받은 글자(«… (키 있음)»)를 계속 보여 줌
     (2026-11-11 실제 서버에서 확인. 자동 시험에는 안 보임). 고른 값을 다시 적어 새 글자를 내려보내게 함.
     """
-    ss.keys_removed = remove_keys()
     ss.keys_remove_ok = False
-    if "model" in ss:
-        ss.model = ss.model
+    if config.lock_state() != "none" and not _staff():  # 잠금이 있으면 담당자만 지움
+        return
+    ss.keys_removed = remove_keys()
+    _refresh_model()
 
 
 def _save_quota() -> None:
@@ -226,8 +313,33 @@ def sidebar() -> None:
         keys = {p: (KEY_OF[p], label) for p, label in msg.SETTING_AI_KEYS.items()}
         keys["hub"] = ("JEJU_HUB_KEY", msg.SETTING_HUB_KEY)  # 센터가 자기 허브 키를 넣음
         with st.expander(msg.SETTING_KEYS):  # 키 칸 3개를 접어 둠 (센터 담당자가 처음 한 번 넣음)
-            for provider, (name, label) in keys.items():
-                st.caption(f"{label}: " + msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name))))
+            lock = config.lock_state()
+            if lock == "none":  # 담당자 암호를 정하기 전: 키 칸은 아직 없음 (글자 그대로 저장하지 않음)
+                st.caption(msg.LOCK_SET_NOTE)
+                if n_plain := len(saved_keys()):
+                    st.caption(msg.LOCK_SET_PLAIN.format(n=n_plain))
+                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new")
+                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again")
+                st.button(msg.LOCK_SET_GO, key="lock_set", on_click=_set_lock)
+                st.caption(msg.LOCK_FORGOT)
+            elif lock == "broken":
+                st.error(msg.LOCK_BROKEN)
+            else:
+                st.caption(msg.LOCK_OPEN if lock == "open" else msg.LOCK_LOCKED)
+                st.text_input(msg.LOCK_PW, type="password", key="lock_pw")
+                if lock == "locked":
+                    st.button(msg.LOCK_UNLOCK, key="lock_unlock", on_click=_unlock)
+                else:
+                    st.button(msg.LOCK_RELOCK, key="lock_relock", on_click=_relock)
+            if note := ss.pop("lock_note", None):
+                getattr(st, note[0])(note[1])
+            stored = saved_keys()
+            for provider, (name, label) in keys.items() if lock in ("locked", "open") else []:
+                if lock == "locked" and name in stored:
+                    shown = msg.SETTING_AI_KEY_LOCKED
+                else:
+                    shown = msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name)))
+                st.caption(f"{label}: {shown}")
                 st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
                 # 저장은 on_click으로: 화면을 그리기 전에 저장해야 «저장된 키»·머리글·모델 목록이 바로 바뀜
                 st.button(
@@ -258,6 +370,11 @@ def sidebar() -> None:
             if ss.get("quota_saved"):
                 st.success(msg.SETTING_HUB_QUOTA_DONE.format(n=ss.pop("quota_saved")))
             # 키 지우기 (담당자용): «기록 지우기»처럼 확인 뒤에만. 지울 키가 없으면 보이지 않음
+            if lock in ("locked", "open") and st.checkbox(msg.LOCK_CHANGE, key="lock_change"):
+                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new")
+                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again")
+                st.button(msg.LOCK_CHANGE_GO, key="lock_change_go", on_click=_change_password)
+                st.caption(msg.LOCK_FORGOT)
             if n_keys := len(saved_keys()):
                 st.caption(msg.KEYS_REMOVE_NOTE)
                 ok = st.checkbox(msg.KEYS_REMOVE_OK.format(n=n_keys), key="keys_remove_ok")
@@ -281,6 +398,8 @@ def sidebar() -> None:
                 + (
                     msg.SETTING_MODEL_HAS_KEY
                     if read_env(KEY_OF[options[m]["provider"]])
+                    else msg.SETTING_MODEL_LOCKED
+                    if config.lock_state() == "locked" and KEY_OF[options[m]["provider"]] in saved_keys()
                     else msg.SETTING_MODEL_NO_KEY
                 )
             ),
