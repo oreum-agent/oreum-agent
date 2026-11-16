@@ -113,7 +113,6 @@ def _use_example(label: str, text: str, fill: bool) -> None:
 
 def _after_loop(res) -> None:
     ss.loop = res
-    ss.ask_new = res.status == "ask_user"  # 되묻기가 새로 떴음: 다음에 그릴 때 그 상자로 스크롤
     if res.status == "submitted":
         state.set_plan(res.draft, res.check)
     elif res.status == "form_mode":
@@ -208,9 +207,9 @@ def ask_view(rules) -> None:
                 other = st.text_input(msg.ASK_OTHER, key="ask_other")
                 if st.button(msg.ASK_OTHER_SEND) and other.strip():
                     jobs.start("plan", answer=other)
-            # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 새로 뜬 실행에서만
-            if ss.pop("ask_new", False):
-                ui.scroll_to("or_ask_box")
+            # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 되묻기마다 한 번만
+            # 스크롤 (같은 되묻기를 보는 동안 다시 그려져도 사용자가 올려 둔 자리를 건드리지 않음)
+            ui.scroll_to("or_ask_box", once=f"{len(ss.get('said', []))}:{loop.ask.question}")
         jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
     if ss.get("plan_fail"):  # AI가 계획을 마치지 못한 까닭 (키, 인터넷, 한도 등)

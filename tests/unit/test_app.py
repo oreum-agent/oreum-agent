@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -2344,10 +2345,32 @@ def test_AI_되묻기가_새로_뜨면_그_상자가_보이게_스크롤한다(m
     _ask_ai(at, "축제 효과 보여줘")
     assert any("어느 곳인가요?" in i.value for i in at.info)
     assert ui.SCROLL_TO in _html(at) and "st-key-or_ask_box" in _html(at)
+
+    def token() -> str:  # 브라우저가 «이 되묻기에는 이미 스크롤했다»를 가리는 표시
+        return re.search(r"var t=(\"[^;]*\");", _html(at)).group(1)
+
+    first = token()
     at.sidebar.toggle(key="allow_network").set_value(True).run(timeout=30)  # 다시 그릴 뿐: 되묻기는 그대로
-    assert any("어느 곳인가요?" in i.value for i in at.info) and ui.SCROLL_TO not in _html(at)
+    # 실제 화면에서는 새로 뜬 실행 바로 뒤에 다시 그리기가 이어져 스크립트가 돌기 전에 사라졌음 (2026-11-17).
+    # 그래서 상자가 보이는 동안은 실행마다 내고, 같은 되묻기면 같은 표시라 브라우저가 한 번만 돌림
+    assert any("어느 곳인가요?" in i.value for i in at.info) and token() == first
     next(b for b in at.button if b.label == "예").click().run(timeout=30)  # 답하면 다음 되묻기
-    assert any("언제인가요?" in i.value for i in at.info) and ui.SCROLL_TO in _html(at)
+    assert any("언제인가요?" in i.value for i in at.info) and token() != first
+    assert "behavior:'smooth'" not in _html(at)  # 부드럽게 내리면 다시 그리는 동안 끊김
+
+
+def test_화면에_넣는_스크립트에는_꺾쇠가_없다(monkeypatch):
+    """Streamlit은 st.html의 스크립트 글에 «<» 뒤 글자·숫자가 있으면 스크립트를 통째로 지웁니다.
+    «n++<30»이 든 되묻기 스크롤이 실제 화면에서 한 번도 돌지 않았음 (2026-11-17). 글이 나갔는지만 보는
+    시험으로는 못 잡아서, 나간 스크립트 글 자체를 봅니다."""
+    ui = _ui()
+    with pytest.raises(ValueError):
+        ui._script("if(n<3){}")
+    _fake_asks(monkeypatch, ["3<5 인가요? <b>굵게</b>"])  # AI가 쓴 글에 «<»가 있어도
+    at = _enter()
+    _ask_ai(at, "축제 효과 보여줘")
+    scripts = re.findall(r"<script>(.*?)</script>", _html(at), flags=re.S)
+    assert any(ui.SCROLL_TO in s for s in scripts) and all("<" not in s for s in scripts)
 
 
 def test_전에_만든_보고서_알림은_한_줄로_뜨고_자세히를_눌러야_펼쳐진다(tmp_path, monkeypatch):
