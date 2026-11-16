@@ -87,11 +87,12 @@ def _fill_from_draft(draft, *, with_question: bool = True) -> None:
     starts = {x.emd_nm: x.start for x in t} if draft.kind == "staggered" else None
     _fill_form(draft.dataset_ids[0], draft.metric_id, draft.kind, [x.emd_nm for x in t], start, end,
                starts, draft.rain.use)  # fmt: skip
-    if with_question:  # 질문 칸·활용 목적이 이미 그려진 실행에서는 바꿀 수 없음
+    if with_question:  # 질문 칸·영리 체크가 이미 그려진 실행에서는 바꿀 수 없음
         if not draft.question.startswith("("):
             ss.question = draft.question
-        if draft.commercial:
-            ss.purpose = msg.ASK_PURPOSES[2]
+        # 계획의 값 그대로: 전에는 영리일 때만 맞추고 아닐 때는 그대로 두어, 영리 계획을 본 뒤 비영리 계획을
+        # 불러와 «계획 고치기»를 하면 영리가 켜진 채 다시 나갔음
+        ss.commercial = bool(draft.commercial)
 
 
 def _use_example(label: str, text: str, fill: bool) -> None:
@@ -160,8 +161,8 @@ def ask_view(rules) -> None:
             "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
         )
         st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_EDIT_NOTE if client else msg.ASK_FORM_NOTE)
-        # 활용 목적은 늘 보이게: 영리 여부(R등급 반출 안내)도 여기서 정함 (폼의 «영리» 체크는 없앰)
-        st.radio(msg.ASK_PURPOSE, msg.ASK_PURPOSES, key="purpose", horizontal=True)
+        # 영리 여부(R등급 반출 안내)는 AI 질문·입력 폼 어느 길에서도 여기서 정함
+        st.checkbox(msg.ASK_COMMERCIAL, key="commercial", help=msg.ASK_COMMERCIAL_HELP)
         # 단추는 질문 카드 안에 (카드 밖 아래에 따로 있어 한 묶음으로 보이지 않았음, 2026-11-15 사용자 제보).
         # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
         go = ai and st.button(msg.ASK_BUTTON, type="primary", disabled=jobs.busy())
@@ -174,8 +175,10 @@ def ask_view(rules) -> None:
             else:
                 # 인터넷 보충이 꺼져 있으면 내장 데이터로 분석할 수 없는 계획을 AI가 점검에서 보고 묻게
                 offline = None if ss.get("allow_network") else offline_check(rules)
-                ss.session = PlanSession(client, rules, extra_check=offline)
-                jobs.start("plan", answer=None, question=question, purpose=ss.get("purpose"))
+                commercial = bool(ss.get("commercial"))
+                ss.session = PlanSession(client, rules, extra_check=offline, commercial=commercial)
+                purpose = msg.ASK_COMMERCIAL_AI if commercial else None
+                jobs.start("plan", answer=None, question=question, purpose=purpose)
         loop = ss.get("loop")
         agent_log()
         if loop is not None and loop.status == "ask_user" and not busy:
@@ -290,7 +293,7 @@ def form_view(rules, question: str) -> None:
             "targets": [] if island else targets,
             "period_range": {"start": start.isoformat(), "end": end.isoformat()} if island else None,
             "direction": "two",
-            "commercial": ss.get("purpose") == msg.ASK_PURPOSES[2],
+            "commercial": bool(ss.get("commercial")),
             "rain_use": rain,
         }
         # «계획 고치기»로 왔으면 좁히기를 이어받음.

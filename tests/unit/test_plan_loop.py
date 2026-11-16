@@ -251,6 +251,18 @@ def test_숫자_가리기(text, expect):
     assert mask_numbers(text) == expect
 
 
+def test_화면에서_영리를_고르면_AI가_빠뜨려도_계획에_넣는다():
+    """사용자가 직접 고른 값을 AI의 답에 맡기지 않음 (2026-11-16 활용 목적을 영리 체크로 바꾸며)."""
+    assert PLAN["commercial"] is False  # 가짜 AI는 영리가 아니라고 냄
+    client = FakeClient(reply(use("plan_check", PLAN)), reply(use("submit_plan", PLAN)))
+    res = session(client, commercial=True).start("방어축제 효과", purpose="영리 (가게 홍보 등)")
+    assert res.status == "submitted" and res.draft.commercial
+    assert "활용 목적: 영리 (가게 홍보 등)" in client.requests[0]["messages"][0]["content"]
+    plain = FakeClient(reply(use("submit_plan", PLAN)))
+    res = session(plain).start("방어축제 효과")  # 고르지 않으면 머리말에 줄이 없고 AI가 낸 그대로
+    assert not res.draft.commercial and "활용 목적" not in plain.requests[0]["messages"][0]["content"]
+
+
 def test_Agent_기록과_활용_목적():
     client = FakeClient(
         reply(use("search_spec", {"query": "방문객", "source": "any"})),
