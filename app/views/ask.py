@@ -329,8 +329,11 @@ def _filter_box(draft, rules) -> None:
         by_ai = ss.ai_plan.filters
     if any(f in by_ai for f in draft.filters):
         st.caption(msg.FILTER_BY_AI)
-    with st.expander(msg.FILTER_TITLE):
+    # 조건이 있으면 펼쳐 둠: 넣자마자 닫혀서 둘째 조건을 넣거나 빼려면 다시 펼쳐야 했음 (2026-11-16)
+    with st.expander(msg.FILTER_TITLE, expanded=bool(draft.filters)):
         st.caption(msg.FILTER_NOTE)
+        if ss.pop("filter_word_used", False):  # 넣은 말이 칸에 남아 있으면 같은 조건을 또 넣게 됨
+            ss.filter_word = ""
         cols = list(dims)
         # 업종이 여럿이면 크게 나눈 칸(중분류)을 먼저: 예시 «한식»이 그 칸의 이름이라 그대로 넣어도 맞음
         # (2026-11-09 시군구가 기본이었음 → 소분류, 2026-11-16 소분류에 «한식»을 넣으면 16개가 빠져 중분류로)
@@ -359,6 +362,7 @@ def _filter_box(draft, rules) -> None:
         if c1.button(msg.FILTER_ADD, disabled=full):
             if word.strip():
                 new = [*draft.filters, DimFilter(column=col, contains=word.strip())]
+                ss.filter_word_used = True
             else:
                 st.warning(msg.FILTER_EMPTY)
         if draft.filters and c2.button(msg.FILTER_CLEAR):
