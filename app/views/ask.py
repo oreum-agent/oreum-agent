@@ -42,7 +42,7 @@ PRESETS = {
 }
 
 
-FILTER_NAMES_SHOWN = 5  # 조건에 잡히는 업종 이름을 몇 개까지 보일지 (넘으면 «외 N개»)
+FILTER_NAMES_SHOWN = 5  # 조건에 잡히는 업종 이름을 몇 개까지 보일지 (넘으면 «… 등 N개»)
 
 
 def _metric_labels() -> dict[str, tuple]:
