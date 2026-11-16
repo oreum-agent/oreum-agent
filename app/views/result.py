@@ -42,7 +42,15 @@ from oreum.pipeline import (
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
-from oreum.report.render import DOWNGRADE_KO, chance_k, explain_source_text, limits_for, pretrend_level
+from oreum.report.render import (
+    DOWNGRADE_KO,
+    caution_line,
+    cautions,
+    chance_k,
+    explain_source_text,
+    limits_for,
+    pretrend_level,
+)
 from oreum.report.revisit import encode, format_code
 from oreum.spec import get_spec, load_spec, metric_label, series_name
 
@@ -54,6 +62,7 @@ def _center_box(draft, check) -> None:
     """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
     st.markdown(msg.GET_CENTER_HOW)
     st.caption(msg.GET_CENTER_NOTE)
+    st.caption(msg.GET_CENTER_NO_FILES)
     table = download_table(draft, check, ss.get("manifest"))
     rows = table_rows(table)
     done = sum(m.received for m in table.manual)
@@ -462,9 +471,12 @@ def _strip_tips(effect, a) -> tuple[list[str] | None, str | None]:
     return tips, real
 
 
-def _verdict_card(effect, rules, a) -> None:
+def _verdict_card(effect, rules, a, nos: dict[str, int]) -> None:
+    ui.section(nos["result"], msg.SECTION_RESULT)
     with ui.card(msg.CARD_RESULT, hero=True):
-        ui.verdict(effect.verdict, _headline(effect))
+        decided = effect.verdict != "undecidable" and effect.n_placebo
+        mark = msg.CHIP_PLACEBO.format(n=effect.n_placebo) if decided else None
+        ui.verdict(effect.verdict, _headline(effect), mark)
         if effect.verdict == "undecidable":
             from oreum.report.render import REASON_KO
 
@@ -476,6 +488,7 @@ def _verdict_card(effect, rules, a) -> None:
         else:
             _tiles(effect, a)
     _explain_card()
+    ui.section(nos["evidence"], msg.SECTION_EVIDENCE)
     _trend_card(a)
     with ui.card(msg.CARD_CHECKS):
         lines, title = [], msg.CHECK_TITLE  # (종류, 항목 이름, 문장)
@@ -564,15 +577,42 @@ def _status_card(a) -> list[str]:
     return []
 
 
-def _asked(a) -> None:
-    """«무엇을 분석했나»: 질문, 어디서·무엇을·언제, 분석 방식. 결과 화면 맨 위.
+def _glance_result(a) -> str:
+    """«한눈에 보기»의 결과 줄. 효과 판정이면 판정과 결론 문장, 아니면 이례성 문장이나 전년 대비·순위."""
+    e = a.effect
+    if e is not None:
+        text = _headline(e)
+        if text is None:
+            from oreum.report.render import REASON_KO
+
+            reasons = [REASON_KO[r] for r in e.undecidable_reasons]
+            text = reasons[0] if reasons else msg.VERDICT_BADGE[e.verdict][1]
+        return msg.GLANCE_VERDICT.format(verdict=msg.VERDICT_SHORT[e.verdict], text=text)
+    if a.anomaly is not None:
+        return a.anomaly.wording
+    s, parts = a.status, []
+    if s is not None and s.total_growth_pct is not None:
+        parts.append(msg.GLANCE_STATUS_GROWTH.format(pct=s.total_growth_pct))
+    if s is not None and s.rank is not None:
+        parts.append(msg.GLANCE_STATUS_RANK.format(of=s.rank.of, rank=s.rank.value))
+    return ", ".join(parts) or msg.GLANCE_STATUS_NONE
+
+
+def _sections(a) -> dict[str, int]:
+    """구획 번호. 효과 판정이 없으면(현황·제주 전체) «근거» 구획이 없어 번호를 당깁니다."""
+    names = ["result", "evidence", "limits", "take"] if a.effect is not None else ["result", "limits", "take"]
+    return {name: i for i, name in enumerate(names, 1)}
+
+
+def glance_rows(a, nos: dict[str, int]) -> list[tuple[str, str, str | None]]:
+    """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거 구획 이름. 결과 화면과 소개 화면 예시가 같이 씀.
 
     결론 문장 «사건 기간에 비교 지역보다 N% 많았습니다»에는 지역·지표·날짜가 없어, 앞 화면(계획 확인)을
-    지나온 뒤에는 무엇이 많았다는 것인지 읽히지 않았음 (2026-11-13 사용자 제보). «사건»이 무엇인지도 여기서.
+    지나온 뒤에는 무엇이 많았다는 것인지 읽히지 않았음 (2026-11-13 사용자 제보).
+    줄마다 끝에 그 말의 근거가 있는 구획 이름을 붙입니다 (2026-11-15).
     """
     plan = a.plan
     effect = plan.kind in EFFECT_KINDS
-    shown = plan_summary(plan) if plan.question.startswith("(") else plan.question
     spans = {(t.start, t.end) for t in plan.targets}
     if len(spans) == 1:
         start, end = next(iter(spans))
@@ -585,33 +625,64 @@ def _asked(a) -> None:
     ds = get_spec(plan.dataset_ids[0])
     what = f"{series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
     label = msg.CARD_PLAN_WHEN_EFFECT if effect else msg.CARD_PLAN_WHEN_STATUS
+
+    def at(name: str, title: str) -> str | None:
+        return msg.SECTION_LABEL.format(no=nos[name], name=title) if name in nos else None
+
+    how = msg.KIND_TEXT[plan.kind]
+    if a.effect is not None:
+        how = f"{how}. {msg.CHECK_LINE_ROUTE[a.effect.route]}"
+    flagged = bool(cautions(a.effect))
+    return [
+        (msg.GLANCE_TARGET, msg.ASKED_LINE.format(where=where, what=what, label=label, when=when), None),
+        (msg.GLANCE_HOW, how, at("evidence", msg.SECTION_EVIDENCE)),
+        (msg.GLANCE_RESULT, _glance_result(a), at("result", msg.SECTION_RESULT)),
+        (
+            msg.GLANCE_CAUTION,
+            caution_line(a.effect),
+            at("evidence", msg.SECTION_EVIDENCE) if flagged else at("limits", msg.SECTION_LIMITS),
+        ),
+    ]
+
+
+def _asked(a, rules, nos: dict[str, int]) -> None:
+    """«무엇을 분석했나»: 질문과 «한눈에 보기». 결과 화면 맨 위. «사건»이 무엇인지도 여기서."""
+    plan = a.plan
+    shown = plan_summary(plan) if plan.question.startswith("(") else plan.question
     st.markdown(f'<p class="or-card-title">{escape(msg.CARD_ASKED)}</p>', unsafe_allow_html=True)
     st.markdown(f"**«{msg.plain(shown)}»**")
-    lines = [msg.ASKED_LINE.format(where=where, what=what, label=label, when=when), msg.KIND_TEXT[plan.kind]]
-    if effect:
-        lines.append(msg.ASKED_EVENT)
-    st.caption(msg.md("  \n".join(lines)))
+    ui.glance(msg.GLANCE_TITLE, glance_rows(a, nos))
+    if plan.kind in EFFECT_KINDS:
+        st.caption(msg.ASKED_EVENT)
 
 
 def result_view(rules) -> None:
     a = ss.analysis
     _back_button("back_result")
-    _asked(a)
+    nos = _sections(a)
+    _asked(a, rules, nos)
     if a.synthetic:
         st.info(msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:
-        _verdict_card(a.effect, rules, a)
+        _verdict_card(a.effect, rules, a, nos)
     else:
+        ui.section(nos["result"], msg.SECTION_RESULT)
         _explain_card()
         _trend_card(a)
     extra = _status_card(a)
+    ui.section(nos["limits"], msg.SECTION_LIMITS)
     with st.expander(msg.CARD_LIMITS):
         for line in [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes, *extra]:
             st.caption(msg.md(line))
 
+    ui.section(nos["take"], msg.SECTION_TAKE)
     with ui.card(msg.CARD_REPORT):
+        if ss.get("render") is None:  # 만든 뒤에는 아래 «만든 파일»이 실제 목록을 보여 줌
+            take = [msg.TAKE_REPORT, msg.TAKE_FIGURES, *([msg.TAKE_REASON] if a.grade == "R" else [])]
+            st.caption(msg.TAKE_INTRO)
+            ui.glance("", [(name, text, None) for name, text in [*take, msg.TAKE_CODE]], label_width="8rem")
         choice = "A"
         if a.grade == "R":
             options = list(msg.BUNDLE_OPTIONS)
