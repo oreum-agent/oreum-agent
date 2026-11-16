@@ -44,6 +44,8 @@ ss = st.session_state
 # 다만 시작한 뒤 새로고침하면 소개로 돌아가 버려서(같은 날 사용자 제보), 시작했다는 표시를 주소에만 남김:
 # 새로고침은 묻기부터, 주소를 새로 열거나 «이용 마치기» 뒤에는 표시가 없어 다시 소개부터
 ss.setdefault("step", "ask" if st.query_params.get("started") else "landing")
+if ss.step != "landing":  # 소개에서 돌아온 첫 실행: 담아 둔 칸의 값을 칸(과 아래 모델 고르기)보다 먼저 되살림
+    state.restore_widgets()
 # 끌어다 놓은 파일은 이 화면(session)의 보관함에만 둠: 다른 브라우저 화면과 섞이지 않고, 화면이 닫히면 사라짐
 ingest.use_uploads(ss.setdefault("uploads", {}))
 if ended := st.query_params.get("ended"):  # «이용 마치기»가 새로 연 화면: 마쳤다고 한 번 알리고 주소를 되돌림
@@ -64,7 +66,12 @@ STEP_INDEX = {"ask": 0, "review": 0, "get": 1, "result": 2}
 
 
 def _to_landing() -> None:
-    """머리글 «오름 소개»: 소개를 다시 보고 «시작하기»로 있던 단계에 돌아옴."""
+    """머리글 «오름 소개»: 소개를 다시 보고 «시작하기»로 있던 단계에 돌아옴.
+
+    소개 화면에서는 사이드바와 본문 칸이 그려지지 않아 브라우저가 칸의 값(스위치, 질문, 폼)을 잊음.
+    떠나기 전에 값을 따로 담아 두고 돌아올 때 다시 넣음 (views/state.py, 2026-11-16).
+    """
+    state.keep_widgets()
     ss.landing_from = ss.step
     ss.step = "landing"
 
@@ -86,9 +93,9 @@ def _status() -> str:
 
 
 def header() -> None:
-    # 버전·규칙 번호는 화면 아래에 늘 보이던 것을 «오름 사용법» 창 안으로 옮김 (2026-11-15 사용자 제보)
+    # 버전·규칙 번호는 «오름 사용법» 창 안에 (2026-11-15 사용자 제보), 본문 맨 아래에도 한 줄 (footer)
     about = msg.ABOUT_VERSION.format(app=__version__, rules=rules.version, hash=rules.hash)
-    ui.header(about, on_home=_to_landing)
+    ui.header(about, on_home=_to_landing, busy=jobs.busy())
     ui.steps(STEP_INDEX[ss.step])
 
 
@@ -268,18 +275,21 @@ def sidebar() -> None:
     with st.sidebar:
         ui.side_brand(_status())
         if st.button(msg.NEW_QUESTION):
-            # 같은 사람이 이어서 쓰는 것이라, 내가 만든 보고서 목록과 «그대로 두기» 답은 남김
-            for k in list(ss.keys()):
-                if k not in ("synthetic", "my_runs", "old_runs_kept"):
-                    del ss[k]
-            ss.step = "ask"  # 지우면 소개부터 다시 나와서, 이어 묻는 사람은 묻기로 바로 (2026-11-15)
+            # 같은 사람이 이어서 쓰는 것이라, 내가 만든 보고서 목록과 «그대로 두기» 답은 남김.
+            # 가상 미리 보기는 끄고 재방문 코드 칸은 비움 (views/state.py)
+            state.new_question()
             st.rerun()
         st.subheader(msg.SIDEBAR_REVISIT)
+        if ss.pop("revisit_clear", False):  # 코드를 불러온 다음 실행: 칸이 그려지기 전에 비움 (2026-11-16)
+            ss.revisit_code = ""
         # 입력칸(사이드바 폭 전체, 코드가 잘리지 않게) + 아래 «불러오기». 한 양식(form)이라 Enter로도
         # 불러오고, 글자를 치다 바로 버튼을 눌러도 친 값이 함께 넘어감 (예전엔 Enter에 반응 없음, 2026-11-10)
         with st.form("revisit", border=False):
             code = st.text_input(
-                msg.SIDEBAR_REVISIT, label_visibility="collapsed", placeholder="XXXX-XXXX-XXXX-XXXX"
+                msg.SIDEBAR_REVISIT,
+                key="revisit_code",
+                label_visibility="collapsed",
+                placeholder="XXXX-XXXX-XXXX-XXXX",
             )
             go = st.form_submit_button(msg.SIDEBAR_REVISIT_GO, key="revisit_go")
         if go:
@@ -297,6 +307,7 @@ def sidebar() -> None:
                 # 앞 계획으로 확인한 센터 파일·분석도 맞지 않음 (views/state.py)
                 state.set_plan(draft, plan_check(draft, rules), loaded=True)
                 ss.bundle_pref = plan.bundle
+                ss.revisit_clear = True  # 불러온 코드는 칸에 남기지 않음 (실패했을 때는 고쳐 쓰게 남김)
                 st.toast(msg.REVISIT_LOADED)
                 st.rerun()
         # 다시 그려져도 다음에 불러오기를 누를 때까지 남기되, 다른 단계로 넘어가면 지움
@@ -414,22 +425,41 @@ def sidebar() -> None:
                 st.success(msg.CLEAR_RUNS_DONE.format(n=clear_runs()))
 
 
+def _open_notice(opened: bool) -> None:
+    ss.old_runs_open = opened
+
+
 def old_runs_notice() -> None:
     """이 화면이 만들지 않은 보고서가 남아 있으면 첫 화면에서 묻습니다 (2026-11-10, 화면 기준은 11-11).
 
     같은 PC를 여러 사람이 쓰면 앞 사람의 결과가 남습니다. 저절로 지우면 반출 신청 전 파일을 잃을 수 있어,
     확인을 받은 뒤에만 지웁니다. «그대로 두기»는 이 브라우저 화면에서만 다시 묻지 않습니다.
+    처음에는 한 줄(건수 + «자세히»)로만 뜨고, 누르면 전체 상자가 펼쳐집니다 (2026-11-16: 전체 상자가
+    1024~1366px 창에서 질문 칸 오른쪽 절반과 «종료일» 칸을 덮었음).
     """
     if ss.step != "ask" or ss.get("old_runs_kept"):
         return
     old = other_runs(ss.get("my_runs", []))
     if not old:
         return
-    last = max(datetime.fromtimestamp(d.stat().st_mtime) for d in old)
     # 본문 안의 노란 상자 대신 화면 오른쪽 아래에 떠 있는 알림창으로 (2026-11-15 사용자 제보).
-    # 확인 칸과 단추가 있어 st.toast로는 못 하고, 이름 붙인 상자를 CSS(.st-key-or_notice)로 띄움
+    # 확인 칸과 단추가 있어 st.toast로는 못 하고, 이름 붙인 상자를 CSS(.st-key-or_notice…)로 띄움
+    if not ss.get("old_runs_open"):
+        with st.container(key="or_notice_mini", horizontal=True, vertical_alignment="center"):
+            mini = msg.OLD_RUNS_MINI.format(n=len(old))
+            st.markdown(f'<p class="or-notice-mini">{mini}</p>', unsafe_allow_html=True, width="content")
+            st.button(
+                msg.OLD_RUNS_MORE, key="old_runs_more", type="tertiary", on_click=_open_notice, args=(True,)
+            )
+        return
+    last = max(datetime.fromtimestamp(d.stat().st_mtime) for d in old)
     with st.container(key="or_notice"):
-        st.markdown(f'<p class="or-notice-title">{msg.OLD_RUNS_TITLE}</p>', unsafe_allow_html=True)
+        with st.container(horizontal=True, vertical_alignment="center"):
+            title = f'<p class="or-notice-title">{msg.OLD_RUNS_TITLE}</p>'
+            st.markdown(title, unsafe_allow_html=True, width="content")
+            st.button(
+                msg.OLD_RUNS_LESS, key="old_runs_less", type="tertiary", on_click=_open_notice, args=(False,)
+            )
         st.warning(msg.lines(msg.OLD_RUNS_NOTE.format(n=len(old), last=last)))  # 문장마다 한 줄
         ok = st.checkbox(msg.OLD_RUNS_OK, key="old_runs_ok")
         c1 = c2 = st.container(horizontal=True)  # 단추 둘을 나란히
@@ -448,19 +478,47 @@ ui.inject_css()
 # 동안엔 표시가 없어, 첫 화면 가림막(packaging/first_load.css)이 진행 상자를 덮었음 (분석 6초 내내).
 # 맨 위는 어느 화면에서나 같은 자리라 화면을 다시 그려도 바로 다시 그려짐.
 ui.ready()
-if ss.step == "landing":  # 소개는 머리글·단계 막대·사이드바 없이 한 화면으로
+# 주소의 «시작했음» 표시: 소개를 지나오면 붙여서 새로고침해도 소개로 돌아가지 않게 함.
+# 붙였던 표시가 사라졌으면 브라우저 «뒤로»를 누른 것 → 머리글 «오름 소개»와 같이 소개로 (2026-11-16: 전에는
+# 표시만 다시 붙고 화면은 그대로였음). 작업 중에는 가지 않음 (하던 일이 끊김)
+_started = bool(st.query_params.get("started"))
+if ss.step != "landing" and not _started:
+    if ss.get("url_started") and not jobs.busy():
+        _to_landing()
+    else:
+        st.query_params["started"] = "1"
+        _started = True
+ss.url_started = _started
+# 단계가 바뀐 실행에서는 화면을 맨 위로 (2026-11-16: 소개 아래쪽 «시작하기»를 누르면 묻기 화면이 가운데부터
+# 보였음). 자리는 늘 두고(st.empty) 바뀔 때만 채워, 아래 부품의 차례가 실행마다 달라지지 않게 함
+_top = st.empty()
+if ss.get("shown_step") != ss.step:
+    ss.shown_step = ss.step
+    with _top:
+        ui.scroll_top()
+
+
+def footer() -> None:
+    """본문 맨 아래 한 줄: 원본 데이터 문장과 앱·규칙 버전 (2026-11-16: 새 디자인에서 사라졌던 것)."""
+    about = msg.ABOUT_VERSION.format(app=__version__, rules=rules.version, hash=rules.hash)
+    st.caption(f"{msg.FOOTER_DATA_STAYS} {about}")
+
+
+# 소개는 머리글·단계 막대·사이드바 없이 한 화면으로. st.stop()으로 끊지 않음: 끊으면 Streamlit이 그려지지 않은
+# 칸의 값을 서버에만 남겨, 돌아왔을 때 화면(기본값)과 서버(옛 값)가 어긋남 (지우기 확인 칸 등, 2026-11-16)
+if ss.step == "landing":
     landing_view()
-    st.stop()
-if not st.query_params.get("started"):  # 소개를 지나왔음: 새로고침해도 소개로 돌아가지 않게 주소에 표시
-    st.query_params["started"] = "1"
-header()
-sidebar()
-if ss.step == "ask":
-    ask_view(rules)
-    old_runs_notice()  # 질문 칸이 맨 위에 오도록 그 아래에 (전에는 이 안내가 질문 칸을 밀어냈음, 2026-11-15)
-elif ss.step == "review":
-    review_view(rules)
-elif ss.step == "get":
-    get_view(rules)
 else:
-    result_view(rules)
+    header()
+    sidebar()
+    if ss.step == "ask":
+        ask_view(rules)
+    elif ss.step == "review":
+        review_view(rules)
+    elif ss.step == "get":
+        get_view(rules)
+    else:
+        result_view(rules)
+    footer()
+    if ss.step == "ask":  # 떠 있는 알림창이라 본문 차례와 상관없이 맨 끝에 (질문 칸을 밀지 않게, 2026-11-15)
+        old_runs_notice()

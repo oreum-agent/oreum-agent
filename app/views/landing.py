@@ -45,7 +45,9 @@ def _items(rows: list[tuple[str, str, str]]) -> str:
         f'<div class="or-land-item">{_icon(icon)}<b>{escape(title)}</b><p>{escape(text)}</p></div>'
         for icon, title, text in rows
     )
-    return f'<div class="or-land-grid">{cells}</div>'
+    # 넷이면 4열 또는 2×2로만: 폭에 맞춰 저절로 나누면 3장 + 1장이 됐음 (2026-11-16)
+    four = " or-land-four" if len(rows) == 4 else ""
+    return f'<div class="or-land-grid{four}">{cells}</div>'
 
 
 def _example() -> str:

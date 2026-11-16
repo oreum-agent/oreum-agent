@@ -106,6 +106,7 @@ def _use_example(label: str, text: str, fill: bool) -> None:
 
 def _after_loop(res) -> None:
     ss.loop = res
+    ss.ask_new = res.status == "ask_user"  # 되묻기가 새로 떴음: 다음에 그릴 때 그 상자로 스크롤
     if res.status == "submitted":
         state.set_plan(res.draft, res.check)
     elif res.status == "form_mode":
@@ -145,6 +146,8 @@ def _plan_job(job, box) -> None:
 def ask_view(rules) -> None:
     if (n := ss.pop("leave_done", None)) is not None:  # 결과 화면 «이번 결과 지우기»를 마치고 옴
         st.toast(msg.LEAVE_DONE.format(n=n))
+    if ss.pop("synthetic_off", False):  # «새 질문»·«이번 결과 지우기»가 가상 미리 보기를 껐음
+        st.toast(msg.SYNTHETIC_TURNED_OFF)
     client = ss.get("client")
     if "question" not in ss:
         ss.question = ""
@@ -188,13 +191,18 @@ def ask_view(rules) -> None:
         loop = ss.get("loop")
         agent_log()
         if loop is not None and loop.status == "ask_user" and not busy:
-            st.info(msg.plain(loop.ask.question))  # AI가 쓴 글 → 글자 그대로
-            for i, opt in enumerate(loop.ask.options):
-                if st.button(msg.plain(opt), key=f"opt_{i}"):
-                    jobs.start("plan", answer=opt)
-            other = st.text_input(msg.ASK_OTHER, key="ask_other")
-            if st.button("보내기") and other.strip():
-                jobs.start("plan", answer=other)
+            # 이름 붙인 상자: CSS가 질문 상자를 화면의 초록 계열로 입히고, 새로 뜨면 이 상자로 스크롤함
+            with st.container(key="or_ask_box"):
+                st.info(msg.plain(loop.ask.question))  # AI가 쓴 글 → 글자 그대로
+                for i, opt in enumerate(loop.ask.options):
+                    if st.button(msg.plain(opt), key=f"opt_{i}"):
+                        jobs.start("plan", answer=opt)
+                other = st.text_input(msg.ASK_OTHER, key="ask_other")
+                if st.button("보내기") and other.strip():
+                    jobs.start("plan", answer=other)
+            # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 새로 뜬 실행에서만
+            if ss.pop("ask_new", False):
+                ui.scroll_to("or_ask_box")
         jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
     if ss.get("plan_fail"):  # AI가 계획을 마치지 못한 까닭 (키, 인터넷, 한도 등)
