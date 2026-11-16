@@ -400,7 +400,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     e = inp.effect
     if e is not None and e.placebo_z and e.z is not None:
         pngs["fig_placebo"] = figures.placebo_figure(
-            e.placebo_z, e.z, "가짜 사건과 견주기", src, synthetic=inp.synthetic
+            e.placebo_z, e.z, "가짜 사건과 비교", src, synthetic=inp.synthetic
         )
         arts.append(
             FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)

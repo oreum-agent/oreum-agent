@@ -163,7 +163,7 @@ def _holes(datasets: list[SpecDataset], draft: PlanDraft, rng: DateRange, window
                 add("DATA_HOLE", "warn", "targets", detail)
             elif any(not windows or any(w.start <= x.date() <= w.end for w in windows) for x in before):
                 if draft.kind in EFFECT_KINDS:
-                    detail = f"사건 전 견줄 기간 가운데 {span}은 {why} 빼고, 남은 날로 판정합니다"
+                    detail = f"사건 전 비교 기간 가운데 {span}은 {why} 빼고, 남은 날로 판정합니다"
                 else:
                     detail = f"전년 같은 기간 가운데 {span}은 {why} 전년 대비·예년 비교에서 빠집니다"
                 add("DATA_HOLE", "warn", "fetch_range", detail)
@@ -287,7 +287,7 @@ def plan_check(
             if d.source == "hub":
                 why = "오름이 아직 읽지 못하는 허브 데이터"
             add("NOT_REGIONAL", "error", "dataset_ids",
-                f"{d.name_ko}는 {why}라 지역을 견줄 수 없습니다. 읍면동 단위 데이터를 골라 주세요",
+                f"{d.name_ko}는 {why}라 지역을 비교할 수 없습니다. 읍면동 단위 데이터를 골라 주세요",
                 [HUB_ALT])  # fmt: skip
         # 판(_v01·_v02)은 한 계열로: 계열의 첫 판 시작 ~ 마지막 판 끝 (oreum.spec.series)
         members = series(d.id)
@@ -390,7 +390,7 @@ def plan_check(
             # «사건 기간(2021-07-01~2024-08-31)»이라 적고, 옮길 수 없는 기간을 옮기라고 했음 (2026-11-13)
             alt = f"같은 지표의 센터 CSV({names})로 보거나, " if alts else ""
             msg += (
-                f"견줄 예년 같은 기간({rng.start}부터)의 자료가 내장 데이터에 없어 "
+                f"비교할 예년 같은 기간({rng.start}부터)의 자료가 내장 데이터에 없어 "
                 "이대로는 분석할 수 없습니다. "
                 f"{alt}허브 한도가 늘었다면 설정 «{SETTING_HUB_QUOTA}»에 적은 뒤 다시 해 주세요"
             )
