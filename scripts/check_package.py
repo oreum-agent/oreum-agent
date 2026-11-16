@@ -53,7 +53,10 @@ NEED = [
     ".streamlit/config.toml", "사용설명서.md",
 ]  # fmt: skip
 # 들어가면 안 되는 것. loading_port.js는 실행할 때 생기는 파일이라 패키지에 있으면 지난 실행의 포트를 가리킴
-FORBID = [".env", "runs", "data/cache", "tests", "refdata", ".git", ".venv", "loading_port.js", "CLAUDE.md"]
+FORBID = [
+    ".env", "keys.lock", "runs", "data/cache", "tests", "refdata", ".git", ".venv", "loading_port.js",
+    "CLAUDE.md",
+]  # fmt: skip
 BLOCKS = {
     "oreum-first-load": ("style", PACKAGING / "first_load.css"),
     "oreum-server-closed": ("script", PACKAGING / "server_closed.js"),

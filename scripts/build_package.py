@@ -6,7 +6,7 @@
              README.md, 사용설명서.md, 출처와_라이선스.md
 - start.bat: 더블클릭으로 실행 (관리자 권한·인터넷 불필요)
 
-넣지 않는 것: .env(키), data/cache/, runs/, refdata/(센터 명세 원본), tests/, 개발 도구.
+넣지 않는 것: .env·keys.lock(키), data/cache/, runs/, refdata/(센터 명세 원본), tests/, 개발 도구.
 마지막에 키 모양 문자열과 금지 파일이 없는지 검사하고, 걸리면 zip을 만들지 않습니다.
 
 패키지 번호 (2026-11-06 규칙): 앱 버전(oreum.__version__)과 따로, 묶을 때마다 dist/의 가장 큰 번호에서
@@ -37,7 +37,7 @@ INCLUDE = [
     "app", "oreum", "data/hub", "data/ref", "data/synthetic", "spec_dict.json", "rules.yaml",
     ".streamlit/config.toml", "README.md", "사용설명서.md", "출처와_라이선스.md", "requirements.lock",
 ]  # fmt: skip
-FORBIDDEN = re.compile(r"(^|/)(\.env|runs|cache|refdata|tests|\.git|\.venv)(/|$)")
+FORBIDDEN = re.compile(r"(^|/)(\.env|keys\.lock|runs|cache|refdata|tests|\.git|\.venv)(/|$)")
 SKIP = re.compile(r"(__pycache__|\.pyc$|\.gitkeep$)")
 KEY_PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),  # Anthropic 키

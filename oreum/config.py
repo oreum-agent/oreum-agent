@@ -1,12 +1,17 @@
 """경로와 .env 읽기.
 
 키 값은 이 모듈 밖으로 그대로 내보내지 않고, 화면·로그에는 mask_key()로 앞 4자리만 씁니다.
+AI·허브 키(SECRET_NAMES)는 담당자가 암호로 잠그면 .env가 아니라 keys.lock에 암호화되어 있습니다
+(oreum.keylock). 잠금 파일이 없으면 전처럼 .env에서 읽습니다 (개발 PC, 잠그기 전의 패키지).
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
+
+from oreum import keylock
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES_PATH = ROOT / "rules.yaml"
@@ -40,8 +45,72 @@ def _env_path(env_path: Path | None) -> Path:
     return env_path or ENV_PATH
 
 
+LOCK_NAME = "keys.lock"
+LockState = Literal["none", "locked", "open", "broken"]
+
+
+def lock_path(env_path: Path | None = None) -> Path:
+    """키 잠금 파일의 자리 (.env와 같은 폴더)."""
+    return _env_path(env_path).with_name(LOCK_NAME)
+
+
+def lock_state(env_path: Path | None = None) -> LockState:
+    """none: 잠금 파일 없음, locked: 잠김, open: 이 프로세스에서 풀림, broken: 파일을 읽을 수 없음."""
+    path = lock_path(env_path)
+    if not keylock.exists(path):
+        return "none"
+    try:
+        keylock.names(path)
+    except keylock.KeyLockError:
+        return "broken"
+    return "open" if keylock.is_open(path) else "locked"
+
+
+def _locked_names(env_path: Path | None) -> list[str]:
+    """잠금 파일에 든 키 이름. 파일이 없거나 읽을 수 없으면 빈 목록."""
+    try:
+        return keylock.names(lock_path(env_path))
+    except keylock.KeyLockError:
+        return []
+
+
+def start_lock(password: str, env_path: Path | None = None) -> int:
+    """담당자 암호로 키 잠금을 시작합니다. .env에 글자 그대로 있던 키는 잠금 파일로 옮기고 .env에서 지웁니다.
+
+    옮긴 키의 개수를 돌려줍니다. 그 뒤 write_env는 키를 잠금 파일에만 씁니다.
+    """
+    plain = {n: v for n in _plain_keys(env_path) if (v := _read_plain(n, env_path))}
+    keylock.create(lock_path(env_path), password, plain)
+    for name in plain:
+        _write_plain(name, "", env_path)
+    return len(plain)
+
+
+def unlock_keys(password: str, env_path: Path | None = None) -> None:
+    """암호가 맞으면 이 프로세스에서 키를 풉니다 (틀리면 keylock.WrongPassword)."""
+    keylock.unlock(lock_path(env_path), password)
+
+
+def relock_keys(env_path: Path | None = None) -> None:
+    keylock.lock(lock_path(env_path))
+
+
+def change_lock_password(old: str, new: str, env_path: Path | None = None) -> None:
+    keylock.change_password(lock_path(env_path), old, new)
+
+
 def read_env(name: str, env_path: Path | None = None) -> str | None:
-    """.env에서 값을 읽습니다. 없으면 환경 변수, 그것도 없으면 None."""
+    """값을 읽습니다. 잠금 파일에 든 키는 풀려 있을 때만. 그 밖에는 .env, 없으면 환경 변수, 없으면 None.
+
+    잠금 파일에 든 키가 잠겨 있으면 None입니다: .env나 환경 변수로 넘어가지 않습니다
+    (잠근 키가 다른 길로 읽히면 잠금이 뜻이 없음).
+    """
+    if name in SECRET_NAMES and name in _locked_names(env_path):
+        return keylock.get(lock_path(env_path), name)
+    return _read_plain(name, env_path)
+
+
+def _read_plain(name: str, env_path: Path | None = None) -> str | None:
     env_path = _env_path(env_path)
     if env_path.exists():
         for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -79,13 +148,24 @@ def key_shape_ok(name: str, value: str) -> bool:
 
 
 def write_env(name: str, value: str, env_path: Path | None = None) -> None:
-    """.env에 한 줄을 넣거나 바꿉니다 (설정 화면의 키 저장).
+    """값 하나를 넣거나 바꿉니다 (설정 화면의 키 저장). 빈 값이면 지웁니다.
 
-    다른 줄은 그대로 둡니다. 빈 값이면 그 줄을 지웁니다.
+    잠금 파일이 있으면 AI·허브 키는 거기에만 씁니다 (잠겨 있으면 keylock.Locked). 같은 이름이 .env에
+    글자 그대로 남아 있으면 지웁니다. 잠금 파일이 없거나 비밀이 아닌 값(허브 한도)은 .env에 씁니다.
     """
     if name not in KEY_NAMES:
         raise ValueError(f"저장할 수 없는 이름입니다: {name}")
+    if name in SECRET_NAMES and keylock.exists(lock_path(env_path)):
+        keylock.put(lock_path(env_path), name, value)
+        value = ""  # .env에는 남기지 않음
+    _write_plain(name, value, env_path)
+
+
+def _write_plain(name: str, value: str, env_path: Path | None = None) -> None:
+    """.env에 한 줄을 넣거나 바꿉니다. 다른 줄은 그대로 둡니다. 빈 값이면 그 줄을 지웁니다."""
     env_path = _env_path(env_path)
+    if not value.strip() and not env_path.exists():
+        return
     lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     kept = [line for line in lines if line.split("=", 1)[0].strip() != name]
     if value.strip():
@@ -94,7 +174,16 @@ def write_env(name: str, value: str, env_path: Path | None = None) -> None:
 
 
 def saved_keys(env_path: Path | None = None) -> list[str]:
-    """.env 파일에 값이 적혀 있는 키 이름 (환경 변수로만 있는 것은 오름이 지울 수 없어 세지 않음)."""
+    """저장된 키 이름: 잠금 파일에 든 것과 .env에 글자 그대로 있는 것.
+
+    환경 변수로만 있는 것은 오름이 지울 수 없어 세지 않습니다.
+    """
+    found = set(_plain_keys(env_path)) | set(_locked_names(env_path))
+    return [n for n in SECRET_NAMES if n in found]
+
+
+def _plain_keys(env_path: Path | None = None) -> list[str]:
+    """.env 파일에 글자 그대로 적혀 있는 키 이름."""
     env_path = _env_path(env_path)
     if not env_path.exists():
         return []
@@ -107,11 +196,14 @@ def saved_keys(env_path: Path | None = None) -> list[str]:
 
 
 def remove_keys(env_path: Path | None = None) -> int:
-    """.env에서 AI·허브 키를 모두 지우고 지운 개수를 돌려줍니다 (설정 화면의 «키 지우기»).
+    """AI·허브 키를 모두 지우고 지운 개수를 돌려줍니다 (설정 화면의 «키 지우기»).
 
     센터 담당자가 PC를 반납하거나 넘길 때 씁니다. 허브 한도 숫자 같은 다른 줄은 그대로 둡니다.
+    잠금 파일이 있으면 풀려 있어야 하고(아니면 keylock.Locked, 아무것도 지우지 않음), 파일째 지웁니다:
+    다음에 키를 넣을 때 암호를 새로 정합니다.
     """
     names = saved_keys(env_path)
-    for name in names:
-        write_env(name, "", env_path)
+    keylock.destroy(lock_path(env_path))  # 잠겨 있으면 여기서 멈춤
+    for name in _plain_keys(env_path):
+        _write_plain(name, "", env_path)
     return len(names)
