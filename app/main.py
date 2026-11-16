@@ -5,12 +5,15 @@
 
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import streamlit as st
 
 from oreum.report import messages as msg
 
-st.set_page_config(page_title=msg.APP_TITLE, page_icon="⛰️", layout="wide")
+# 브라우저 탭 아이콘: 로고와 같은 고래 (2026-11-17 사용자 결정. 전에는 산 이모지)
+ICON = Path(__file__).resolve().parent / "static" / "oreum-favicon.png"
+st.set_page_config(page_title=msg.APP_TITLE, page_icon=str(ICON), layout="wide")
 # 처음 실행에서는 아래 import(pandas·matplotlib 등)가 오래 걸려 빈 화면이 됨 → 먼저 안내를 띄움 (고도화 7)
 _loading = st.empty()
 if "views.ask" not in sys.modules:
