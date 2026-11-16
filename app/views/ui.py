@@ -25,17 +25,31 @@ DOT = {"strong": "#1D9E75", "weak": "#BA7517", "none": "#888780", "undecidable":
 CSS = """
 <style>
 /* 글자 크기 단계 (2026-11-06 디자인 점검): 앱 이름 1.5 > 화면 제목 1.2 > 결론 1.15 > 카드 제목 1.02 > 본문 */
-.block-container {max-width: 1080px; padding-top: 2.2rem;}
+/* 본문 폭: 넓은 모니터에서 가운데만 좁게 쓰고 좌우가 휑했음 (2026-11-15 사용자 제보: 창 3000에 본문 1240).
+   창을 따라 넓어지게 하되 1800px에서 멈추고, 양옆은 창 폭의 6%쯤(2~8rem) 비움.
+   처음엔 2200px에 양옆 3rem이었는데 양옆이 너무 붙어 보여 여백을 키움 (같은 날 사용자 제보) */
+.block-container {max-width: 1800px; padding: 2.2rem clamp(2rem, 6%, 8rem) 3rem;}
 /* 좁은 화면: 사이드바 단추에 머리말이 가리지 않게 */
-@media (max-width: 640px) {.block-container {padding-top: 4.2rem;}}
+@media (max-width: 640px) {.block-container {padding: 4.2rem 1rem 3rem;}}
 h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
-[data-testid="stMain"] h3 {font-size: 1.2rem !important;}
-[data-testid="stMetric"] {background: #F6F7F5; border-radius: 0.5rem; padding: 0.8rem 1rem;}
+[data-testid="stMain"] h3 {font-size: 1.5rem !important;}
+[data-testid="stMetric"] {background: #F0EFE8; border-radius: 0.5rem; padding: 0.8rem 1rem;}
 [data-testid="stMetricLabel"] p {color: #5F635F; font-size: 0.85rem;}
 [data-testid="stMetricValue"] {font-size: 1.3rem; font-weight: 600;}
 [data-testid="stMetricValue"] div {white-space: normal; overflow: visible; line-height: 1.25;}
-.stButton button[kind="tertiary"] {border: 1px solid #E3E5E1; border-radius: 999px; padding: 2px 14px;
-                                    background: #F6F7F5; font-size: 0.85rem; min-height: 0;}
+.stButton button[kind="tertiary"] {border: 1px solid #C9CDC7; border-radius: 999px; padding: 6px 16px;
+                                    background: #F0EFE8; font-size: 0.9rem; min-height: 0;}
+/* 50~60대가 많이 쓴다고 보고 크게 (2026-11-15): 본문 단추는 44px 이상, 회색 설명 글은 더 진하고 크게.
+   Streamlit 기본 설명 글은 0.875rem에 투명도 0.6이라 흰 바탕에서 흐렸음. 사이드바는 동결이라 그대로 */
+[data-testid="stMain"] .stButton button:not([kind="tertiary"]),
+[data-testid="stMain"] .stDownloadButton button,
+[data-testid="stDialog"] .stButton button {min-height: 44px; padding: 0 1.2rem; font-weight: 600;}
+[data-testid="stMain"] [data-testid="stCaptionContainer"],
+[data-testid="stDialog"] [data-testid="stCaptionContainer"]
+  {opacity: 1; color: #4F5450; font-size: 0.92rem; line-height: 1.65;}
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] p {line-height: 1.7;}
+/* 그림은 본문이 넓어져도 1100px에서 멈춤. 폭을 따라 늘이면 원본(960px)의 두 배로 흐려지고 화면보다 길어짐 */
+[data-testid="stMain"] [data-testid="stImage"] img {max-width: min(100%, 1100px);}
 .stButton button[kind="tertiary"]:hover {border-color: #0F6E56; color: #0F6E56;}
 [data-testid="stSidebar"] h3 {font-size: 0.95rem; color: #5F635F;}
 .or-head {display: flex; align-items: center; gap: 12px; margin-bottom: 0.4rem;}
@@ -45,10 +59,12 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .or-sub {font-size: 0.85rem; color: #5F635F; margin: 0;}
 .or-steps {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
            margin: 0.6rem 0 0.2rem;}
-.or-step i {display: block; height: 4px; border-radius: 2px; background: #E3E5E1;}
-.or-step span {display: block; font-size: 0.8rem; color: #6B6F6A; margin-top: 6px;}
-.or-step.done i {background: #9FE1CB;} .or-step.done span {color: #5F635F;}
-.or-step.now i {background: #0F6E56;} .or-step.now span {color: #0F6E56; font-weight: 600;}
+.or-step i {display: block; height: 6px; border-radius: 3px; background: #E3E5E1;}
+.or-step span {display: block; font-size: 1rem; color: #6B6F6A; margin-top: 8px;}
+.or-step small {display: block; font-size: 0.85rem; color: #6B6F6A; word-break: keep-all;}
+.or-step.done i {background: #9FE1CB;} .or-step.done span {color: #3F4541;}
+.or-step.now i {background: #0F6E56;} .or-step.now span {color: #0F6E56; font-weight: 700;}
+.or-step.now small {color: #1F2321;}
 .or-card-title {font-size: 1.02rem; font-weight: 600; margin: 0 0 0.3rem;}
 .or-badge {display: inline-block; font-size: 0.85rem; font-weight: 600; padding: 3px 12px;
            border-radius: 999px; margin-right: 10px;}
@@ -59,8 +75,8 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 /* 표·그림에 마우스를 올리면 뜨는 도구 단추(«Download as CSV», «Search», «Fullscreen» 등)는 설명이 영어이고
    CSS로 바꿀 수 없어 통째로 가림. 조회표는 화면의 내려받기 단추로 받음 (2026-11-12) */
 [data-testid="stElementToolbar"] {display: none;}
-.or-hint {font-size: 0.85rem; color: #5F635F; margin-right: 2px;}
-.st-key-or_hero {background: #F2F7F5; border-radius: 0.75rem; padding: 1.1rem 1.25rem;}
+.or-hint {font-size: 0.95rem; color: #4F5450; margin-right: 2px;}
+.st-key-or_hero {background: #E9F2EC; border-radius: 0.75rem; padding: 1.1rem 1.25rem;}
 .st-key-or_hero [data-testid="stMetric"] {background: #FFFFFF;}
 .st-key-or_quiet {padding: 0.2rem 0.1rem;}
 .or-progress {height: 6px; border-radius: 3px; background: #E3E5E1; overflow: hidden; margin: 4px 0 8px;}
@@ -78,17 +94,96 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
    (2026-11-10 패키지 점검 ①) */
 [data-testid="stSkipToContent"] {font-size: 0;}
 [data-testid="stSkipToContent"]::after {content: "본문으로 건너뛰기"; font-size: 0.9rem;}
-/* «오름 사용법» 버튼은 머리글 오른쪽 끝 */
-.st-key-help {margin-left: auto;}
+/* 카드에는 테두리 선도 바탕색도 두지 않음: 제목 크기와 여백만으로 구획을 나눔
+   (2026-11-15 사용자 제보: 선으로 나누지 말고 여백으로 → 흰색도, 다른 색도 빼라).
+   card()가 카드마다 or_card_N 이름을 붙임. 결론 카드(or_hero)만 옅은 색 바탕을 그대로 둠 */
+[class*="st-key-or_card_"] {background: transparent; border: none; border-radius: 0; padding: 0.4rem 0;}
+[data-testid="stMain"] p.or-card-title {font-size: 1.25rem; font-weight: 700; margin: 0 0 0.5rem;}
+[data-testid="stMain"] [data-testid="stExpander"] details {background: transparent; border: none;}
+/* 알림창: 화면 오른쪽 아래에 떠 있는 큰 상자 (2026-11-15 사용자 제보: 알림은 알림처럼 오른쪽 아래에).
+   본문 흐름에서 빠져 질문 칸을 밀지 않음. 안의 노란 안내 상자는 바탕을 빼고 글만 보이게 */
+.st-key-or_notice {position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 999;
+                   width: min(30rem, calc(100vw - 2rem)); background: #FFFFFF; border-radius: 1rem;
+                   padding: 1.3rem 1.4rem; box-shadow: 0 8px 30px rgba(31,31,28,0.18);}
+.st-key-or_notice [data-testid="stAlertContainer"] {background: transparent; padding: 0; color: #1F2321;}
+[data-testid="stMain"] p.or-notice-title {font-size: 1.1rem; font-weight: 700; margin: 0;}
+/* 카드와 카드 사이를 띄움: 세로로 다닥다닥 붙어 구획이 나뉘어 보이지 않았음 (2026-11-15 사용자 제보).
+   맨 바깥 줄의 묶음(카드·단추 줄)과 펼치기 위에만 여백을 더하고, 카드 안쪽 간격은 그대로 */
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"],
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"]
+  > [data-testid="stElementContainer"]:has([data-testid="stExpander"]) {margin-top: 2rem;}
+/* 질문 칸: 화면의 주인공이라 크게, 둥근 입력창으로 (2026-11-15 사용자 제보: 리드레이 입력창 참고) */
+.st-key-question textarea {font-size: 1.05rem; line-height: 1.6; padding: 1rem 1.2rem; min-height: 6.5rem;
+                           background: #FFFFFF; border-radius: 1.1rem;}
+.st-key-question [data-baseweb="textarea"] {border-radius: 1.2rem; border: 1.5px solid #C9CDC7;
+                                            background: #FFFFFF; box-shadow: 0 2px 10px rgba(31,35,33,0.06);}
+.st-key-question [data-baseweb="textarea"]:focus-within {border-color: #0F6E56;}
+[data-testid="stMain"] p.or-ask-title {font-size: 1.35rem; font-weight: 700; line-height: 1.3;
+                                        margin: 0.6rem 0 0.2rem;}
+[data-testid="stMain"] p.or-ask-lead {font-size: 1.05rem; color: #4F5450; margin: 0 0 0.6rem;}
+/* 아주 넓은 모니터(창 2200px부터)에서만 글자를 16px에서 18px로 한 단계 키움 (기본 16px은 config.toml).
+   1800px부터 20px·2400px부터 22px → 2200px부터 20px → 지금 값으로 두 번 줄임 (2026-11-15 사용자 제보:
+   너무 크다). 사이드바도 같은 비율로 커짐 */
+@media (min-width: 2200px) {html {font-size: 18px !important;}}
+/* «오름 소개»·«오름 사용법» 버튼은 머리글 오른쪽 끝 */
+.st-key-to_landing {margin-left: auto;}
+/* 소개(랜딩) 화면 (2026-11-15): 한 줄 소개 + 예시 결과를 맨 위에, 그 아래 세 단계·받아 가는 것·믿을 까닭 */
+.st-key-or_land_hero {background: linear-gradient(135deg, #E6F3EE 0%, #F6FAF8 70%); border-radius: 1.4rem;
+                      padding: 2.6rem 2.6rem 2.2rem; margin-top: 0.6rem;}
+[data-testid="stMain"] p.or-land-title {font-size: 2.3rem; font-weight: 800; line-height: 1.3;
+                                         letter-spacing: -0.02em; margin: 0 0 0.8rem; color: #1F2321;
+                                         word-break: keep-all;}
+[data-testid="stMain"] p.or-land-lead {font-size: 1.12rem; color: #3F4541; line-height: 1.75;
+                                        margin: 0 0 1.2rem;}
+.st-key-landing_start button, .st-key-landing_start_end button
+  {min-height: 56px !important; font-size: 1.1rem; padding: 0 2rem !important; border-radius: 999px;}
+.or-land-card {background: #FFFFFF; border: 1px solid #E3E5E1; border-radius: 1.1rem; padding: 1.5rem 1.6rem;
+               box-shadow: 0 10px 30px rgba(15, 110, 86, 0.10); word-break: keep-all;}
+[data-testid="stMain"] .or-land-card p {margin: 0;}
+[data-testid="stMain"] p.or-land-tag {font-size: 0.85rem; font-weight: 700; color: #0F6E56;}
+[data-testid="stMain"] p.or-land-q {font-size: 1.1rem; font-weight: 700; margin: 0.4rem 0 0.8rem;}
+[data-testid="stMain"] p.or-land-verdict {margin-bottom: 0.9rem;}
+.or-land-verdict > span:first-child {font-weight: 700; padding: 4px 12px; border-radius: 999px;}
+[data-testid="stMain"] p.or-land-glance {font-size: 0.9rem; color: #4F5450; margin-bottom: 0.2rem;}
+.or-land-row {display: flex; gap: 0.9rem; padding: 0.5rem 0; border-top: 1px solid #E3E5E1; line-height: 1.6;}
+.or-land-row span:first-child {flex: 0 0 2.6rem; font-weight: 700;}
+[data-testid="stMain"] p.or-land-h {font-size: 1.5rem; font-weight: 800; margin: 3rem 0 1rem;}
+.or-land-grid {display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;}
+.or-land-item {background: #FFFFFF; border: 1px solid #E3E5E1; border-radius: 1rem; padding: 1.4rem;
+               word-break: keep-all;}
+.or-land-ic {width: 48px; height: 48px; border-radius: 14px; background: #E1F5EE; display: flex;
+             align-items: center; justify-content: center; margin-bottom: 0.9rem;}
+.or-land-item b {display: block; font-size: 1.15rem; margin-bottom: 0.35rem;}
+[data-testid="stMain"] .or-land-item p {margin: 0; color: #4F5450; line-height: 1.7;}
+[data-testid="stMain"] p.or-land-end {text-align: center; font-size: 1.35rem; font-weight: 700;
+                                       margin: 3.4rem 0 0.8rem;}
+.st-key-or_land_end {margin-bottom: 2rem;}
+.or-land-foot {border-top: 1px solid #E3E5E1; margin-top: 2.5rem; padding: 1.8rem 0 1rem;
+               word-break: keep-all;}
+[data-testid="stMain"] .or-land-foot p {margin: 0; font-size: 0.9rem; color: #5F635F; line-height: 1.8;}
+[data-testid="stMain"] .or-land-foot p.or-title {font-size: 1.1rem; color: #1F2321;}
+.or-land-foot .or-head {margin-bottom: 0.6rem;}
+.or-land-foot .or-logo {width: 32px; height: 32px; border-radius: 8px;}
+@media (max-width: 640px) {
+  .st-key-or_land_hero {padding: 1.5rem 1.1rem;}
+  [data-testid="stMain"] p.or-land-title {font-size: 1.7rem;}
+  [data-testid="stMain"] p.or-land-h {font-size: 1.25rem; margin-top: 2.2rem;}
+}
 /* «다 그렸음» 표시(ready())는 자리를 차지하지 않게. 첫 화면 가림막은 packaging/first_load.css */
 [data-testid="stElementContainer"]:has(.or-ready) {display: none;}
 /* 재방문 코드는 가운데서 끊기지 않게 (사이드바에서 «…0GG4-» / «00YT»로 쪼개졌음, 2026-11-11) */
 .or-code {white-space: nowrap; font-family: Consolas, monospace; font-size: 0.85rem;}
+/* 한글이 낱말 가운데서 줄이 바뀌지 않게 («실제 사건만큼 크/게», 2026-11-15 사용자 제보).
+   Streamlit이 글 줄(p·li)에 word-break: break-word를 직접 걸어 둬서 같은 자리에 겁니다.
+   띄어쓰기 없는 긴 글(경로 등)은 overflow-wrap이 그대로 끊습니다. 사이드바는 동결(11-17)이라 넣지 않음 */
+[data-testid="stMain"] :is(p, li, label), [data-testid="stDialog"] :is(p, li, label)
+  {word-break: keep-all !important; overflow-wrap: break-word;}
 </style>
 """
 
 
 def inject_css() -> None:
+    st.session_state["_or_cards"] = 0  # card()가 붙이는 번호를 화면마다 처음부터
     st.markdown(CSS, unsafe_allow_html=True)
 
 
@@ -118,6 +213,22 @@ def brand() -> str:
         '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E1F5EE" stroke-width="2" '
         'stroke-linejoin="round"><path d="M2 19 L9 8 L13 14 L16 10 L22 19 Z"/></svg>'
     )
+    return (
+        f'<div class="or-logo">{logo}</div><div>'
+        f'<p class="or-title">{escape(msg.APP_TITLE)}</p>'
+        f'<p class="or-sub">{escape(msg.APP_SUBTITLE)}</p></div>'
+    )
+
+
+def side_brand(caption: str) -> None:
+    """사이드바 맨 위: 로고 칸 + 이름 + 부제, 그 아래 데이터 기간·AI 상태.
+    본문 머리에 있던 것을 옮김 (2026-11-15 사용자 제보: 본문은 질문과 결과에 쓰고, 앱 정보는 옆으로)."""
+    st.markdown(f'<div class="or-head">{brand()}</div>', unsafe_allow_html=True)
+    st.caption(caption)
+
+
+def header(about: str = "", on_home=None) -> None:
+    """본문 맨 위 오른쪽의 «오름 소개»·«오름 사용법» 단추. 로고와 상태는 사이드바 맨 위(side_brand)."""
     with st.container(horizontal=True, vertical_alignment="top"):
         if on_home is not None:
             st.button(
@@ -194,7 +305,6 @@ def effect_strip(effect, tips: list[str] | None = None, real_tip: str | None = N
     lo, hi = lo - pad, hi + pad
     w, h, mid = 640, 104, 52
     rows = (-30, -18, -6, 6, 18, 30)  # 회색 점을 흩는 세로 자리 (뜻 없음). 가운데 줄은 실제 사건 자리로 비움
-    st.session_state["_or_cards"] = 0  # card()가 붙이는 번호를 화면마다 처음부터
 
     def tip(text: str | None) -> str:
         return f"<title>{escape(text)}</title>" if text else ""
@@ -224,22 +334,6 @@ def effect_strip(effect, tips: list[str] | None = None, real_tip: str | None = N
     if zero < w - 190:
         ends += (
             f'<text x="{w - 12}" y="{h - 4}" font-size="11" fill="#6B6F6A" text-anchor="end">'
-    return (
-        f'<div class="or-logo">{logo}</div><div>'
-        f'<p class="or-title">{escape(msg.APP_TITLE)}</p>'
-        f'<p class="or-sub">{escape(msg.APP_SUBTITLE)}</p></div>'
-    )
-
-
-def side_brand(caption: str) -> None:
-    """사이드바 맨 위: 로고 칸 + 이름 + 부제, 그 아래 데이터 기간·AI 상태.
-    본문 머리에 있던 것을 옮김 (2026-11-15 사용자 제보: 본문은 질문과 결과에 쓰고, 앱 정보는 옆으로)."""
-    st.markdown(f'<div class="or-head">{brand()}</div>', unsafe_allow_html=True)
-    st.caption(caption)
-
-
-def header(about: str = "", on_home=None) -> None:
-    """본문 맨 위 오른쪽의 «오름 소개»·«오름 사용법» 단추. 로고와 상태는 사이드바 맨 위(side_brand)."""
             f"{escape(msg.STRIP_RIGHT)}</text>"
         )
     svg = (
@@ -262,39 +356,6 @@ def header(about: str = "", on_home=None) -> None:
     st.caption(note)
 
 
-CHECK_ICON = {"ok": ("✓", "#0F6E56"), "warn": ("⚠", "#B26A00"), "info": ("•", "#6B6F6A")}
-
-
-def check_list(items: list[tuple[str, str, str]]) -> None:
-    """«믿어도 되나?» 목록. 줄마다 (종류, 항목 이름, 문장): 아이콘 칸 + 굵은 항목 이름 + 문장.
-
-    문장이 길어 줄이 바뀌어도 아이콘 아래로 들어가지 않고 글 칸 안에서 이어집니다.
-    검사한 것(✓ 통과, ⚠ 주의)과 검사가 아닌 참고(•)를 두 묶음으로 나누고 묶음마다 아이콘의 뜻을 적습니다.
-    한 목록에 섞여 있어 «•»가 통과하지 못한 검사처럼 읽혔음 (2026-11-13 사용자 제보).
-    """
-
-    def group(head: str, rows: list[tuple[str, str, str]]) -> str:
-        if not rows:
-            return ""
-        body = "".join(
-            '<div style="display:flex;gap:0.6rem;align-items:baseline;padding:0.3rem 0">'
-            f'<span style="flex:0 0 1.2rem;text-align:center;font-weight:700;color:{CHECK_ICON[kind][1]}">'
-            f"{CHECK_ICON[kind][0]}</span>"
-            f"<span><b>{escape(title)}</b><br>{escape(text)}</span></div>"
-            for kind, title, text in rows
-        )
-        style = "font-size:0.9rem;color:#4F5450;margin:0.6rem 0 0.1rem"  # CSS 파일은 건드리지 않음
-        return f'<p style="{style}">{escape(head)}</p>{body}'
-
-    tests = [i for i in items if i[0] != "info"]
-    notes = [i for i in items if i[0] == "info"]
-    html = group(msg.CHECK_GROUP_TESTS, tests) + group(msg.CHECK_GROUP_NOTES, notes)
-    st.markdown(f'<div style="{KEEP_WORDS}">{html}</div>', unsafe_allow_html=True)
-
-
-def progress(done: int, total: int) -> None:
-    pct = 0 if total == 0 else round(100 * done / total)
-    st.markdown(f'<div class="or-progress"><i style="width:{pct}%"></i></div>', unsafe_allow_html=True)
 def chip(text: str) -> str:
     """문장 끝에 붙는 작은 표시 (HTML 조각). 그 말의 근거가 화면 어디에 있는지 가리킵니다."""
     style = (
@@ -344,3 +405,36 @@ def section(no: int, title: str) -> None:
     )
 
 
+CHECK_ICON = {"ok": ("✓", "#0F6E56"), "warn": ("⚠", "#B26A00"), "info": ("•", "#6B6F6A")}
+
+
+def check_list(items: list[tuple[str, str, str]]) -> None:
+    """«믿어도 되나?» 목록. 줄마다 (종류, 항목 이름, 문장): 아이콘 칸 + 굵은 항목 이름 + 문장.
+
+    문장이 길어 줄이 바뀌어도 아이콘 아래로 들어가지 않고 글 칸 안에서 이어집니다.
+    검사한 것(✓ 통과, ⚠ 주의)과 검사가 아닌 참고(•)를 두 묶음으로 나누고 묶음마다 아이콘의 뜻을 적습니다.
+    한 목록에 섞여 있어 «•»가 통과하지 못한 검사처럼 읽혔음 (2026-11-13 사용자 제보).
+    """
+
+    def group(head: str, rows: list[tuple[str, str, str]]) -> str:
+        if not rows:
+            return ""
+        body = "".join(
+            '<div style="display:flex;gap:0.6rem;align-items:baseline;padding:0.3rem 0">'
+            f'<span style="flex:0 0 1.2rem;text-align:center;font-weight:700;color:{CHECK_ICON[kind][1]}">'
+            f"{CHECK_ICON[kind][0]}</span>"
+            f"<span><b>{escape(title)}</b><br>{escape(text)}</span></div>"
+            for kind, title, text in rows
+        )
+        style = "font-size:0.9rem;color:#4F5450;margin:0.6rem 0 0.1rem"  # CSS 파일은 건드리지 않음
+        return f'<p style="{style}">{escape(head)}</p>{body}'
+
+    tests = [i for i in items if i[0] != "info"]
+    notes = [i for i in items if i[0] == "info"]
+    html = group(msg.CHECK_GROUP_TESTS, tests) + group(msg.CHECK_GROUP_NOTES, notes)
+    st.markdown(f'<div style="{KEEP_WORDS}">{html}</div>', unsafe_allow_html=True)
+
+
+def progress(done: int, total: int) -> None:
+    pct = 0 if total == 0 else round(100 * done / total)
+    st.markdown(f'<div class="or-progress"><i style="width:{pct}%"></i></div>', unsafe_allow_html=True)

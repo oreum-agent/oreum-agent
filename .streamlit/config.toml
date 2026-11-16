@@ -21,18 +21,21 @@ maxUploadSize = 1024  # 센터 CSV 끌어다 놓기, MB (기본 200MB는 큰 카
 [theme]
 base = "light"
 primaryColor = "#0F6E56"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F6F7F5"
+# 바탕을 흰색에서 따뜻한 미색으로 (2026-11-15 사용자 제보: 너무 하얗다, 리드레이 색 참고). 카드는 CSS에서 흰색
+backgroundColor = "#FAF9F5"
+secondaryBackgroundColor = "#F0EFE8"
 textColor = "#1F2321"
-borderColor = "#E3E5E1"
+borderColor = "#DEDCD3"
 showWidgetBorder = true
 baseRadius = "0.5rem"
 font = "Pretendard, 'Malgun Gothic', sans-serif"
 headingFont = "Pretendard, 'Malgun Gothic', sans-serif"
-baseFontSize = 15
+# 50~60대가 많이 쓴다고 보고 본문 글자를 15에서 16으로 키움 (2026-11-15 사용자 제보: 글씨가 작음).
+# 18로 했다가 화면이 너무 커져 16으로 줄임 (같은 날). 16은 조사한 권장값의 아래쪽 끝
+baseFontSize = 16
 
 [theme.sidebar]
-backgroundColor = "#F6F7F5"
+backgroundColor = "#F2F1EA"
 
 [[theme.fontFaces]]
 family = "Pretendard"
