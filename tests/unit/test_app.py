@@ -353,6 +353,9 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert not at.exception
     assert any("«한식» 글자가 든 행만" in m.value for m in at.markdown)
     assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok
+    # 넣은 뒤에도 펼쳐져 있고 칸은 비어 있음: 닫혀서 둘째 조건·빼기를 하려면 다시 펼쳐야 했음 (2026-11-16)
+    box = next(e for e in at.expander if e.label == msg.FILTER_TITLE)
+    assert box.proto.expanded and at.text_input(key="filter_word").value == ""
 
 
 def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
