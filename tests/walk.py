@@ -30,7 +30,7 @@ from types import SimpleNamespace as NS
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "app" / "main.py"
-STEPS = {"ask", "review", "get", "result"}
+STEPS = {"landing", "ask", "review", "get", "result"}
 ENGLISH_ERROR = re.compile(r"Traceback|Error\b|Exception\b|KeyError|NoneType|object has no attribute")
 # 화면 글에 보이면 안 되는 것: 빈 값이 그대로 찍힌 None·nan, 채우지 못한 문구 자리표시 {name}
 RAW_TEXT = re.compile(r"(?<![\w.])(None|nan|NaN)(?!\w)|\{[a-z_]+\}")
