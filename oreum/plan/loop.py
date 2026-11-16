@@ -259,6 +259,7 @@ class PlanSession:
         extra_check: Callable[[PlanDraft, PlanCheck], PlanCheck] | None = None,
         said_check: bool = True,
         commercial: bool = False,
+        offline: bool | None = None,
     ) -> None:
         """extra_check: plan_check 뒤에 덧붙이는 점검 (인터넷 보충이 꺼졌을 때 pipeline.offline_check).
         said_check: 사용자가 말한 것과 계획을 견주는 점검 (plan.notes.said_problems, 2026-11-08).
@@ -269,6 +270,9 @@ class PlanSession:
         # (AI에게는 머리말로 알리지만, 사용자가 직접 고른 값을 AI의 답에 맡기지 않음)
         self.commercial = commercial
         self.extra_check = extra_check
+        # 머리말에 «인터넷 보충 꺼짐»을 적을지. 주지 않으면 전처럼 extra_check가 있으면 꺼진 것으로 봄.
+        # 화면은 보충을 켜도 점검을 붙이므로(허브에서 받지 않는 데이터가 있음) 따로 알려 줌 (2026-11-16)
+        self.offline = extra_check is not None if offline is None else offline
         self.said_check = said_check
         self.said: list[str] = []  # 사용자가 쓴 글 (가린 질문 + 되묻기 답)
         self.asked: list[str] = []  # 사용자가 답한 AI 되묻기 질문 (그 속 지역·날짜는 확인된 것)
@@ -310,7 +314,7 @@ class PlanSession:
             load_prompt(self.prompt_version),
             tool_defs(),
         )
-        head = _header(self.today, self.coverage, purpose, offline=self.extra_check is not None)
+        head = _header(self.today, self.coverage, purpose, offline=self.offline)
         self.conv.add_user(f"{head}\n\n질문: {self.question}")
         return self._run()
 

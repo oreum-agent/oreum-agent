@@ -36,6 +36,10 @@ METRIC_NAMES = {
     "weather": {"daily_rainfall": "rain_mm", "average_temperature": "temp_avg"},
 }  # fmt: skip
 
+# 같은 칼럼 이름이 데이터마다 다른 지표인 경우 (허브 589의 visitPop은 중국인 방문인구).
+# METRIC_NAMES보다 먼저 봄
+DATASET_METRICS = {"hub:589": {"visitPop": "pop_visit_cn"}}
+
 # 필드별 가중치: 이름에 맞으면 가장 강하고, 설명문은 약하게.
 FIELD_WEIGHTS = {"name": 3.0, "keywords": 2.0, "columns": 1.0, "description": 0.5}
 # 부분 일치(조각 겹침)는 이 비율 이상일 때만, 완전 일치의 절반 무게로 셉니다.
@@ -240,6 +244,7 @@ def metric_label(dataset_id: str, metric_id: str) -> str:
 def metric_column(ds: SpecDataset, metric_id: str) -> str:
     """지표 이름 → 그 데이터의 칼럼명 (예: center:1-19의 pos_amt → sale_amt). 없으면 KeyError."""
     names = METRIC_NAMES.get(METRIC_FAMILY.get(metric_id.split("_")[0], ""), {})
+    names = {**names, **DATASET_METRICS.get(ds.id, {})}
     for c in ds.columns:
         if c.role in ("count", "amount", "value") and names.get(c.en, c.en) == metric_id:
             return c.en

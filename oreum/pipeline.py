@@ -30,7 +30,7 @@ from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
-from oreum.data.hub import cached_pop, fetch_hub, quota_stop
+from oreum.data.hub import HubCoverage, cached_pop, fetch_hub, quota_stop
 from oreum.data.ingest import IngestError, center_panel, expected_months, months_text, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
@@ -122,6 +122,34 @@ def _codes(plan: PlanDraft) -> list[str]:
     return [t.emd_cd for t in plan.targets] or list(refs.emd()["emd_cd"])
 
 
+def hub_name(metric_id: str) -> str:
+    """지표 → 내장 묶음 이름 (pop: 내국인 583, pop_cn: 중국인 방문 589). 묶음에 없는 지표는 pop."""
+    try:
+        return bundle.bundle_name(metric_id)
+    except KeyError:
+        return "pop"
+
+
+def fetchable(metric_id: str) -> bool:
+    """내장 기간 밖의 날을 허브에서 보충할 수 있는 지표인가.
+
+    중국인 방문인구(589)는 보충하지 않습니다: 하루 한도가 1,000회라 앱에서 받게 두면 몇 번의 분석으로
+    한도가 바닥나고, 허브가 내주지 않는 구간(2025-04~05)은 불러도 실패만 쌓임 (2026-11-16).
+    """
+    return hub_name(metric_id) == "pop"
+
+
+def _coverage(name: str) -> tuple[date, date] | None:
+    return bundle.coverage() if name == "pop" else bundle.coverage(name=name)
+
+
+def _outside_days(check: PlanCheck, cov: tuple[date, date] | None) -> list[date]:
+    """받을 기간에서 분석에 쓰는 날 가운데 내장 기간 밖의 날 (보충하지 않는 데이터용)."""
+    rng, last = check.fetch_range, date.today() - timedelta(days=1)
+    days = pd.date_range(rng.start, min(rng.end, last), freq="D").date
+    return [d for d in days if check.wanted(d) and not (cov and cov[0] <= d <= cov[1])]
+
+
 def load_panel(
     plan: PlanDraft,
     check: PlanCheck,
@@ -160,11 +188,17 @@ def load_panel(
             raise NotReady("CENTER_DATA", f"{series_name(ds)} 파일에 {', '.join(absent)} 행이 없습니다. "
                                           "파일의 지역을 확인하거나 다른 지역을 골라 주세요")  # fmt: skip
         return panel, None
-    cov = bundle.coverage()
+    name = hub_name(plan.metric_id)
+    cov = _coverage(name)
     if cov is None or rng.start < cov[0] or rng.end > cov[1]:  # 내장 데이터 밖 → 캐시·허브 보충
-        hub = fetch_hub(rng.start, rng.end, allow_network=allow_network, wanted=check.wanted)
+        if name != "pop":  # 보충하지 않는 데이터: 쓰는 날이 모두 내장 안이면 그대로, 아니면 아래에서 막음
+            hub = HubCoverage(coverage=cov, days_missing=_outside_days(check, cov))
+            extra = None
+        else:
+            hub = fetch_hub(rng.start, rng.end, allow_network=allow_network, wanted=check.wanted)
+            extra = cached_pop(rng.start, rng.end) if not hub.days_missing else None
         if not hub.days_missing:
-            panel = bundle.load_pop(plan.metric_id, rng.start, rng.end, extra=cached_pop(rng.start, rng.end))
+            panel = bundle.load_pop(plan.metric_id, rng.start, rng.end, extra=extra)
             panel.attrs["hub_note"] = (
                 f"허브에서 {hub.calls_used}회 호출로 보충했습니다" if hub.calls_used else None
             )
@@ -237,10 +271,15 @@ def hub_gap(plan: PlanDraft, check: PlanCheck, rules: Rules) -> tuple[str | None
     """
     if get_spec(plan.dataset_ids[0]).source != "hub":
         return None, None
-    rng, cov = check.fetch_range, bundle.coverage()
+    name = hub_name(plan.metric_id)
+    rng, cov = check.fetch_range, _coverage(name)
     if cov is not None and cov[0] <= rng.start and rng.end <= cov[1]:
         return None, None
-    if not fetch_hub(rng.start, rng.end, allow_network=False, wanted=check.wanted).days_missing:
+    if name != "pop":
+        missing = _outside_days(check, cov)
+    else:
+        missing = fetch_hub(rng.start, rng.end, allow_network=False, wanted=check.wanted).days_missing
+    if not missing:
         return None, None
     if _short_start(plan, rules, cov) is not None:
         return None, f"내장 데이터({cov[0]}~{cov[1]})에 없는 앞쪽 기간은 빼고 분석합니다."
@@ -261,14 +300,15 @@ def _day_list(days: list[date], shown: int = 5) -> str:
     return f"{text} 외 {len(days) - shown}일 (모두 {len(days)}일)" if len(days) > shown else text
 
 
-def _blank_cell(d: date) -> bool:
+def _blank_cell(d: date, name: str = "pop") -> bool:
     """허브가 표를 보냈지만 검사에 걸려 뺀 날.
 
     내장 묶음의 rejected이거나, 받아 둔 캐시 파일이 있는데 패널에서 빠진 날.
     """
     from oreum.data import hub
 
-    return d in bundle.rejected_days() or (hub.HUB_CACHE / "pop" / f"{d:%Y%m%d}.csv").exists()
+    rejected = bundle.rejected_days() if name == "pop" else bundle.rejected_days(name=name)
+    return d in rejected or (hub.HUB_CACHE / name / f"{d:%Y%m%d}.csv").exists()
 
 
 @dataclass
@@ -312,16 +352,27 @@ def _emd_names(codes) -> str:
     return ", ".join(names[c] for c in codes)
 
 
-def gap_notes(plan: PlanDraft, gaps: Gaps, *, island_out: list[str] = ()) -> list[str]:
+def gap_notes(
+    plan: PlanDraft, gaps: Gaps, *, island_out: list[str] = (), hole_note: bool = True
+) -> list[str]:
     """빈 칸 → 한계로 알릴 안내. 판정에 관계된 지역만 알림 (대상 지역, 제주 전체에서 뺀 지역).
 
     빈 칸을 0이나 추정값으로 채우지 않고, 효과 엔진은 남은 날로 계산합니다 (기간을 빈칸으로 채운 뒤
     평균에서 빠짐, 2026-11-10 실측). 비교 지역은 고른 뒤에야 알 수 있어 gap_compare_notes가 따로 알림.
+    허브가 통째로 내주지 않는 구간(bundle.holes)은 날짜를 늘어놓지 않고 한 줄로 알립니다. 계획 확인 화면은
+    계획 점검(DATA_HOLE)이 이미 알리므로 hole_note=False로 그 줄을 뺍니다.
     """
     notes = []
-    if gaps.whole:
-        blank = [d for d in gaps.whole if _blank_cell(d)]
-        other = [d for d in gaps.whole if d not in blank]
+    name = hub_name(plan.metric_id)
+    whole = list(gaps.whole)
+    for lo, hi in bundle.holes(name=name):
+        if inside := [d for d in whole if lo <= d <= hi]:
+            whole = [d for d in whole if d not in inside]
+            if hole_note:
+                notes.append(msg.DAYS_HUB_HOLE.format(start=inside[0], end=inside[-1], n=len(inside)))
+    if whole:
+        blank = [d for d in whole if _blank_cell(d, name)]
+        other = [d for d in whole if d not in blank]
         if blank:
             notes.append(msg.DAYS_BLANK_CELL.format(days=_day_list(blank)))
         if other:
@@ -353,14 +404,19 @@ def gap_compare_notes(gaps: Gaps, compare: list[str]) -> list[str]:
 
 def hub_dropped(plan: PlanDraft, check: PlanCheck) -> list[str]:
     """계획 확인 화면용: 내장 기간 안의 빈 칸을 분석 전에 미리 알림 (분석과 같은 panel_gaps·gap_notes)."""
-    cov = bundle.coverage()
-    if get_spec(plan.dataset_ids[0]).source != "hub" or cov is None:
+    if get_spec(plan.dataset_ids[0]).source != "hub":
+        return []
+    if any(p.code == "DATA_HOLE" and p.severity == "error" for p in check.problems):
+        return []  # 보는 기간이 통째로 빈 구간: 계획 점검이 이미 막았으니 «뺀 날» 안내는 군더더기
+    cov = _coverage(hub_name(plan.metric_id))
+    if cov is None:
         return []
     lo, hi = max(check.fetch_range.start, cov[0]), min(check.fetch_range.end, cov[1])
     if lo > hi:
         return []
     gaps = panel_gaps(bundle.load_pop(plan.metric_id, lo, hi), lo, hi, check.wanted)
-    return gap_notes(plan, gaps, island_out=sorted(gaps.by_emd) if plan.kind == "islandwide" else [])
+    island_out = sorted(gaps.by_emd) if plan.kind == "islandwide" else []
+    return gap_notes(plan, gaps, island_out=island_out, hole_note=False)
 
 
 def hub_center_alt(plan: PlanDraft, check: PlanCheck) -> list[str]:
@@ -376,8 +432,11 @@ def hub_center_text(alt: list[str]) -> str:
     return HUB_GAP_CENTER.format(name=series_name(get_spec(alt[0]))) if alt else ""
 
 
-def offline_check(rules: Rules) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
-    """인터넷 보충이 꺼져 있을 때 계획 루프의 plan_check 뒤에 붙이는 점검 (HUB_OFFLINE, error).
+def offline_check(rules: Rules, network: bool = False) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
+    """내장 데이터만 쓸 때 계획 루프의 plan_check 뒤에 붙이는 점검 (HUB_OFFLINE, error).
+
+    인터넷 보충이 꺼져 있을 때와, 켜져 있어도(network=True) 허브에서 보충하지 않는 데이터(fetchable이
+    거짓: 중국인 방문인구)일 때 봅니다. 뒤의 경우에는 «보충을 켜라»는 안내를 하지 않습니다.
 
     전에는 이 판단(hub_gap)을 계획 확인 화면에서야 해서, AI가 내장 데이터로 분석할 수 없는 계획을
     그대로 제출하고 사용자는 대화를 마친 뒤에야 빨간 막힘을 봤음. 실제 내장 기간으로 골든셋을 돌리니
@@ -385,17 +444,21 @@ def offline_check(rules: Rules) -> Callable[[PlanDraft, PlanCheck], PlanCheck]:
     """
 
     def check_offline(draft: PlanDraft, check: PlanCheck) -> PlanCheck:
+        can_fetch = fetchable(draft.metric_id)
+        if network and can_fetch:
+            return check
         block, _ = hub_gap(draft, check, rules)
         if not block:
             return check
-        cov = bundle.coverage()
+        cov = _coverage(hub_name(draft.metric_id))
         alt = hub_center_alt(draft, check)
+        how = HUB_GAP_NETWORK if can_fetch else ""
         problem = Problem(
             code="HUB_OFFLINE", severity="error", field="fetch_range",
-            detail=" ".join(x for x in (block, hub_center_text(alt), HUB_GAP_NETWORK) if x),
+            detail=" ".join(x for x in (block, hub_center_text(alt), how) if x),
             suggest=[f"내장 데이터 기간({cov[0]}~{cov[1]}) 안의 날짜로 바꿀지 사용자에게 묻기" if cov else "",
                      *(f"같은 지표의 센터 데이터 {a}(CSV를 받아 분석)로 바꿀지 사용자에게 묻기" for a in alt),
-                     "설정에서 «인터넷으로 허브 데이터 보충»을 켜도록 안내"],
+                     *(["설정에서 «인터넷으로 허브 데이터 보충»을 켜도록 안내"] if can_fetch else [])],
         )  # fmt: skip
         return check.model_copy(update={"ok": False, "problems": [*check.problems, problem]})
 

@@ -10,10 +10,12 @@ from views import jobs, state, ui
 
 from oreum.data import bundle, refs
 from oreum.pipeline import (
+    fetchable,
     hub_center_alt,
     hub_center_text,
     hub_dropped,
     hub_gap,
+    hub_name,
     hub_over_quota,
     offline_check,
     plan_summary,
@@ -174,9 +176,13 @@ def ask_view(rules) -> None:
                 st.warning(msg.ASK_EMPTY)
             else:
                 # 인터넷 보충이 꺼져 있으면 내장 데이터로 분석할 수 없는 계획을 AI가 점검에서 보고 묻게
-                offline = None if ss.get("allow_network") else offline_check(rules)
+                # (보충을 켜도 허브에서 받지 않는 데이터가 있어 늘 붙이고, 점검이 데이터를 보고 가름)
+                network = bool(ss.get("allow_network"))
+                offline = offline_check(rules, network=network)
                 commercial = bool(ss.get("commercial"))
-                ss.session = PlanSession(client, rules, extra_check=offline, commercial=commercial)
+                ss.session = PlanSession(
+                    client, rules, extra_check=offline, commercial=commercial, offline=not network
+                )
                 purpose = msg.ASK_COMMERCIAL_AI if commercial else None
                 jobs.start("plan", answer=None, question=question, purpose=purpose)
         loop = ss.get("loop")
@@ -221,11 +227,14 @@ def form_view(rules, question: str) -> None:
     choice = st.selectbox(msg.FORM_METRIC, list(labels), key="f_metric", placeholder=msg.FORM_PICK)
     ds, metric = labels[choice]
     # 인터넷 보충을 끈 허브 데이터는 내장 기간 안에서만 됨 → 고를 수 있는 날짜와 «제주 전체»에 미리 표시
-    builtin_only = ds.source == "hub" and not ss.get("allow_network")
-    cov = bundle.coverage() if builtin_only else None
+    # 허브에서 보충하지 않는 데이터(중국인 방문인구)는 보충을 켜도 내장 기간 안에서만
+    fixed = ds.source == "hub" and not fetchable(metric)
+    builtin_only = ds.source == "hub" and (fixed or not ss.get("allow_network"))
+    cov = bundle.coverage(name=hub_name(metric)) if builtin_only else None
 
     def how(k: str) -> str:
-        return msg.FORM_HOW_OPTIONS[k] + (msg.FORM_NEED_NET if k == "islandwide" and builtin_only else "")
+        need = msg.FORM_NEED_PAST if fixed else msg.FORM_NEED_NET
+        return msg.FORM_HOW_OPTIONS[k] + (need if k == "islandwide" and builtin_only else "")
 
     ss.setdefault("f_kind", "single")
     kind = st.radio(msg.FORM_HOW, list(msg.FORM_HOW_OPTIONS), format_func=how, key="f_kind")
@@ -245,7 +254,9 @@ def form_view(rules, question: str) -> None:
     st.write(msg.FORM_WHEN)
     if cov:
         days = pre_event_days(rules)
-        note = msg.FORM_RANGE.format(start=cov[0], end=cov[1])
+        note = (msg.FORM_RANGE_FIXED if fixed else msg.FORM_RANGE).format(start=cov[0], end=cov[1])
+        for a, b in bundle.holes(name=hub_name(metric)) if fixed else []:
+            note += msg.FORM_RANGE_HOLE.format(start=a, end=b)
         if kind in EFFECT_KINDS:
             note += msg.FORM_RANGE_EFFECT.format(effect_from=cov[0] + timedelta(days=days), days=days)
         st.caption(note)
@@ -473,7 +484,8 @@ def review_view(rules) -> None:
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
     _ai_notes(draft)
-    network = bool(ss.get("allow_network"))
+    can_fetch = fetchable(draft.metric_id)
+    network = bool(ss.get("allow_network")) and can_fetch
     for p in check.problems:
         if p.code == "HUB_QUOTA" and not network:  # 보충을 껐으면 허브를 부르지 않으므로 한도 안내는 헷갈림
             continue
@@ -484,7 +496,7 @@ def review_view(rules) -> None:
     block, note = hub_gap(draft, check, rules) if (not network or over) else (None, None)
     if block:  # 분석 실행에서야 «덮지 않습니다»로 막히던 것을 여기서 미리 (2026-11-05 점검)
         alt = hub_center_text(hub_center_alt(draft, check))  # 같은 지표의 센터 CSV로는 되면 그 길도
-        how = msg.HUB_GAP_QUOTA if over else msg.HUB_GAP_NETWORK
+        how = msg.HUB_GAP_QUOTA if over else (msg.HUB_GAP_NETWORK if can_fetch else msg.HUB_GAP_FIXED)
         st.error(msg.problem(" ".join(x for x in (block, alt, how) if x)))
     elif note:
         st.caption(msg.md(note))
