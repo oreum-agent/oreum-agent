@@ -22,7 +22,7 @@ from oreum.pipeline import (
     pre_event_days,
 )
 from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
-from oreum.plan.form import FormError, draft_from_form
+from oreum.plan.form import FormError, draft_from_form, rain_default
 from oreum.plan.loop import PlanSession
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import plan_notes
@@ -292,7 +292,7 @@ def form_view(rules, question: str) -> None:
         end = c2.date_input(msg.FORM_END, key="f_end", min_value=lo, max_value=hi)
     rain = False
     if ds.period == "D":  # 강수는 하루 단위 데이터만
-        ss.setdefault("f_rain", bundle.rain_coverage() is not None)
+        ss.setdefault("f_rain", rain_default(ds.period))  # AI 계획도 같은 함수로 켬 (oreum.plan.loop)
         rain = st.checkbox(msg.FORM_RAIN, key="f_rain", help=msg.FORM_RAIN_HELP)
     if st.button(msg.FORM_SUBMIT, type="primary"):
         empty = [r for r in regions if kind == "staggered" and starts.get(r) is None]

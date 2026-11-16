@@ -24,8 +24,8 @@ from typing import Any, Literal
 from oreum.data import bundle, refs
 from oreum.llm import load_prompt, provider_of, tool_descriptions
 from oreum.llm.providers import AnthropicConversation, Provider, Step, conversation, failure_code
-from oreum.plan.check import plan_check
-from oreum.plan.form import draft_from_form
+from oreum.plan.check import EFFECT_KINDS, plan_check
+from oreum.plan.form import draft_from_form, rain_default
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import said_problems
 from oreum.report import messages as msg
@@ -439,6 +439,10 @@ class PlanSession:
         try:
             if self.commercial:
                 args = {**args, "commercial": True}
+            # 비 확인도 AI의 답에 맡기지 않음: 일 단위 효과 계획이고 내장 강수 자료가 있으면 켬 (폼의 기본값과
+            # 같은 함수). 강수 자료가 기간을 덮지 못하면 계획 점검이 전처럼 주의(RAIN_MISSING)를 냄
+            if args.get("kind") in EFFECT_KINDS and rain_default(args.get("period", "")):
+                args = {**args, "rain_use": True}
             draft = draft_from_form(args, self.question)
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")

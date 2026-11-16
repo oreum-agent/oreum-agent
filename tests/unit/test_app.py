@@ -1289,6 +1289,22 @@ def test_계획_확인에_비_온_날_확인_설정이_보인다(kind, rain, wan
         assert msg.PLAN_RAIN.format(state=want) in text
 
 
+def test_AI가_비_확인을_빼고_낸_효과_계획도_확인_화면에_켬으로_나온다(monkeypatch):
+    """AI 계획 11건 중 6건이 rain_use=false로 와서 상한이 «약함»이었음 (2026-11-16). 코드가 켬."""
+    plan = {
+        "kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+        "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}], "period_range": None,
+        "direction": "two", "commercial": False, "rain_use": False, "filters": [],
+    }  # fmt: skip
+    _fake_submit(monkeypatch, plan)
+    at = _ask_ai(_start(), "2024.11.28~12.1 대정읍 방어축제 뒤 방문객이 늘었나")
+    assert not at.exception and at.session_state.step == "review"
+    text = " ".join(c.value.replace("\\", "") for c in at.caption)
+    assert msg.PLAN_RAIN.format(state=msg.PLAN_RAIN_ON) in text
+    assert msg.CAP_LABEL.format(cap=msg.CAP_TEXT["strong"]) in text
+    assert at.session_state.draft.rain.source == "kma_asos"
+
+
 def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
     js = (MAIN.parents[1] / "packaging" / "server_closed.js").read_text(encoding="utf-8")
     # 다시 켜면 목록엔 이번 것만 보이므로(앞 기록은 첫 화면에서 물음) 안내는 runs 폴더를 가리킴

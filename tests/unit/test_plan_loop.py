@@ -251,6 +251,59 @@ def test_숫자_가리기(text, expect):
     assert mask_numbers(text) == expect
 
 
+# ---------------------------------------------------------------- 비 확인은 코드가 켬 (2026-11-16)
+# 실제 AI가 세운 효과 계획 11건 중 6건이 rain_use=false로 와서 판정 상한이 «약함»으로 내려갔음
+# (효과 39.7%, 40번 중 1번꼴인 계획이 «근거 약함»). 폼이 기본으로 켜는 것과 같은 조건으로 코드가 켭니다.
+NO_RAIN = {**PLAN, "rain_use": False}
+MONTHLY = {
+    **NO_RAIN, "metric_id": "card_amt", "dataset_ids": ["center:1-07"], "period": "M",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-11-01", "end": "2024-11-30"}],
+}  # fmt: skip
+STATUS_D = {
+    **NO_RAIN, "kind": "status", "targets": [{"emd_nm": "대정읍", "start": "2024-01-01", "end": "2024-06-30"}]
+}
+MULTI = {
+    **NO_RAIN, "kind": "multi",
+    "targets": [{"emd_nm": n, "start": "2024-11-28", "end": "2024-12-01"} for n in ("대정읍", "안덕면")],
+}  # fmt: skip
+ISLAND = {**NO_RAIN, "kind": "islandwide", "targets": [],
+          "period_range": {"start": "2024-07-01", "end": "2024-08-31"}}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("plan", "on"),
+    [(NO_RAIN, True), (MULTI, True), (PLAN, True), (MONTHLY, False), (STATUS_D, False), (ISLAND, False)],
+)
+def test_AI가_비_확인을_빼도_일_단위_효과_계획이면_코드가_켠다(plan, on):
+    res = session(FakeClient(reply(use("submit_plan", plan)))).start("2024.11.28~12.1 대정읍 방어축제 효과")
+    assert res.draft is not None and res.draft.rain.use is on
+    assert res.draft.rain.source == ("kma_asos" if on else "none")
+    if on:  # 켜지면 «강수 자료 없음» 주의가 없고 상한이 내려가지 않음
+        assert res.status == "submitted" and res.check.expected.cap == "strong"
+        assert "RAIN_MISSING" not in {p.code for p in res.check.problems}
+
+
+def test_내장_강수_자료가_없으면_켜지_않고_기간을_못_덮으면_주의가_뜬다(monkeypatch):
+    from oreum.data import bundle
+
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: None)
+    res = session(FakeClient(reply(use("submit_plan", NO_RAIN)))).start("대정읍 방어축제 효과")
+    assert not res.draft.rain.use and res.check.expected.cap == "weak"
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: (date(2025, 1, 1), date(2025, 12, 31)))
+    res = session(FakeClient(reply(use("submit_plan", NO_RAIN)))).start("대정읍 방어축제 효과")
+    rain = [p for p in res.check.problems if p.code == "RAIN_MISSING"]
+    assert res.draft.rain.use and rain and "덮지 않아" in rain[0].detail and res.check.expected.cap == "weak"
+
+
+def test_폼과_AI_계획이_같은_함수로_비_확인_기본값을_정한다(monkeypatch):
+    from oreum.data import bundle
+    from oreum.plan.form import rain_default
+
+    assert rain_default("D") and not rain_default("M")
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: None)
+    assert not rain_default("D")
+
+
 KEEP = [  # 날짜라 그대로 남아야 하는 글 (가려진 곳이 없어야 함)
     # 전부터 남던 표기
     "10/5~10/9 탐라문화제",
