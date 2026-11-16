@@ -331,21 +331,31 @@ def _filter_box(draft, rules) -> None:
         by_ai = ss.ai_plan.filters
     if any(f in by_ai for f in draft.filters):
         st.caption(msg.FILTER_BY_AI)
-    with st.expander(msg.FILTER_TITLE):
+    # 조건이 있으면 펼쳐 둠: 넣자마자 닫혀서 둘째 조건을 넣거나 빼려면 다시 펼쳐야 했음 (2026-11-16)
+    with st.expander(msg.FILTER_TITLE, expanded=bool(draft.filters)):
         st.caption(msg.FILTER_NOTE)
+        if ss.pop("filter_word_used", False):  # 넣은 말이 칸에 남아 있으면 같은 조건을 또 넣게 됨
+            ss.filter_word = ""
         cols = list(dims)
-        # 업종이 여럿이면 가장 잘게 나눈 칸(소분류)을 먼저. 지역 칸은 명세에서 빠져 있음
-        # (2026-11-09: 시군구가 기본이었음)
-        first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "소" in dims[c]), 0)
+        # 업종이 여럿이면 크게 나눈 칸(중분류)을 먼저: 예시 «한식»이 그 칸의 이름이라 그대로 넣어도 맞음
+        # (2026-11-09 시군구가 기본이었음 → 소분류, 2026-11-16 소분류에 «한식»을 넣으면 16개가 빠져 중분류로)
+        first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "중" in dims[c]), 0)
+
+        def label(c: str) -> str:
+            ex = msg.FILTER_EXAMPLES.get(c)
+            return msg.FILTER_COLUMN_EX.format(col=dims[c], words=", ".join(ex)) if ex else dims[c]
+
         col = st.selectbox(
             msg.FILTER_COLUMN,
             cols,
             index=first,
-            format_func=dims.get,
+            format_func=label,
             key="filter_col",
             placeholder=msg.FORM_PICK,
         )
-        word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=msg.FILTER_WORD_HINT)
+        ex = msg.FILTER_EXAMPLES.get(col)
+        hint = msg.FILTER_WORD_HINT.format(word=ex[0]) if ex else None
+        word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=hint)
         c1, c2 = st.columns(2)
         new = None
         full = len(draft.filters) >= 3  # 넷째를 넣으면 첫째가 말없이 빠지던 것 (2026-11-05 점검)
@@ -354,6 +364,7 @@ def _filter_box(draft, rules) -> None:
         if c1.button(msg.FILTER_ADD, disabled=full):
             if word.strip():
                 new = [*draft.filters, DimFilter(column=col, contains=word.strip())]
+                ss.filter_word_used = True
             else:
                 st.warning(msg.FILTER_EMPTY)
         if draft.filters and c2.button(msg.FILTER_CLEAR):

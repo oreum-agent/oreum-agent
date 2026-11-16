@@ -39,6 +39,7 @@ def plan():
 
 
 def _copy(tmp_path, skip=()):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     for f in POS_DIR.glob("*.csv"):
         if not any(s in f.name for s in skip):
             shutil.copy(f, tmp_path / f.name)
@@ -147,9 +148,30 @@ def test_법정동을_행정동으로_합친_패널(plan):
     assert panel["value"].sum() == raw
 
 
+def test_전년_달이_없어_전년_대비를_못_내면_보고서에도_까닭을_적는다(tmp_path):
+    """까닭이 화면에만 나오고 보고서에는 없어, 보고서만 보면 전년 대비가 말없이 빠져 있었음 (2026-11-16)."""
+    from docx import Document
+
+    from oreum.pipeline import no_yoy_reason
+
+    form = {**FORM, "targets": [{"emd_nm": "애월읍", "start": "2026-06-01", "end": "2026-06-30"}]}
+    d = draft_from_form(form, "q")
+    c = plan_check(d, R, today=date(2026, 11, 4))
+    folder = _copy(tmp_path / "csv", skip=("202506",))  # 전년 같은 달 파일을 받지 못함
+    a = analyze(d, c, R, manifest=profile_csv(folder, d, c))
+    assert a.status.total_growth_pct is None
+    why = no_yoy_reason(a)
+    assert "2025년 6월" in why or "2025-06" in why
+    ok, _ = finish(a, R, runs_dir=tmp_path, run_id="n", bundle_choice="A")
+    assert ok
+    text = "\n".join(p.text for p in Document(tmp_path / "n" / "report.docx").paragraphs)
+    assert why in text
+
+
 def test_시연_S02_애월_외식업_현황(plan, tmp_path):
     a = analyze(*plan, R, manifest=profile_csv(POS_DIR, *plan))
     assert a.grade == "R" and a.synthetic and a.status.rank is not None
+    assert a.synthetic_csv  # 미리 보기가 아니라 가상 CSV를 읽은 것
     assert any("정방동" in n for n in a.notes)
     ok, _ = finish(a, R, runs_dir=tmp_path, run_id="a", bundle_choice="A")
     assert ok.gate.passed
