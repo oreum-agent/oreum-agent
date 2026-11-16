@@ -82,9 +82,11 @@ class ReportInput:
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (효과 판정일 때)
     wide_index: list[IndexPoint] | None = None  # 보는 기간이 짧은 현황: 앞 자료까지의 지수 (그림 전용)
     view: tuple[date, date] | None = None  # wide_index 그림에 띠로 표시할 보는 기간
-    summary: str = ""  # 무엇을·어디서·언제 한 줄 (질문이 폼·재방문 자리 표시일 때도 보고서가 읽히게)
+    summary: str = ""  # «한눈에 보기»의 대상 줄 (화면과 같은 꼴, oreum.pipeline.target_line)
     limits: list[str] = field(default_factory=list)  # 화면 «알아 둘 한계»와 같은 줄 (limits_for + 실행 안내)
     robust_line: str = ""  # 다르게 해 봐도 같은가 (민감도) 한 줄
+    kind: str | None = None  # 계획의 분석 종류 («한눈에 보기»의 방법 줄. 없으면 방법 줄을 내지 않음)
+    errors: list[str] = field(default_factory=list)  # 효과를 계산하지 못한 까닭 (Analysis.errors)
 
 
 @dataclass
@@ -139,25 +141,169 @@ def chance_k(e) -> int | None:
     return e.placebo_z_summary.rank if e.placebo_z_summary else None
 
 
-def cautions(effect) -> list[str]:
-    """«한눈에 보기»의 주의 줄에 올릴 것 (화면·보고서 공통): 비 때문에 판정을 낮춘 까닭과 이번 분석의 한계.
-    화면 «믿어도 되나?»의 ⚠ 줄과 같은 것. 사전 추세 경계·상한은 limitations에 이미 문장으로 있음."""
+def section_numbers(effect: bool, limits: bool) -> dict[str, int]:
+    """번호 붙은 구획과 그 번호 (화면·보고서 공통). 효과 판정이 없으면(현황·제주 전체·효과를 못 낸 때)
+    «근거»가 없고, 한계 줄이 없으면 «한계»가 없습니다. 마지막 구획은 이름만 화면 «보고서와 반출»,
+    보고서 «출처와 재방문 코드»로 다릅니다.
+
+    전에는 화면과 보고서가 따로 정해, 현황에서 화면은 «02 한계»인데 보고서는 «03 한계»였음 (2026-11-16).
+    """
+    keys = ["result", *(["evidence"] if effect else []), *(["limits"] if limits else []), "take"]
+    return {key: no for no, key in enumerate(keys, 1)}
+
+
+def _failed(kind: str | None, effect) -> bool:
+    """효과 판정 계획인데 효과를 계산하지 못했나 (화면의 빨간 «효과는 판정할 수 없어요»)."""
+    from oreum.plan.check import EFFECT_KINDS
+
+    return effect is None and kind in EFFECT_KINDS
+
+
+def _cautions(effect, kind: str | None, errors, doc: bool) -> list[tuple[str, str | None]]:
+    """주의 줄에 올릴 것과 그 근거가 있는 구획 (없으면 None)."""
+    from oreum.report import messages as msg
+
     if effect is None:
-        return []
-    return [DOWNGRADE_KO[c] for c in effect.downgrades if c in ("RAIN_SHRINK", "RAIN_SIGN_FLIP")] + list(
-        effect.limitations
-    )
+        if not _failed(kind, effect):
+            return []
+        unknown = msg.GLANCE_CAUTION_FAILED_UNKNOWN_DOC if doc else msg.GLANCE_CAUTION_FAILED_UNKNOWN
+        # 까닭은 구획이 아니라 화면의 빨간 상자에 있음
+        return [(msg.GLANCE_CAUTION_FAILED.format(why=why), None) for why in errors] or [(unknown, None)]
+    out: list[tuple[str, str | None]] = []
+    reasons = getattr(effect, "undecidable_reasons", None)
+    if getattr(effect, "verdict", None) == "undecidable" and reasons:
+        why = " / ".join(REASON_KO[r] for r in reasons)
+        out.append((msg.GLANCE_CAUTION_UNDECIDABLE.format(why=why), "result"))
+    rain = [c for c in effect.downgrades if c in ("RAIN_SHRINK", "RAIN_SIGN_FLIP")]
+    out += [(DOWNGRADE_KO[c], "evidence") for c in rain]
+    return out + [(line, "evidence") for line in effect.limitations]
 
 
-def caution_line(effect, doc: bool = False) -> str:
-    """주의 줄 한 문장: 첫째 것과 «이 밖에 n건», 없으면 «따로 걸린 것은 없습니다».
+def cautions(effect, *, kind: str | None = None, errors=(), doc: bool = False) -> list[str]:
+    """«한눈에 보기»의 주의 줄에 올릴 것 (화면·보고서 공통).
+
+    - 효과 판정 계획인데 효과를 계산하지 못했으면 그 까닭 (kind·errors)
+    - 판정이 «판단 불가»면 그 까닭
+    - 비 때문에 판정을 낮춘 까닭과 이번 분석의 한계 (화면 «믿어도 되나?»의 ⚠ 줄과 같은 것.
+      사전 추세 경계·상한은 limitations에 이미 문장으로 있음)
+    전에는 뒤의 것만 봐서, 효과를 못 냈거나 판단 불가여도 «따로 걸린 것은 없어요»였음 (2026-11-16).
+    """
+    return [text for text, _ in _cautions(effect, kind, errors, doc)]
+
+
+def caution_line(
+    effect,
+    doc: bool = False,
+    *,
+    kind: str | None = None,
+    errors=(),
+    synthetic: bool = False,
+    limits: bool = True,
+) -> str:
+    """주의 줄 한 문장: 첫째 것과 «이 밖에 n건», 없으면 «따로 걸린 것은 없어요».
+    가상 데이터면 맨 앞에 실제 값이 아니라는 말을, 한계 구획이 있을 때(limits)만 «한계는 아래에»를 붙임.
     doc=True는 보고서 문서용 (합니다체). 화면은 해요체."""
     from oreum.report import messages as msg
 
-    found = cautions(effect)
-    if not found:
-        return msg.GLANCE_NO_CAUTION_DOC if doc else msg.GLANCE_NO_CAUTION
-    return found[0] + (msg.GLANCE_CAUTION_MORE.format(n=len(found) - 1) if len(found) > 1 else "")
+    found = cautions(effect, kind=kind, errors=errors, doc=doc)
+    if found:
+        line = found[0] + (msg.GLANCE_CAUTION_MORE.format(n=len(found) - 1) if len(found) > 1 else "")
+    else:
+        line = msg.GLANCE_NO_CAUTION_DOC if doc else msg.GLANCE_NO_CAUTION
+        if limits:
+            line += msg.GLANCE_LIMITS_BELOW_DOC if doc else msg.GLANCE_LIMITS_BELOW
+    if synthetic:
+        line = f"{msg.GLANCE_SYNTHETIC_DOC if doc else msg.GLANCE_SYNTHETIC} {line}"
+    return line
+
+
+def headline(effect, doc: bool = False) -> str | None:
+    """판정의 결론 문장 «사건 기간에 비교 지역보다 N% 많았어요». 판단 불가는 None.
+    화면 판정 카드(app/views/result.py의 _headline)와 같은 문장이고, doc=True는 보고서용 합니다체."""
+    from oreum.report import messages as msg
+
+    if effect.verdict == "undecidable" or effect.effect_pct is None:
+        return None
+    way = "많았" if effect.effect_pct >= 0 else "적었"
+    if effect.verdict == "none":
+        text = msg.VERDICT_HEADLINE_NONE_DOC if doc else msg.VERDICT_HEADLINE_NONE
+    else:
+        text = msg.VERDICT_HEADLINE_DOC if doc else msg.VERDICT_HEADLINE
+    return text.format(pct=abs(effect.effect_pct), way=way)
+
+
+def _glance_result(effect, status, anomaly, failed: bool, limits_at: str | None, doc: bool) -> str:
+    """«한눈에 보기»의 결과 줄: 규칙으로 만든 문장 (AI가 쓴 문장은 «결과» 구획 본문에만).
+    효과 판정이면 판정과 결론 문장, 아니면 이례성 문장이나 전년 대비·순위."""
+    from oreum.report import messages as msg
+
+    if effect is not None:
+        text = headline(effect, doc)
+        if text is None:  # 판단 불가: 까닭은 주의 줄에 (같은 문장을 두 줄에 되풀이하지 않음)
+            text = msg.GLANCE_UNDECIDABLE_DOC if doc else msg.GLANCE_UNDECIDABLE
+        return msg.GLANCE_VERDICT.format(verdict=msg.VERDICT_SHORT[effect.verdict], text=text)
+    if anomaly is not None:
+        return anomaly.wording
+    parts = []
+    if status is not None and status.total_growth_pct is not None:
+        parts.append(msg.GLANCE_STATUS_GROWTH.format(pct=status.total_growth_pct))
+    if status is not None and status.rank is not None:
+        parts.append(msg.GLANCE_STATUS_RANK.format(of=status.rank.of, rank=status.rank.value))
+    numbers = ", ".join(parts)
+    if failed:
+        if numbers:
+            return (msg.GLANCE_RESULT_FAILED_DOC if doc else msg.GLANCE_RESULT_FAILED).format(status=numbers)
+        return msg.GLANCE_RESULT_FAILED_NONE_DOC if doc else msg.GLANCE_RESULT_FAILED_NONE
+    if numbers:
+        return numbers
+    if limits_at:  # 까닭(전년 대비를 못 낸 까닭 등)이 실제로 있는 구획을 번호째 가리킴
+        return (msg.GLANCE_STATUS_NONE_DOC if doc else msg.GLANCE_STATUS_NONE).format(section=limits_at)
+    return msg.GLANCE_STATUS_NONE_PLAIN_DOC if doc else msg.GLANCE_STATUS_NONE_PLAIN
+
+
+def glance_lines(
+    *,
+    target: str,
+    kind: str | None,
+    effect=None,
+    status=None,
+    anomaly=None,
+    errors=(),
+    synthetic: bool = False,
+    limits: bool = True,
+    doc: bool = False,
+) -> list[tuple[str, str, str | None]]:
+    """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거가 있는 구획 이름 («02 근거», 없으면 None).
+
+    화면(해요체)과 보고서(doc=True, 합니다체)가 이 함수 하나를 써서 같은 내용을 냅니다. 전에는 따로 만들어
+    방법 줄은 보고서에 비교 방식만 있거나(현황은 아예 없음), 결과 줄은 보고서가 AI 문장을 쓰고, 대상 줄은
+    꼴이 달랐음 (2026-11-16). limits는 한계 구획이 있는지 (section_numbers와 같은 값).
+    """
+    from oreum.report import messages as msg
+
+    nos = section_numbers(effect is not None, limits)
+    titles = {"result": msg.SECTION_RESULT, "evidence": msg.SECTION_EVIDENCE, "limits": msg.SECTION_LIMITS}
+
+    def at(key: str | None) -> str | None:
+        return msg.SECTION_LABEL.format(no=nos[key], name=titles[key]) if key in nos else None
+
+    failed = _failed(kind, effect)
+    rows: list[tuple[str, str, str | None]] = []
+    if target:
+        rows.append((msg.GLANCE_TARGET, target, None))
+    if kind is not None:
+        how = (msg.KIND_TEXT_DOC if doc else msg.KIND_TEXT)[kind]
+        if effect is not None:
+            how = f"{how}. {(msg.CHECK_LINE_ROUTE_DOC if doc else msg.CHECK_LINE_ROUTE)[effect.route]}"
+        elif failed:
+            how = f"{how}.{msg.GLANCE_HOW_FAILED_DOC if doc else msg.GLANCE_HOW_FAILED}"
+        rows.append((msg.GLANCE_HOW, how, at("evidence")))
+    result = _glance_result(effect, status, anomaly, failed, at("limits"), doc)
+    rows.append((msg.GLANCE_RESULT, result, at("result")))
+    found = _cautions(effect, kind, errors, doc)
+    line = caution_line(effect, doc, kind=kind, errors=errors, synthetic=synthetic, limits=limits)
+    rows.append((msg.GLANCE_CAUTION, line, at(found[0][1]) if found else at("limits")))
+    return rows
 
 
 def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
@@ -301,29 +447,39 @@ def report_blocks(
     out: list[tuple[str, object]] = [("h1", "오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""))]
     if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
         out.append(("p", f"질문: {inp.question}"))
-    # 화면과 같은 순서로: 한눈에 보기 → 결과 → 근거(그림) → 한계 → 출처 (2026-11-15)
-    rows = [(msg.GLANCE_TARGET, inp.summary)] if inp.summary else []
-    if inp.effect is not None:
-        rows.append((msg.GLANCE_HOW, msg.CHECK_LINE_ROUTE_DOC[inp.effect.route]))
-    if texts:
-        rows.append((msg.GLANCE_RESULT, texts[0]))
-    rows.append((msg.GLANCE_CAUTION, caution_line(inp.effect, doc=True)))
-    out += [("h2", msg.GLANCE_TITLE), ("rows", rows)]
-    figs = [key for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if key in pngs]
-    names = [msg.SECTION_RESULT, *([msg.SECTION_EVIDENCE] if figs else [])]
-    names += [*([msg.SECTION_LIMITS] if limitations else []), msg.SECTION_TAKE_DOC]
-    head = {name: msg.SECTION_LABEL.format(no=i, name=name) for i, name in enumerate(names, 1)}
-    out.append(("h2", head[msg.SECTION_RESULT]))
+    # 화면과 같은 순서·같은 번호로: 한눈에 보기 → 결과 → 근거 → 한계 → 출처 (2026-11-15, 번호는 2026-11-16)
+    lines = glance_lines(
+        target=inp.summary,
+        kind=inp.kind,
+        effect=inp.effect,
+        status=inp.status,
+        anomaly=inp.anomaly,
+        errors=inp.errors,
+        synthetic=inp.synthetic,
+        limits=bool(limitations),
+        doc=True,
+    )
+    out += [("h2", msg.GLANCE_TITLE), ("rows", [(label, text) for label, text, _ in lines])]
+    nos = section_numbers(inp.effect is not None, bool(limitations))
+    titles = {
+        "result": msg.SECTION_RESULT,
+        "evidence": msg.SECTION_EVIDENCE,
+        "limits": msg.SECTION_LIMITS,
+        "take": msg.SECTION_TAKE_DOC,
+    }
+    head = {key: msg.SECTION_LABEL.format(no=no, name=titles[key]) for key, no in nos.items()}
+    figs = [("img", pngs[k]) for k in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if k in pngs]
+    robust = [("p", inp.robust_line)] if inp.robust_line else []
+    out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
-    if inp.robust_line:
-        out.append(("p", inp.robust_line))
-    if figs:
-        out.append(("h2", head[msg.SECTION_EVIDENCE]))
-        out += [("img", pngs[k]) for k in figs]
-    if limitations:
-        out.append(("h2", head[msg.SECTION_LIMITS]))
+    if "evidence" in nos:  # 효과 판정: 화면 «근거»처럼 그림과 «다르게 해 봐도 같은가»
+        out += [("h2", head["evidence"]), *robust, *figs]
+    else:  # 현황·제주 전체: 화면처럼 «근거» 구획 없이 그림을 «결과» 안에
+        out += [*robust, *figs]
+    if "limits" in nos:
+        out.append(("h2", head["limits"]))
         out += [("bullet", line) for line in limitations]
-    out.append(("h2", head[msg.SECTION_TAKE_DOC]))
+    out.append(("h2", head["take"]))
     out.append(("p", explain_source_text(inp.explanation)))
     out.append(("p", msg.JUDGE_NO_AI))
     out.append(("p", f"출처: {src}"))

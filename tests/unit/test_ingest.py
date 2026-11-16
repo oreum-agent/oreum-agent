@@ -184,7 +184,7 @@ def test_전년_달이_없어_전년_대비를_못_내면_보고서에도_까닭
     ok, _ = finish(a, R, runs_dir=tmp_path, run_id="n", bundle_choice="A")
     assert ok
     text = "\n".join(p.text for p in Document(tmp_path / "n" / "report.docx").paragraphs)
-    assert why in text
+    assert no_yoy_reason(a, doc=True) in text and why not in text  # 보고서는 합니다체 (2026-11-16)
 
 
 def test_시연_S02_애월_외식업_현황(plan, tmp_path):

@@ -1,5 +1,6 @@
 """보고서(render_report)·그림·재방문 코드."""
 
+import re
 from datetime import date
 
 import pytest
@@ -212,25 +213,24 @@ def test_보고서에_분석_한_줄과_화면과_같은_한계가_들어간다(
 
     lim = [*limits_for("hub:583", "single"), "내장 데이터가 2023-12-19부터라 그 뒤 기간으로 분석했습니다"]
     res = render_report(
-        _inp(monthly_status, question="(폼 입력)", summary="대정읍 …", limits=lim), R, tmp_path
+        _inp(monthly_status, question="(폼 입력)", summary="대정읍 …", limits=lim, kind="status"), R, tmp_path
     )
     doc = Document(tmp_path / "r_test/report.docx")
     text = "\n".join(p.text for p in doc.paragraphs)
     # 분석 한 줄은 «한눈에 보기» 표의 대상 줄에 (2026-11-15: 화면과 같은 순서로)
     glance = {r.cells[0].text: r.cells[1].text for r in doc.tables[0].rows}
     assert "질문: (폼 입력)" not in text and glance[msg.GLANCE_TARGET] == "대정읍 …"
-    assert list(glance) == [msg.GLANCE_TARGET, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]  # 현황이라 방법 줄 없음
-    assert glance[msg.GLANCE_CAUTION] == msg.GLANCE_NO_CAUTION_DOC  # 문서는 합니다체
+    # 현황도 화면처럼 방법 줄이 있음 (2026-11-16: 화면과 보고서의 줄이 달랐음)
+    assert list(glance) == [msg.GLANCE_TARGET, msg.GLANCE_HOW, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]
+    assert glance[msg.GLANCE_HOW] == msg.KIND_TEXT_DOC["status"]
+    assert glance[msg.GLANCE_CAUTION] == (  # 문서는 합니다체. 가상 데이터라는 말이 맨 앞
+        f"{msg.GLANCE_SYNTHETIC_DOC} {msg.GLANCE_NO_CAUTION_DOC}{msg.GLANCE_LIMITS_BELOW_DOC}"
+    )
     heads = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
-    want = [
-        msg.GLANCE_TITLE,
-        msg.SECTION_RESULT,
-        msg.SECTION_EVIDENCE,
-        msg.SECTION_LIMITS,
-        msg.SECTION_TAKE_DOC,
-    ]
+    # 현황은 화면처럼 «근거» 구획 없이 그림을 «결과» 안에 (2026-11-16: 화면 «02 한계», 보고서 «03 한계»였음)
+    want = [msg.GLANCE_TITLE, msg.SECTION_RESULT, msg.SECTION_LIMITS, msg.SECTION_TAKE_DOC]
     assert [h.split(" ", 1)[-1] if h[:2].isdigit() else h for h in heads] == want
-    assert [h[:2] for h in heads[1:]] == ["01", "02", "03", "04"]
+    assert [h[:2] for h in heads[1:]] == ["01", "02", "03"]
     assert msg.LIMIT_POP_ESTIMATE in text and "2023-12-19부터라" in text
     assert res.gate.passed
     assert limits_for("center:1-19", "status") == []
@@ -348,3 +348,296 @@ def test_그림은_글꼴_힌팅을_끄고_그린다():
     src = inspect.getsource(figures)
     makers = [f for f in src.split("\ndef ")[1:] if "plt.subplots(" in f]
     assert makers and all("_style()" in f for f in makers)  # 새 그림 함수가 설정을 빠뜨리지 않게
+
+
+# ---------------------------------------------------------------- 한눈에 보기·구획 (2026-11-16)
+# 화면과 보고서가 같은 함수로 같은 말을 냄
+
+# 서술형 해요체 끝말. «~해 주세요» 같은 부탁은 보고서에도 쓰므로 넣지 않음
+HAEYO = re.compile(r"(?:[어아여에예해돼워봐와줘져려라네]요|이요)(?![가-힣])")
+
+
+def _docx_text(path) -> str:
+    """보고서의 모든 글 (문단과 «한눈에 보기» 표)."""
+    doc = Document(path)
+    cells = [c.text for t in doc.tables for r in t.rows for c in r.cells]
+    return "\n".join([*(p.text for p in doc.paragraphs), *cells])
+
+
+def _docx_glance(path) -> dict[str, str]:
+    return {r.cells[0].text: r.cells[1].text for r in Document(path).tables[0].rows}
+
+
+def _docx_heads(path) -> list[str]:
+    return [p.text for p in Document(path).paragraphs if p.style.name == "Heading 2"]
+
+
+def _screen():
+    """화면(app/views/result.py)의 함수. 앱 폴더를 경로에 넣고 가져옵니다."""
+    import sys
+
+    from oreum.config import ROOT
+
+    if str(ROOT / "app") not in sys.path:
+        sys.path.insert(0, str(ROOT / "app"))
+    from views import result
+
+    return result
+
+
+SINGLE = {
+    "kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
+    "period_range": None, "direction": "two", "commercial": False, "rain_use": True,
+}  # fmt: skip
+SEONGSAN = [{"emd_nm": "성산읍", "start": "2026-01-01", "end": "2026-06-30"}]
+WHY = "패널이 사건 전 56칸과 사건 기간을 덮지 않습니다"  # 효과 계산이 실패했을 때의 까닭 (EffectInputError)
+
+
+def _planned(form):
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+
+    d = draft_from_form(form, "시험 질문")
+    return d, plan_check(d, R, today=date(2026, 11, 4), hub_coverage=(date(2019, 1, 1), date(2026, 7, 31)))
+
+
+@pytest.fixture(scope="module")
+def effect_run():
+    from oreum.pipeline import analyze
+
+    return analyze(*_planned(SINGLE), R, synthetic=True)
+
+
+@pytest.fixture(scope="module")
+def status_run():
+    from oreum.pipeline import analyze
+
+    return analyze(*_planned({**SINGLE, "kind": "status", "targets": SEONGSAN}), R, synthetic=True)
+
+
+def test_효과를_못_냈으면_한눈에_보기의_방법_결과_주의_줄이_그_사실과_까닭을_말한다():
+    """효과 계산이 실패해 화면에 빨간 «효과는 판정할 수 없어요»가 떠도, 한눈에 보기는 방법 «…(효과 판정)»,
+    주의 «따로 걸린 것은 없어요»였음 (2026-11-16)."""
+    from oreum.report import messages as msg
+    from oreum.report.render import caution_line, glance_lines
+
+    for doc in (False, True):
+        line = caution_line(None, doc, kind="single", errors=[WHY])
+        assert msg.GLANCE_CAUTION_FAILED.format(why=WHY) in line
+        assert msg.GLANCE_NO_CAUTION not in line and msg.GLANCE_NO_CAUTION_DOC not in line
+    rows = {k: (t, m) for k, t, m in glance_lines(target="대정읍 …", kind="single", errors=[WHY])}
+    assert rows[msg.GLANCE_HOW][0] == msg.KIND_TEXT["single"] + "." + msg.GLANCE_HOW_FAILED
+    assert rows[msg.GLANCE_RESULT][0] == msg.GLANCE_RESULT_FAILED_NONE
+    assert rows[msg.GLANCE_CAUTION][1] is None  # 까닭은 구획이 아니라 빨간 상자에 있어 구획을 가리키지 않음
+    # 현황은 그대로
+    assert caution_line(None, kind="status") == msg.GLANCE_NO_CAUTION + msg.GLANCE_LIMITS_BELOW
+
+
+def test_효과를_못_낸_결과의_보고서에도_그_사실과_까닭이_들어간다(effect_run, tmp_path):
+    import dataclasses
+
+    from oreum.pipeline import finish
+    from oreum.report import messages as msg
+
+    failed = dataclasses.replace(effect_run, effect=None, errors=[WHY], robust=[], compare_index=None)
+    assert finish(failed, R, runs_dir=tmp_path, run_id="f")[0].written
+    glance = _docx_glance(tmp_path / "f/report.docx")
+    assert glance[msg.GLANCE_HOW].endswith(msg.GLANCE_HOW_FAILED_DOC)
+    assert glance[msg.GLANCE_RESULT].startswith(msg.GLANCE_RESULT_FAILED_DOC.split("{")[0])
+    assert msg.GLANCE_CAUTION_FAILED.format(why=WHY) in glance[msg.GLANCE_CAUTION]
+    screen = {label: text for label, text, _ in _screen().glance_rows(failed)}
+    assert screen[msg.GLANCE_HOW].endswith(msg.GLANCE_HOW_FAILED)
+    assert msg.GLANCE_CAUTION_FAILED.format(why=WHY) in screen[msg.GLANCE_CAUTION]
+
+
+def test_판단_불가면_주의_줄에_그_까닭이_나온다(effect_run):
+    from oreum.report import messages as msg
+    from oreum.report.render import REASON_KO, caution_line, cautions
+
+    e = effect_run.effect.model_copy(
+        update={"verdict": "undecidable", "undecidable_reasons": ["PRETREND_FAIL", "FEW_PLACEBO"],
+                "downgrades": [], "limitations": ["가"]}
+    )  # fmt: skip
+    both = " / ".join(REASON_KO[r] for r in e.undecidable_reasons)
+    assert cautions(e) == [msg.GLANCE_CAUTION_UNDECIDABLE.format(why=both), "가"]
+    assert caution_line(e).startswith(msg.GLANCE_CAUTION_UNDECIDABLE.format(why=both))
+    assert caution_line(e, doc=True).startswith(msg.GLANCE_CAUTION_UNDECIDABLE.format(why=both))
+
+
+def test_가상_데이터면_주의_줄_맨_앞에_실제_값이_아니라는_말이_나온다(status_run, tmp_path):
+    """화면에서는 안내 상자가 한눈에 보기 아래에 있고 주의 줄은 «따로 걸린 것은 없어요»였음 (2026-11-16)."""
+    from oreum.pipeline import finish
+    from oreum.report import messages as msg
+    from oreum.report.render import caution_line
+
+    assert caution_line(None, synthetic=True).startswith(msg.GLANCE_SYNTHETIC + " " + msg.GLANCE_NO_CAUTION)
+    hit = type("E", (), {"downgrades": ["RAIN_SHRINK"], "limitations": []})()
+    assert caution_line(hit, synthetic=True).startswith(msg.GLANCE_SYNTHETIC + " 비 온 날")
+    assert msg.GLANCE_SYNTHETIC not in caution_line(None)
+    assert finish(status_run, R, runs_dir=tmp_path, run_id="s")[0].written
+    assert _docx_glance(tmp_path / "s/report.docx")[msg.GLANCE_CAUTION].startswith(msg.GLANCE_SYNTHETIC_DOC)
+    screen = {label: text for label, text, _ in _screen().glance_rows(status_run)}
+    assert screen[msg.GLANCE_CAUTION].startswith(msg.GLANCE_SYNTHETIC)
+
+
+def test_구획_번호는_한_곳에서_정한다():
+    from oreum.report.render import section_numbers
+
+    assert section_numbers(True, True) == {"result": 1, "evidence": 2, "limits": 3, "take": 4}
+    assert section_numbers(False, True) == {"result": 1, "limits": 2, "take": 3}  # 현황: «근거» 없음
+    assert section_numbers(True, False) == {"result": 1, "evidence": 2, "take": 3}
+    assert section_numbers(False, False) == {"result": 1, "take": 2}  # 한계가 없으면 «한계»도 없음
+
+
+@pytest.mark.parametrize("run", ["effect_run", "status_run"])
+def test_보고서의_구획_번호와_한눈에_보기는_화면과_같다(run, request, tmp_path):
+    """화면은 현황이면 «01 결과 / 02 한계 / 03 보고서와 반출»인데 보고서는 그림이 있으면 «02 근거»를 넣어
+    «03 한계»였고, 대상·방법·결과 줄도 서로 다른 문장이었음 (2026-11-16)."""
+    from oreum.pipeline import finish
+    from oreum.report import messages as msg
+
+    a = request.getfixturevalue(run)
+    assert finish(a, R, runs_dir=tmp_path, run_id="x")[0].written
+    path = tmp_path / "x/report.docx"
+    nos = _screen()._sections(a)
+    names = {"result": msg.SECTION_RESULT, "evidence": msg.SECTION_EVIDENCE, "limits": msg.SECTION_LIMITS}
+    want = [msg.SECTION_LABEL.format(no=no, name=names[key]) for key, no in nos.items() if key != "take"]
+    want.append(msg.SECTION_LABEL.format(no=nos["take"], name=msg.SECTION_TAKE_DOC))  # 마지막 이름만 다름
+    assert _docx_heads(path) == [msg.GLANCE_TITLE, *want]
+    screen = {label: text for label, text, _ in _screen().glance_rows(a)}
+    paper = _docx_glance(path)
+    labels = [msg.GLANCE_TARGET, msg.GLANCE_HOW, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]
+    assert list(paper) == list(screen) == labels
+    assert paper[msg.GLANCE_TARGET] == screen[msg.GLANCE_TARGET]  # 같은 꼴
+    kind = a.plan.kind
+    assert screen[msg.GLANCE_HOW].startswith(msg.KIND_TEXT[kind])
+    assert paper[msg.GLANCE_HOW].startswith(msg.KIND_TEXT_DOC[kind])
+    if a.effect is not None:
+        assert screen[msg.GLANCE_HOW].endswith(msg.CHECK_LINE_ROUTE[a.effect.route])
+        assert paper[msg.GLANCE_HOW].endswith(msg.CHECK_LINE_ROUTE_DOC[a.effect.route])
+        assert paper[msg.GLANCE_RESULT].startswith(msg.VERDICT_SHORT[a.effect.verdict] + ": ")
+    else:  # 숫자만 있는 줄은 글자까지 같음
+        assert paper[msg.GLANCE_RESULT] == screen[msg.GLANCE_RESULT]
+    assert not HAEYO.search(_docx_text(path)), HAEYO.findall(_docx_text(path))
+    assert "니다" not in screen[msg.GLANCE_HOW]
+
+
+def test_현황_보고서는_화면처럼_그림을_결과_안에_둔다(monthly_status):
+    from oreum.report import messages as msg
+    from oreum.report.render import report_blocks
+
+    inp = _inp(monthly_status, kind="status")
+    blocks = report_blocks(inp, ["글"], {"fig_index": PNG}, ["한계 한 줄"], "출처")
+    marks = [(k, v) for k, v in blocks if k in ("h2", "img")]
+    at = [k for k, _ in marks].index("img")
+    assert marks[at - 1] == ("h2", msg.SECTION_LABEL.format(no=1, name=msg.SECTION_RESULT))
+    heads = [v for k, v in blocks if k == "h2"]
+    assert not any(msg.SECTION_EVIDENCE in h for h in heads)
+    assert heads[-2:] == [
+        msg.SECTION_LABEL.format(no=2, name=msg.SECTION_LIMITS),
+        msg.SECTION_LABEL.format(no=3, name=msg.SECTION_TAKE_DOC),
+    ]
+
+
+def test_한계가_없으면_한계_구획도_한계는_아래에_있다는_말도_없다(monthly_status):
+    """notes 없는 센터 현황: 보고서에는 한계 구획이 없는데 주의 줄은 «데이터의 한계는 아래에 있습니다»였음."""
+    from oreum.report import messages as msg
+    from oreum.report.render import caution_line, report_blocks
+
+    blocks = report_blocks(_inp(monthly_status, kind="status", synthetic=False), ["글"], {}, [], "출처")
+    heads = [v for k, v in blocks if k == "h2"]
+    assert heads[1:] == [
+        msg.SECTION_LABEL.format(no=1, name=msg.SECTION_RESULT),
+        msg.SECTION_LABEL.format(no=2, name=msg.SECTION_TAKE_DOC),
+    ]
+    rows = dict(next(v for k, v in blocks if k == "rows"))
+    assert rows[msg.GLANCE_CAUTION] == msg.GLANCE_NO_CAUTION_DOC
+    assert caution_line(None, limits=False) == msg.GLANCE_NO_CAUTION
+    assert caution_line(None) == msg.GLANCE_NO_CAUTION + msg.GLANCE_LIMITS_BELOW
+
+
+def test_보고서_한눈에_보기의_결과_줄은_AI_문장이_아니라_규칙_문장이다(effect_run, tmp_path):
+    """AI 설명이 있으면 결과 줄이 AI가 쓴 문장이라 판정 이름이 빠질 수 있었고, «01 결과» 첫 문단과 똑같이
+    두 번 나왔음 (2026-11-16). AI 문장은 «01 결과» 본문에만."""
+    from oreum.llm.explain import Explanation
+    from oreum.report import messages as msg
+    from oreum.report.render import headline
+
+    ai = Explanation(answer="AI가 쓴 한마디", detail="", limitations=[], numbers=[], source="llm")
+    e = effect_run.effect.model_copy(update={"verdict": "weak", "downgrades": []})
+    inp = _inp(effect_run.status, grade="O", effect=e, kind="single", explanation=ai, summary="대정읍 …")
+    assert render_report(inp, R, tmp_path).written
+    path = tmp_path / "r_test/report.docx"
+    want = msg.GLANCE_VERDICT.format(verdict=msg.VERDICT_SHORT["weak"], text=headline(e, doc=True))
+    assert _docx_glance(path)[msg.GLANCE_RESULT] == want and want.endswith("니다.")
+    assert _docx_text(path).count("AI가 쓴 한마디") == 1
+
+
+def test_결과_줄의_규칙_문장은_화면_결론_문장과_같다(effect_run):
+    from oreum.report.render import headline
+
+    for verdict in ("strong", "weak", "none"):
+        e = effect_run.effect.model_copy(update={"verdict": verdict, "effect_pct": -3.2, "p": 0.5})
+        assert headline(e) == _screen()._headline(e)
+        assert headline(e, doc=True).endswith("니다.") and "적었" in headline(e, doc=True)
+    gone = effect_run.effect.model_copy(
+        update={"verdict": "undecidable", "undecidable_reasons": ["PRETREND_FAIL"]}
+    )
+    assert headline(gone) is None and _screen()._headline(gone) is None
+
+
+def test_보고서_한계에는_화면용_해요체_문장이_들어가지_않는다(effect_run, tmp_path):
+    """«…전년 대비 증감률은 내지 않았어요.»가 보고서 한계에 그대로 들어갔음 (2026-11-16)."""
+    from oreum.pipeline import finish, limit_lines, no_yoy_reason
+
+    assert effect_run.status.total_growth_pct is None
+    screen, paper = no_yoy_reason(effect_run), no_yoy_reason(effect_run, doc=True)
+    assert HAEYO.search(screen) and not HAEYO.search(paper) and paper.endswith("니다.")
+    assert limit_lines(effect_run)[-1] == screen and limit_lines(effect_run, doc=True)[-1] == paper
+    assert finish(effect_run, R, runs_dir=tmp_path, run_id="h")[0].written
+    text = _docx_text(tmp_path / "h/report.docx")
+    assert paper in text and screen not in text and not HAEYO.search(text), HAEYO.findall(text)
+
+
+def test_화면용과_문서용이_짝인_문구는_말투가_갈린다():
+    """이름이 X와 X_DOC로 짝인 문구: X는 해요체(합니다체 없음), X_DOC는 합니다체(해요체 없음).
+    화면용 문구가 보고서에 그대로 들어가는 꼴을 종류째 막음 (2026-11-16)."""
+    from oreum.report import messages as msg
+
+    def strings(v) -> list[str]:
+        if isinstance(v, str):
+            return [v]
+        if isinstance(v, dict):
+            return [s for x in v.values() for s in strings(x)]
+        return [s for x in v for s in strings(x)] if isinstance(v, (tuple, list)) else []
+
+    pairs = [n[:-4] for n in dir(msg) if n.endswith("_DOC") and hasattr(msg, n[:-4])]
+    assert len(pairs) >= 12, pairs
+    for name in pairs:
+        screen, paper = strings(getattr(msg, name)), strings(getattr(msg, name + "_DOC"))
+        assert len(screen) == len(paper), name
+        assert not any("니다" in s for s in screen), name
+        assert not any(HAEYO.search(s) for s in paper), name
+
+
+def test_전년_대비가_없는_까닭은_분석_종류에_맞게_말한다(effect_run, status_run):
+    """효과 판정(예: 2025-10 사건)은 내장 데이터에 전년 10월이 있어도 «내장 데이터에 전년 같은 기간이 없어»
+    라고 했음. 실제 까닭은 사건 앞 비교 기간까지 포함한 조회 기간 전체의 전년을 읽지 않아서 (2026-11-16)."""
+    import dataclasses
+
+    from oreum.pipeline import no_yoy_reason
+    from oreum.report import messages as msg
+
+    rng = effect_run.check.fetch_range
+    span = dict(start=rng.start, end=rng.end)
+    assert rng.start < date(2024, 11, 28)  # 사건 앞 비교 기간부터
+    assert no_yoy_reason(effect_run) == msg.STATUS_NO_YOY_EFFECT.format(**span)
+    assert no_yoy_reason(effect_run, doc=True) == msg.STATUS_NO_YOY_EFFECT_DOC.format(**span)
+    # 현황은 전년 같은 기간까지 읽으므로, 없으면 정말 내장 데이터에 없는 것
+    assert no_yoy_reason(status_run) == msg.STATUS_NO_YOY
+    assert no_yoy_reason(status_run, doc=True) == msg.STATUS_NO_YOY_DOC
+    # 빈 날이 까닭이면 종류와 상관없이 그 말이 먼저
+    gap = dataclasses.replace(effect_run, no_yoy_gap=["추자면"])
+    assert no_yoy_reason(gap) == msg.STATUS_NO_YOY_GAP.format(emds="추자면")
+    assert no_yoy_reason(gap, doc=True) == msg.STATUS_NO_YOY_GAP_DOC.format(emds="추자면")

@@ -214,9 +214,10 @@ def test_한눈에_보기의_주의_줄은_걸린_것이_있을_때와_없을_�
 
     from oreum.report.render import DOWNGRADE_KO, caution_line, cautions
 
-    assert cautions(None) == [] and caution_line(None) == msg.GLANCE_NO_CAUTION
+    none = msg.GLANCE_NO_CAUTION + msg.GLANCE_LIMITS_BELOW  # 한계 구획이 있을 때 (없을 때는 test_report)
+    assert cautions(None) == [] and caution_line(None) == none
     clean = SimpleNamespace(downgrades=["TEMPORAL_CAP"], limitations=[])  # 상한은 한계 문장으로 따로 옴
-    assert caution_line(clean) == msg.GLANCE_NO_CAUTION
+    assert caution_line(clean) == none
     hit = SimpleNamespace(downgrades=["RAIN_SHRINK"], limitations=["가", "나"])
     assert cautions(hit) == [DOWNGRADE_KO["RAIN_SHRINK"], "가", "나"]
     assert caution_line(hit) == DOWNGRADE_KO["RAIN_SHRINK"] + msg.GLANCE_CAUTION_MORE.format(n=2)
@@ -238,6 +239,51 @@ def test_결과_화면은_번호_붙은_구획으로_나뉜다():
     assert ">03<" in heads[-1] and ">04<" not in "".join(heads)
     glance = next(m for m in marks if msg.GLANCE_TITLE in m)
     assert msg.SECTION_EVIDENCE not in glance  # 없는 구획을 가리키지 않음
+
+
+def _in_order(at) -> list:
+    """본문에 그려진 것들을 화면에 나오는 순서대로 (칸·카드 안까지)."""
+
+    def walk(node):
+        for _, child in sorted(getattr(node, "children", {}).items()):
+            yield child
+            yield from walk(child)
+
+    return list(walk(at.main))
+
+
+def test_가상_데이터_안내는_한눈에_보기_위에_있고_주의_줄_맨_앞에도_나온다():
+    """안내 상자가 한눈에 보기 아래에 있고 주의 줄은 «따로 걸린 것은 없어요»라, 맨 위 표만 보면 실제 값으로
+    읽혔음 (2026-11-16)."""
+    at, marks = _result_screen("status")
+    shown = _in_order(at)
+    box = next(i for i in at.info if i.value == msg.SYNTHETIC_ON)
+    table = next(m for m in at.markdown if msg.GLANCE_TITLE in m.value)
+    note_at = next(i for i, x in enumerate(shown) if x is box)
+    assert note_at < next(i for i, x in enumerate(shown) if x is table)
+    assert [i.value for i in at.info if "가상" in i.value] == [msg.SYNTHETIC_ON]  # 한 번만
+    glance = next(m for m in marks if msg.GLANCE_TITLE in m)
+    caution = glance.split(f">{msg.GLANCE_CAUTION}</span>")[1]
+    assert caution.split(">")[1].startswith(msg.GLANCE_SYNTHETIC)
+
+
+def test_한계가_없으면_화면에_빈_한계_구획과_칩을_내지_않는다(monkeypatch):
+    """한계 줄이 없는 결과(notes 없는 센터 현황 등)에 빈 «한계» 펼치기가 나오고, 주의 줄은 «데이터의 한계는
+    아래에 있어요»라고 했음 (2026-11-16)."""
+    import sys
+
+    sys.path.insert(0, str(MAIN.parent))
+    from views import result
+
+    monkeypatch.setattr(result, "limit_lines", lambda a, doc=False: [])
+    at, marks = _result_screen("status")
+    assert _section_titles(marks) == [msg.SECTION_RESULT, msg.SECTION_TAKE]
+    heads = [m for m in marks if "border-radius:5px" in m]
+    assert ">01<" in heads[0] and ">02<" in heads[1]
+    assert not any(e.label == msg.CARD_LIMITS for e in at.expander)
+    glance = next(m for m in marks if msg.GLANCE_TITLE in m)
+    assert msg.GLANCE_NO_CAUTION in glance
+    assert msg.GLANCE_LIMITS_BELOW.strip() not in glance and msg.SECTION_LIMITS not in glance
 
 
 def test_결론_옆에_가짜_사건_몇_번과_견줬는지_적힌다():
@@ -1771,7 +1817,7 @@ def test_소개_예시_결과는_실제로_돌린_결과와_같다():
     import sys
 
     sys.path.insert(0, str(MAIN.parent))
-    from views.result import _sections, glance_rows
+    from views.result import glance_rows
 
     from oreum.pipeline import analyze
     from oreum.plan.check import plan_check
@@ -1787,7 +1833,7 @@ def test_소개_예시_결과는_실제로_돌린_결과와_같다():
     assert "2024.11.28~12.1 대정읍 방어축제" in msg.ASK_EXAMPLES[msg.LANDING_EXAMPLE]
     d = draft_from_form(form, msg.ASK_EXAMPLES[msg.LANDING_EXAMPLE])
     a = analyze(d, plan_check(d, rules), rules)
-    rows = {label: text for label, text, _ in glance_rows(a, _sections(a))}
+    rows = {label: text for label, text, _ in glance_rows(a)}
     assert a.effect.verdict == "strong"  # 카드의 배지 색·글자는 «근거 강함»으로 그림
     assert [(label, rows[label]) for label, _ in msg.LANDING_EXAMPLE_ROWS] == list(msg.LANDING_EXAMPLE_ROWS)
     assert a.effect.n_placebo == msg.LANDING_EXAMPLE_PLACEBO
