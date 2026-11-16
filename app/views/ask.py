@@ -332,18 +332,25 @@ def _filter_box(draft, rules) -> None:
     with st.expander(msg.FILTER_TITLE):
         st.caption(msg.FILTER_NOTE)
         cols = list(dims)
-        # 업종이 여럿이면 가장 잘게 나눈 칸(소분류)을 먼저. 지역 칸은 명세에서 빠져 있음
-        # (2026-11-09: 시군구가 기본이었음)
-        first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "소" in dims[c]), 0)
+        # 업종이 여럿이면 크게 나눈 칸(중분류)을 먼저: 예시 «한식»이 그 칸의 이름이라 그대로 넣어도 맞음
+        # (2026-11-09 시군구가 기본이었음 → 소분류, 2026-11-16 소분류에 «한식»을 넣으면 16개가 빠져 중분류로)
+        first = next((i for i, c in enumerate(cols) if "업종" in dims[c] and "중" in dims[c]), 0)
+
+        def label(c: str) -> str:
+            ex = msg.FILTER_EXAMPLES.get(c)
+            return msg.FILTER_COLUMN_EX.format(col=dims[c], words=", ".join(ex)) if ex else dims[c]
+
         col = st.selectbox(
             msg.FILTER_COLUMN,
             cols,
             index=first,
-            format_func=dims.get,
+            format_func=label,
             key="filter_col",
             placeholder=msg.FORM_PICK,
         )
-        word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=msg.FILTER_WORD_HINT)
+        ex = msg.FILTER_EXAMPLES.get(col)
+        hint = msg.FILTER_WORD_HINT.format(word=ex[0]) if ex else None
+        word = st.text_input(msg.FILTER_WORD, key="filter_word", placeholder=hint)
         c1, c2 = st.columns(2)
         new = None
         full = len(draft.filters) >= 3  # 넷째를 넣으면 첫째가 말없이 빠지던 것 (2026-11-05 점검)

@@ -355,6 +355,30 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok
 
 
+def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
+    """기본 칸이 소분류인데 예시가 중분류 이름 «한식»이라 한식 18개 중 16개가 빠졌음 (2026-11-16)."""
+    from datetime import date
+
+    from oreum.data.synthetic_center import pos_biz
+
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    box, word = at.selectbox(key="filter_col"), at.text_input(key="filter_word")
+    assert box.value == "biz_mid_nm"
+    assert any("예: 한식" in o for o in box.options)  # 칸 이름만으로는 무엇이 든 칸인지 알 수 없었음
+    biz = pos_biz()
+    for col, words in msg.FILTER_EXAMPLES.items():  # 예시는 명세 코드표에 실제로 있는 이름
+        assert set(words) <= set(biz[col]), col
+    shown = word.placeholder.removeprefix("예) ")
+    assert shown in set(biz[box.value])  # 칸의 이름 그대로라, 넣으면 그 업종의 소분류가 다 남음
+
+
 # ---------------------------------------------------------------- 전체 점검(2026-11-05)에서 고친 것
 
 

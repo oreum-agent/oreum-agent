@@ -150,7 +150,12 @@ FILTER_NOTE = (
 )
 FILTER_COLUMN = "좁힐 칸"
 FILTER_WORD = "검색어"
-FILTER_WORD_HINT = "예) 한식"
+FILTER_WORD_HINT = "예) {word}"
+# 칸마다 어떤 말이 들어 있는지 예시 (명세서 «(참고표1) 업종코드표»의 이름, 파일 값이 아님).
+# 전에는 기본 칸이 소분류인데 예시는 중분류 이름 «한식»이라, 그대로 넣으면 «한식부페»·«일반한식/백반»만
+# 남고 냉면집·해장국 같은 한식 16개가 빠졌음 (2026-11-16)
+FILTER_EXAMPLES = {"biz_mid_nm": ["한식", "분식"], "biz_small_nm": ["냉면집", "커피전문점"]}
+FILTER_COLUMN_EX = "{col} (예: {words})"
 FILTER_ADD = "좁히기 넣기"
 FILTER_CLEAR = "좁히기 빼기 (전체 보기)"
 FILTER_ON = "**«{word}»만 봅니다**: {col}에 «{word}» 글자가 든 행만 셉니다"
