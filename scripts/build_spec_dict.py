@@ -71,6 +71,15 @@ FAMILIES = [
 ]
 # 칼럼 → 지표 이름 (묶음별로 통일). 읽는 쪽(oreum.spec.metric_column)과 같은 표를 씁니다.
 
+# 끝 달 표: 명세서 설명에는 끝이 적혀 있지 않지만(«~»로 열려 있음) 센터 조회 화면에서 확인한 마지막 달.
+# (데이터 번호 정규식, 끝 달 YYYY-MM, 확인한 근거). 설명에서 읽은 끝 달(available_to)보다 먼저 봅니다.
+# 다른 데이터의 끝 달을 알게 되면 여기에 한 줄을 더하고 이 스크립트를 다시 돌립니다 (--src 명세 TSV 폴더).
+# 확인하지 않은 끝 달은 넣지 않습니다: 틀리면 있는 달을 «자료 기간 밖»이라고 막습니다.
+KNOWN_END = [
+    # 포스 계열(나이스지니데이터, 같은 원천) 12종: 조회 화면 «외식업 포스 이용 현황» 검색기간 201811~202510
+    ("1-(1[89]|2\\d)", "2025-10", "센터 조회 화면 캡처 2026-11-16"),
+]
+
 # 허브 데이터 (오름이 쓰는 것만). 칼럼은 허브 Open API 응답 필드 그대로.
 HUB = [
     {
@@ -258,6 +267,11 @@ def available_to(desc: str) -> str | None:
     return f"{y}-{m:02d}"
 
 
+def known_end(num: str) -> str | None:
+    """끝 달 표(KNOWN_END)에 있는 데이터면 그 끝 달."""
+    return next((end for pat, end, _why in KNOWN_END if re.fullmatch(pat, num)), None)
+
+
 def date_format(example: str) -> str | None:
     digits = re.sub(r"\D", "", example.split(",")[0])
     return {8: "YYYYMMDD", 6: "YYYYMM"}.get(len(digits))
@@ -312,7 +326,7 @@ def center_dataset(num: str, sheet: dict) -> dict:
         "provider": sheet.get("provider"),
         "period": period,
         "available_from": available_from(sheet.get("desc", "")),
-        "available_to": available_to(sheet.get("desc", "")),
+        "available_to": known_end(num) or available_to(sheet.get("desc", "")),
         "region_level": level,
         # 데이콘 답변(2026-11-05): 읍면동을 고르지 않으면 전체 읍면동이 한 파일로, 기간은 한 번에 한 달
         "whole_region_one_file": True,

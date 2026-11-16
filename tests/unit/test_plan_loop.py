@@ -140,6 +140,14 @@ def test_업종_표에_없는_거르기_말은_AI가_고쳐서_다시_낸다():
     assert res.draft.filters[0].contains == "커피전문점"
 
 
+def test_AI_머리말의_포스_기간은_끝_달까지로_나간다():
+    """전에는 «2018-11~»(지금도 갱신)로 나가 AI가 센터에 없는 2025-11~2026-10을 요구했음 (2026-11-16)."""
+    from oreum.plan.loop import center_periods
+
+    pos = [line for line in center_periods() if "포스" in line]
+    assert len(pos) == 3 and all(line.endswith("월: 2018-11~2025-10") for line in pos), pos
+
+
 def test_점검에_걸리면_고쳐서_다시_낸다():
     client = FakeClient(
         reply(use("plan_check", BAD)),

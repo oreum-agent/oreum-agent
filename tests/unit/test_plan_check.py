@@ -43,10 +43,31 @@ def test_골든_계획_문항은_33개():
     assert len(FORM_CASES) == 25  # 나머지 8개(P-21~25, 29, 30, 33)는 되묻기·안내라 LLM 경로에서만
 
 
+# 포스 2026년 상반기를 묻는 골든 문항. 포스 계열의 끝 달(2025-10)을 명세에 넣으면서(2026-11-17) 이 기간은
+# «자료 기간 밖»이 됐습니다. 골든 사례 파일은 고치지 않았고(실제 AI 골든과 함께 정해야 함), 여기서는 같은
+# 계획을 한 해 앞(2025년 상반기)으로 옮겨 같은 기대를 확인합니다. 원래 기간이 막히는 것은 아래 시험이 봅니다.
+POS_ENDED = {"P-16", "P-31"}
+
+
+def _year_back(form: dict) -> dict:
+    return {**form, "targets": [[n, s.replace("2026", "2025"), e.replace("2026", "2025")]
+                                for n, s, e in form["targets"]]}  # fmt: skip
+
+
+@pytest.mark.parametrize("case_id", sorted(POS_ENDED))
+def test_포스_끝_달_뒤를_묻는_골든_문항은_자료_기간_밖으로_막힌다(case_id):
+    case = next(c for c in CASES if c["id"] == case_id)
+    assert all(s.startswith("2026") for _, s, _ in case["form"]["targets"])  # 사례가 바뀌면 이 표도 정리
+    res = check(case["form"])
+    out = [p for p in res.problems if p.code == "DATE_OUT_OF_RANGE"]
+    assert not res.ok and len(out) == 1
+    assert out[0].detail == "외식업 포스 이용 현황(읍면동)의 자료 기간(2018-11 ~ 2025-10-31) 밖입니다"
+
+
 @pytest.mark.golden_fast
 @pytest.mark.parametrize("case", FORM_CASES, ids=[c["id"] for c in FORM_CASES])
 def test_골든_폼_경로(case):
-    res = check(case["form"])
+    res = check(_year_back(case["form"]) if case["id"] in POS_ENDED else case["form"])
     exp = case["expect"]
     codes = [p.code for p in res.problems]
     assert sorted(codes) == sorted(exp["codes"]), codes
@@ -146,7 +167,7 @@ def test_센터_날씨를_쓰면_달마다_파일이_하나씩_늘어난다():
 
 def test_거르기는_센터_데이터의_범주_칸만():
     pos = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-           "targets": [["애월읍", "2026-01-01", "2026-06-30"]]}  # fmt: skip
+           "targets": [["애월읍", "2025-01-01", "2025-06-30"]]}  # fmt: skip
     ok = check({**pos, "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
     assert "FILTER_COLUMN" not in [p.code for p in ok.problems]
     bad = check({**pos, "filters": [{"column": "sale_amt", "contains": "1"}]})

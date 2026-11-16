@@ -35,7 +35,7 @@ ss = st.session_state
 # AI가 꺼져 있을 때 «추천»을 누르면 폼에 채우는 사례 (이름은 msg.FORM_EXAMPLES·ASK_EXAMPLES와 같음)
 PRESETS = {
     "방어축제": ("hub:583", "pop_visit", "single", ["대정읍"], date(2024, 11, 28), date(2024, 12, 1)),
-    "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2026, 1, 1), date(2026, 6, 30)),
+    "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2025, 1, 1), date(2025, 6, 30)),
     "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
     "방어축제 2025": ("hub:583", "pop_visit", "single", ["대정읍"], date(2025, 11, 20), date(2025, 11, 23)),
     "성산읍 방문 현황": ("hub:583", "pop_visit", "status", ["성산읍"], date(2026, 1, 1), date(2026, 6, 30)),

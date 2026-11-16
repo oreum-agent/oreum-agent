@@ -28,13 +28,13 @@ R = default_rules()
 POS_DIR = SYNTHETIC_DIR / "center" / "1-19"
 FORM = {
     "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-    "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+    "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],
 }  # fmt: skip
 
 
 @pytest.fixture(scope="module")
 def plan():
-    d = draft_from_form(FORM, "애월읍 외식업 매출 2026년 상반기 추이")
+    d = draft_from_form(FORM, "애월읍 외식업 매출 2025년 상반기 추이")
     return d, plan_check(d, R, today=date(2026, 11, 4))
 
 
@@ -53,18 +53,18 @@ def test_가상_포스_18개월을_알아본다(plan):
     )  # 전년 대비용 12개월 + 상반기 6개월
     f = m.files[0]
     assert f.dataset_id == "center:1-19" and f.grade == "R" and f.encoding == "utf-8" and f.rows > 0
-    assert f.period_covered == (date(2025, 1, 1), date(2025, 1, 31))
+    assert f.period_covered == (date(2024, 1, 1), date(2024, 1, 31))
     assert is_synthetic(m)
 
 
 def test_빠진_달을_짚는다(plan, tmp_path):
-    m = profile_csv(_copy(tmp_path, skip=("202603",)), *plan)
-    assert [(i.dataset_id, i.month) for i in m.missing] == [("center:1-19", "2026-03")]
-    assert months_text(m.missing) == ["2026년 3월"]
+    m = profile_csv(_copy(tmp_path, skip=("202503",)), *plan)
+    assert [(i.dataset_id, i.month) for i in m.missing] == [("center:1-19", "2025-03")]
+    assert months_text(m.missing) == ["2025년 3월"]
 
 
 def test_cp949와_BOM과_칼럼_순서를_가리지_않는다(plan, tmp_path):
-    src = next(POS_DIR.glob("*202601*.csv"))
+    src = next(POS_DIR.glob("*202501*.csv"))
     df = pd.read_csv(src, dtype=str, encoding="utf-8")
     df[list(reversed(df.columns))].rename(columns=str.upper).to_csv(
         tmp_path / "a.csv", index=False, encoding="cp949"
@@ -84,7 +84,7 @@ def test_모르는_파일은_따로_알린다(plan, tmp_path):
 
 
 def test_모르는_파일을_칼럼_연결로_넣는다(plan, tmp_path):
-    src = next(POS_DIR.glob("*202601*.csv"))
+    src = next(POS_DIR.glob("*202501*.csv"))
     df = pd.read_csv(src, dtype=str, encoding="utf-8")
     renamed = {c: f"항목_{i}" for i, c in enumerate(df.columns)}  # 헤더가 명세와 전혀 다른 파일
     df.rename(columns=renamed).to_csv(tmp_path / "x.csv", index=False, encoding="utf-8")
@@ -97,7 +97,7 @@ def test_모르는_파일을_칼럼_연결로_넣는다(plan, tmp_path):
     m2 = map_unknown(m, tmp_path, "x.csv", "center:1-19", cmap, *plan)
     f = m2.files[0]
     assert m2.unknown_files == [] and f.match == "user_mapped" and f.column_map == cmap
-    assert f.period_covered == (date(2026, 1, 1), date(2026, 1, 31)) and "2026-01" not in {
+    assert f.period_covered == (date(2025, 1, 1), date(2025, 1, 31)) and "2025-01" not in {
         i.month for i in m2.missing
     }
     panel, unmapped = center_panel(m2, "center:1-19", "pos_amt")
@@ -105,7 +105,7 @@ def test_모르는_파일을_칼럼_연결로_넣는다(plan, tmp_path):
 
 
 def test_명세에_없는_칼럼이_있으면_갱신_경고(plan, tmp_path):
-    src = next(POS_DIR.glob("*202601*.csv"))
+    src = next(POS_DIR.glob("*202501*.csv"))
     pd.read_csv(src, dtype=str, encoding="utf-8").assign(new_col="1").to_csv(
         tmp_path / "a.csv", index=False, encoding="utf-8"
     )
@@ -150,13 +150,13 @@ def test_법정동을_행정동으로_합친_패널(plan):
 
 def test_한_달_현황의_추이는_앞_자료까지_그린다(tmp_path):
     """월 단위 데이터를 한 달만 보면 지수 계열이 점 하나라, 추이 그림에 점만 찍혔음 (2026-11-16)."""
-    form = {**FORM, "targets": [{"emd_nm": "애월읍", "start": "2026-06-01", "end": "2026-06-30"}]}
+    form = {**FORM, "targets": [{"emd_nm": "애월읍", "start": "2025-06-01", "end": "2025-06-30"}]}
     d = draft_from_form(form, "q")
     c = plan_check(d, R, today=date(2026, 11, 4))
     a = analyze(d, c, R, manifest=profile_csv(POS_DIR, d, c))
     assert len(a.status.index_series) == 1  # 현황 수치(지수·순위·전년 대비)의 기준 기간은 그대로 한 달
-    assert a.view == (date(2026, 6, 1), date(2026, 6, 30))
-    assert len(a.wide_index) == 13 and a.wide_index[-1].date == date(2026, 6, 1)  # 전년 6월부터
+    assert a.view == (date(2025, 6, 1), date(2025, 6, 30))
+    assert len(a.wide_index) == 13 and a.wide_index[-1].date == date(2025, 6, 1)  # 전년 6월부터
     assert round(sum(p.index for p in a.wide_index) / 13, 1) == 100  # 그린 기간 평균 = 100
     ok, _ = finish(a, R, runs_dir=tmp_path, run_id="w", bundle_choice="A")
     assert ok and (tmp_path / "w" / "figures" / "fig_index.png").stat().st_size > 0
@@ -173,14 +173,14 @@ def test_전년_달이_없어_전년_대비를_못_내면_보고서에도_까닭
 
     from oreum.pipeline import no_yoy_reason
 
-    form = {**FORM, "targets": [{"emd_nm": "애월읍", "start": "2026-06-01", "end": "2026-06-30"}]}
+    form = {**FORM, "targets": [{"emd_nm": "애월읍", "start": "2025-06-01", "end": "2025-06-30"}]}
     d = draft_from_form(form, "q")
     c = plan_check(d, R, today=date(2026, 11, 4))
-    folder = _copy(tmp_path / "csv", skip=("202506",))  # 전년 같은 달 파일을 받지 못함
+    folder = _copy(tmp_path / "csv", skip=("202406",))  # 전년 같은 달 파일을 받지 못함
     a = analyze(d, c, R, manifest=profile_csv(folder, d, c))
     assert a.status.total_growth_pct is None
     why = no_yoy_reason(a)
-    assert "2025년 6월" in why or "2025-06" in why
+    assert "2024년 6월" in why or "2024-06" in why
     ok, _ = finish(a, R, runs_dir=tmp_path, run_id="n", bundle_choice="A")
     assert ok
     text = "\n".join(p.text for p in Document(tmp_path / "n" / "report.docx").paragraphs)
