@@ -21,6 +21,7 @@ from docx.shared import Inches
 from oreum.gate import run_gate
 from oreum.llm.explain import Explanation
 from oreum.report import figures
+from oreum.report.pdf import report_pdf
 from oreum.report.revisit import format_code
 from oreum.rules import Rules
 from oreum.schema.artifacts import (
@@ -261,34 +262,47 @@ def _korean_fonts(doc) -> None:
             fonts.attrib.pop(qn(attr), None)  # 테마 글꼴이 지정 글꼴보다 앞서므로 지움
 
 
+def report_blocks(
+    inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
+) -> list[tuple[str, object]]:
+    """보고서 내용을 차례대로: ("h1"|"h2"|"p"|"bullet", 글) 또는 ("img", png).
+
+    docx와 PDF가 같은 블록을 써서 두 파일의 내용이 어긋나지 않습니다 (2026-11-16 PDF를 더하며 나눔).
+    """
+    from oreum.report import messages as msg
+
+    out: list[tuple[str, object]] = [("h1", "오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""))]
+    if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
+        out.append(("p", f"질문: {inp.question}"))
+    if inp.summary:
+        out.append(("p", f"분석: {inp.summary}"))
+    out += [("p", t) for t in texts]
+    if inp.robust_line:
+        out.append(("p", inp.robust_line))
+    out += [("img", pngs[k]) for k in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if k in pngs]
+    if limitations:
+        out.append(("h2", "한계"))
+        out += [("bullet", line) for line in limitations]
+    out.append(("p", explain_source_text(inp.explanation)))
+    out.append(("p", msg.JUDGE_NO_AI))
+    out.append(("p", f"출처: {src}"))
+    out.append(("p", f"재방문 코드: {format_code(inp.revisit_code)}"))
+    return out
+
+
 def _docx(
     inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
 ) -> bytes:
     doc = Document()
     _korean_fonts(doc)
     doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
-    doc.add_heading("오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""), level=1)
-    if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
-        doc.add_paragraph(f"질문: {inp.question}")
-    if inp.summary:
-        doc.add_paragraph(f"분석: {inp.summary}")
-    for t in texts:
-        doc.add_paragraph(t)
-    if inp.robust_line:
-        doc.add_paragraph(inp.robust_line)
-    for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy"):
-        if key in pngs:
-            doc.add_picture(io.BytesIO(pngs[key]), width=Inches(6))
-    if limitations:
-        doc.add_heading("한계", level=2)
-        for line in limitations:
-            doc.add_paragraph(line, style="List Bullet")
-    from oreum.report import messages as msg
-
-    doc.add_paragraph(explain_source_text(inp.explanation))
-    doc.add_paragraph(msg.JUDGE_NO_AI)
-    doc.add_paragraph(f"출처: {src}")
-    doc.add_paragraph(f"재방문 코드: {format_code(inp.revisit_code)}")
+    for kind, value in report_blocks(inp, texts, pngs, limitations, src):
+        if kind == "img":
+            doc.add_picture(io.BytesIO(value), width=Inches(6))
+        elif kind in ("h1", "h2"):
+            doc.add_heading(value, level=int(kind[1]))
+        else:
+            doc.add_paragraph(value, style="List Bullet" if kind == "bullet" else None)
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
@@ -302,10 +316,11 @@ def _export_reason(inp: ReportInput, files: list[str], src: str) -> str:
         "tbl_yoy": "응용집계(증감률) 표 그림",
         "fig_placebo": "응용집계(검정 통계) 시각화",
         "report.docx": "응용집계 결과 보고서",
+        "report.pdf": "응용집계 결과 보고서 (docx와 같은 내용)",
     }
     lines = [f"반출 신청 사유 — 오름 실행 {inp.run_id}", ""]
     for name in files:
-        key = Path(name).stem if not name.endswith(".docx") else "report.docx"
+        key = name if name.startswith("report.") else Path(name).stem
         lines.append(f"{name} / {src} / {how.get(key, '응용집계')} / 사업·행사 효과 판독 보고서 작성")
     return "\n".join(lines) + "\n"
 
@@ -337,6 +352,11 @@ def render_report(inp: ReportInput, rules: Rules, runs_dir: Path) -> RenderResul
     docx_path = out / "report.docx"
     docx_path.write_bytes(_docx(inp, texts, pngs, limitations, src))
     written.append(docx_path)
+    # Word가 없는 PC에서도 열리게 같은 내용을 PDF로도 (센터 PC에 Word가 있는지 확인하지 못함, 2026-11-16)
+    pdf_path = out / "report.pdf"
+    foot = f"오름 실행 {inp.run_id}"
+    pdf_path.write_bytes(report_pdf(report_blocks(inp, texts, pngs, limitations, src), foot))
+    written.append(pdf_path)
     if inp.grade == "R":
         reason = out / "export_reason.txt"
         names = [p.relative_to(out).as_posix() for p in written]
