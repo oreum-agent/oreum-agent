@@ -598,7 +598,7 @@ def result_view(rules) -> None:
     _back_button("back_result")
     _asked(a)
     if a.synthetic:
-        st.info(msg.SYNTHETIC_ON)
+        st.info(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:

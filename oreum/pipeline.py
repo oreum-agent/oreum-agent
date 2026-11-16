@@ -82,6 +82,7 @@ class Analysis:
     no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
     # 실제 사건의 경로 (날짜, 대상 지수, 비교 지역 평균 지수, 요일을 맞춘 격차 %). 화면 그림 전용
     event_path: list[tuple[date, float, float, float]] | None = None
+    synthetic_csv: bool = False  # 가상 표시가 «미리 보기»가 아니라 이름에 «_가상»이 든 CSV를 읽어서 켜짐
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -437,12 +438,14 @@ def analyze(
         panel, rain = load_panel(
             plan, check, rules, synthetic=synthetic, manifest=manifest, allow_network=allow_network
         )
-    synthetic = synthetic or bool(panel["synthetic"].all())
+    from_files = not synthetic and bool(panel["synthetic"].all())  # 미리 보기가 아니라 가상 CSV를 읽음
+    synthetic = synthetic or from_files
     dates = pd.to_datetime(panel["date"])
     out = Analysis(
         plan=plan,
         check=check,
         synthetic=synthetic,
+        synthetic_csv=from_files,
         grade=ds.grade,
         dataset_name=series_name(ds),
         data_start=dates.min().date(),

@@ -70,6 +70,9 @@ AI_NO_KEY = (
 DATA_PERIOD = "내장 데이터 기간: {start} ~ {end}"
 DATA_NONE = "내장 데이터 없음"
 SYNTHETIC_ON = "가상 데이터로 미리 보는 중"
+# 이름에 «_가상»이 든 시험용 CSV를 실제로 읽은 결과. 전에는 이때도 «미리 보는 중»이라고 나와,
+# CSV를 읽지 않은 것처럼(또는 센터 파일도 가상으로 뜨는 것처럼) 읽혔음 (2026-11-16)
+SYNTHETIC_CSV = "가상 CSV 파일(이름에 «_가상»)을 읽어 분석한 결과입니다. 값은 지어낸 것입니다."
 SYNTHETIC_SKIPS_CSV = (
     "가상 미리 보기는 센터 CSV를 읽지 않고 가상 값으로 바로 분석합니다. "
     "CSV 읽기까지 시험하려면 사이드바에서 끄고 가상 CSV 폴더(scripts/gen_center_csv.py)를 넣어 주세요."
