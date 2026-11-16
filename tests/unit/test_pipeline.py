@@ -32,6 +32,7 @@ def test_가상_미리_보기로_효과_판정과_현황이_나온다():
     assert a.effect is not None and a.effect.verdict in {"strong", "weak", "none", "undecidable"}
     assert a.status is not None and a.event == (date(2024, 11, 28), date(2024, 12, 1))
     assert a.synthetic and a.grade == "O" and a.data_start == date(2023, 11, 1)
+    assert not a.synthetic_csv  # 가상 미리 보기
     assert a.compare_index and len(a.compare_index) == len(a.status.index_series)  # 지수 그림의 비교 지역 선
 
 
@@ -447,8 +448,11 @@ def test_제주_전체는_필요한_날만_남겨도_결과가_같다():
     assert part.status == full.status and part.notes == full.notes and not part.errors
 
 
-def test_제주_전체는_허브에서_예년_같은_기간만_받아_끝까지_분석한다(monkeypatch, tmp_path):
-    """2026년 여름을 보면 내장 데이터에 없는 것은 2023년 여름뿐: 62일(434회)만 받고, 그 사이(2023-09~10)를
+def test_제주_전체는_허브에서_예년_같은_기간만_받아_끝까지_분석한다(
+    monkeypatch, tmp_path, bundle_from_2023_11
+):
+    """(내장이 2023-11-01부터일 때) 2026년 여름을 보면 내장에 없는 것은 2023년 여름뿐: 62일(434회)만
+    받고, 그 사이(2023-09~10)를
     받지 않았다고 빈 날로 알리지 않음. 전에는 2023-07-01~10-31을 통째로(861회) 받으려 했음 (2026-11-13)."""
     from oreum.data import hub, refs
     from oreum.pipeline import hub_gap, hub_over_quota

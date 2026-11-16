@@ -247,7 +247,11 @@ def make_center(ds_id: str, months: list[str], seed: int) -> dict[str, pd.DataFr
     """센터 데이터 하나의 가상 CSV 표 → {'YYYYMM': 그달 표}. 칼럼은 명세 순서 그대로, 값은 모두 문자열."""
     ds = get_spec(ds_id)
     if ds_id == POS_ID:  # 외식업 포스는 업종 코드표까지 맞춘 전용 생성기 (시연 S-02)
-        return make_pos(months[0][:4] + "-" + months[0][4:], len(months), seed)
+        # 첫 달부터 마지막 달까지 이어서 만들고 달라는 달만 남김: 떨어진 달 목록(예: 올해와 전년 상반기)을
+        # 주면 «첫 달부터 연속 N개월»로 엉뚱한 달을 만들었음 (2026-11-16)
+        first, last = (pd.Period(f"{m[:4]}-{m[4:]}", "M") for m in (months[0], months[-1]))
+        made = make_pos(str(first), (last - first).n + 1, seed)
+        return {ym: df for ym, df in made.items() if ym in set(months)}
     fam = _family(ds)
     first = pd.Period(f"{months[0][:4]}-{months[0][4:]}", "M").start_time.date()
     last = pd.Period(f"{months[-1][:4]}-{months[-1][4:]}", "M").end_time.date()

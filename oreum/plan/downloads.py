@@ -10,8 +10,6 @@ CSV를 내려받아 한 폴더에 모으면, profile_csv가 알아보고 줄마�
 
 from __future__ import annotations
 
-import pandas as pd
-
 from oreum.data import bundle, refs
 from oreum.plan.check import EFFECT_KINDS, _per_emd_only
 from oreum.schema.ingest import IngestManifest
@@ -23,7 +21,7 @@ WHOLE_REGION = "읍면동 고르지 않음 (전체 읍면동이 한 파일로)" 
 
 
 def _months(check: PlanCheck) -> list[str]:
-    return list(pd.period_range(check.fetch_range.start, check.fetch_range.end, freq="M").strftime("%Y-%m"))
+    return check.months()
 
 
 def _region_text(emd_nm: str, region_level: str) -> str:
@@ -67,7 +65,7 @@ def download_table(
                     ManualItem(
                         seq=len(manual) + 1, dataset_id=ds_id, name_ko=d.name_ko, month=month,
                         conditions={"지역": region, "기간": f"{int(month[:4])}년 {int(month[5:])}월",
-                                    "칼럼": "전체 (업종 등은 고르지 않음 — 업종 좁히기는 오름이 합니다)"},
+                                    "칼럼": "전체 (업종 등은 고르지 않음 — 업종 고르기는 오름이 합니다)"},
                         received=ds_id in got and (ds_id, month) not in missing,
                     )
                 )  # fmt: skip

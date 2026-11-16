@@ -385,7 +385,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
     assert not at.exception
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
@@ -420,12 +420,12 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 17개월 확인" in s.value for s in at.warning)
+    assert any("12개월 중 11개월 확인" in s.value for s in at.warning)
     name = next(f.name for f in tmp_path.glob("*202601*.csv"))
     at.selectbox(key=f"map_{name}_sale_amt").set_value("매출")
     at.button(key=f"map_go_{name}").click().run(timeout=30)
     assert not at.exception
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
 
 
 def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_않는다(tmp_path):
@@ -525,6 +525,33 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert not at.exception
     assert any("«한식» 글자가 든 행만" in m.value for m in at.markdown)
     assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok
+    # 넣은 뒤에도 펼쳐져 있고 칸은 비어 있음: 닫혀서 둘째 조건·빼기를 하려면 다시 펼쳐야 했음 (2026-11-16)
+    box = next(e for e in at.expander if e.label == msg.FILTER_TITLE)
+    assert box.proto.expanded and at.text_input(key="filter_word").value == ""
+
+
+def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
+    """기본 칸이 소분류인데 예시가 중분류 이름 «한식»이라 한식 18개 중 16개가 빠졌음 (2026-11-16)."""
+    from datetime import date
+
+    from oreum.data.synthetic_center import pos_biz
+
+    at = _start()
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    box, word = at.selectbox(key="filter_col"), at.text_input(key="filter_word")
+    assert box.value == "biz_mid_nm"
+    assert any("예: 한식" in o for o in box.options)  # 칸 이름만으로는 무엇이 든 칸인지 알 수 없었음
+    biz = pos_biz()
+    for col, words in msg.FILTER_EXAMPLES.items():  # 예시는 명세 코드표에 실제로 있는 이름
+        assert set(words) <= set(biz[col]), col
+    shown = word.placeholder.removeprefix("예) ")
+    assert shown in set(biz[box.value])  # 칸의 이름 그대로라, 넣으면 그 업종의 소분류가 다 남음
 
 
 # ---------------------------------------------------------------- 전체 점검(2026-11-05)에서 고친 것
@@ -563,7 +590,7 @@ def test_폼_입력_오류는_한국어_한_줄로(kw, want):
     assert "multi" not in errors and "single" not in errors  # 내부 이름이 화면에 나오지 않게
 
 
-def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch):
+def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(monkeypatch, bundle_from_2023_11):
     """예전엔 계획 확인을 통과하고 분석 실행에서야 «덮지 않습니다»로 막혔음."""
     from datetime import date
 
@@ -574,7 +601,7 @@ def test_내장_데이터로_못_하는_계획은_계획_확인에서_막는다(
     assert not any("하루 한도" in w.value for w in at.warning)  # 보충을 껐으면 한도 안내는 없음
 
 
-def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는다(monkeypatch):
+def test_보충을_켜도_하루_한도를_넘으면_계획_확인에서_막는다(monkeypatch, bundle_from_2023_11):
     """«이대로는 분석할 수 없습니다»라고 알리면서 «이 계획으로 분석»은 눌려, 받기 화면에 가서야 막혔음
     (2026-11-13 사용자 제보: 제주 전체, 예년 자료를 받으려면 5,971회)."""
     from datetime import date, timedelta
@@ -968,9 +995,9 @@ def test_폼에서_데이터를_바꾸면_좁히기를_빼고_알린다(monkeypa
     at.selectbox(key="f_metric").set_value(hub).run(timeout=30)
     at = _resubmit(at)
     assert at.session_state.draft.filters == []
-    assert any("좁히기 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
+    assert any("«일부만 보기» 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
     at.run(timeout=30)  # 한 번만 알림
-    assert not any("좁히기 조건" in w.value for w in at.warning)
+    assert not any("«일부만 보기» 조건" in w.value for w in at.warning)
 
 
 def test_새_AI_질문이면_앞_계획의_기억을_버린다(monkeypatch):
@@ -1144,7 +1171,7 @@ def _center_plan_checked(at):
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     return at
 
 
@@ -1192,9 +1219,9 @@ def test_필요한_달의_파일이_하나도_없으면_분석_단추가_잠긴�
     누르면 «예상하지 못한 문제»로 끝났음 (2026-11-11 A4를 화면에서 확인하다 발견)."""
     from oreum.config import SYNTHETIC_DIR
 
-    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023-01~2024-06이 필요
+    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023·2024년 상반기가 필요
     at = _pos_status_plan(_start(), date(2024, 1, 1), date(2024, 6, 30), SYNTHETIC_DIR / "center" / "1-19")
-    assert any("18개월 중 0개월 확인" in w.value for w in at.warning)
+    assert any("12개월 중 0개월 확인" in w.value for w in at.warning)
     assert not any(b.label == msg.GET_RUN_PARTIAL for b in at.button)
     assert next(b for b in at.button if b.label == msg.GET_RUN).disabled
     assert any(msg.GET_NO_MONTHS in c.value for c in at.caption)
@@ -1210,7 +1237,7 @@ def test_보는_기간의_파일이_없으면_까닭을_알린다(tmp_path):
     for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*_2025*"):
         shutil.copy(f, tmp_path / f.name)
     at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), tmp_path)
-    assert any("18개월 중 12개월 확인" in w.value for w in at.warning)
+    assert any("12개월 중 6개월 확인" in w.value for w in at.warning)
     next(b for b in at.button if b.label == msg.GET_RUN_PARTIAL).click().run(timeout=60)
     assert not at.exception
     assert at.session_state.step == "get"
@@ -1240,10 +1267,45 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     folder = str(SYNTHETIC_DIR / "center" / "1-19")
     at = _center_plan_checked(_start())
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    # 가상 CSV를 실제로 읽었는데 «가상 데이터로 미리 보는 중»이라고 나왔음 (2026-11-16)
+    assert [i.value for i in at.info if "가상" in i.value] == [msg.SYNTHETIC_CSV]
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
     at.run(timeout=30)  # 다시 그려져도 남음
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
+
+
+def test_이번_결과를_지우면_첫_화면으로_간다():
+    """파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음 (2026-11-16)."""
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    run_dir = at.session_state.render.files[0].parent
+    assert run_dir.is_dir()
+    at.checkbox(key="leave_ok").check().run(timeout=30)
+    next(b for b in at.button if b.label == msg.LEAVE_GO).click().run(timeout=30)
+    assert not at.exception and not run_dir.exists()
+    assert at.session_state.step == "ask" and "analysis" not in at.session_state
+    assert any("지웠어요" in t.value for t in at.toast)  # 지웠다는 알림은 첫 화면에서 한 번
+    assert not any(b.label == msg.LEAVE_GO for b in at.button)
+
+
+def test_만든_파일_가운데_보고서에만_열기_단추가_있다(monkeypatch):
+    """그림·표·실행 기록까지 줄마다 «열기»가 있었는데 «폴더 열기»와 겹쳤음 (2026-11-16)."""
+    import os
+
+    opened = []
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)  # Linux(CI)에는 없는 함수
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    files = at.session_state.render.files
+    assert len(files) > 2  # 보고서 말고도 그림·기록이 있음
+    opens = [b for b in at.button if b.label == msg.FILE_OPEN]
+    assert len(opens) == 2 and any(b.label == msg.FOLDER_OPEN for b in at.button)  # 보고서 docx와 pdf
+    for i in range(2):  # 누를 때마다 새로 찾음 (앞에서 누른 단추 객체는 눌린 채로 남음)
+        [b for b in at.button if b.label == msg.FILE_OPEN][i].click().run(timeout=30)
+    assert [p.name for p in opened] == ["report.docx", "report.pdf"]
 
 
 def test_올린_파일은_화면마다_따로_보관한다():
@@ -1399,7 +1461,7 @@ def test_한글과_공백과_괄호가_든_경로에서도_읽고_보고서를_�
     runs = tmp_path / "오름 결과 (1)" / "runs"
     monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
     at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), folder)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert not at.exception

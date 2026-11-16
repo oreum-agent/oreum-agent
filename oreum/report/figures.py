@@ -48,9 +48,18 @@ def _finish(fig, source: str, synthetic: bool) -> bytes:
     return buf.getvalue()
 
 
-def _new(title: str):
+def _style() -> None:
+    """그림 글자 설정 (그림을 만드는 곳이 모두 거침)."""
     plt.rcParams["font.family"] = _font()
     plt.rcParams["axes.unicode_minus"] = False
+    # 글꼴에 든 작은 글자용 보정(힌팅)을 끔: 맑은 고딕의 보정이 matplotlib의 그리기와 맞지 않아
+    # «같»에서 ㅏ의 세로 획이 떨어지거나 사라졌음 (2026-11-16 사용자 제보: «전년 같은 달 대비»).
+    # 해상도만 올려서는 10pt 아래 글자가 여전히 깨짐
+    plt.rcParams["text.hinting"] = "none"
+
+
+def _new(title: str):
+    _style()
     fig, ax = plt.subplots(figsize=SIZE)
     fig.subplots_adjust(bottom=0.18)
     ax.set_title(title, fontsize=12, loc="left", pad=22)
@@ -89,19 +98,25 @@ def _date_axis(ax) -> None:
 def index_figure(
     points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
     synthetic: bool = False, compare: list[IndexPoint] | None = None,
+    view: tuple[date, date] | None = None,
 ) -> bytes:  # fmt: skip
-    """지수 추이 (y축 눈금 없음). compare가 있으면 비교 지역 평균 지수를 함께 그립니다."""
+    """지수 추이 (y축 눈금 없음). compare가 있으면 비교 지역 평균 지수를 함께 그립니다.
+
+    view: 보는 기간보다 길게 그릴 때(짧은 현황) 보는 기간을 띠로 표시. 지수 기준은 그린 기간 평균.
+    """
     fig, ax = _new(title)
     if compare:
         ax.plot([p.date for p in compare], [p.index for p in compare], color=MUTED, lw=1.4,
                 label="비교 지역 평균")  # fmt: skip
     # 점이 적으면 점 표시: 1개월 현황은 점 하나라 선이 안 보이고 축이 몇 년으로 퍼졌음 (2026-11-08)
-    marker = "o" if len(points) < 4 else None
+    marker = "o" if len(points) < 4 or view else None
     ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6, marker=marker,
             label="대상 지역" if compare else None)  # fmt: skip
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
     ax.set_yticks([])
-    ax.set_ylabel("지수 (조회 기간 평균 = 100)", fontsize=9)
+    ax.set_ylabel(f"지수 ({'그린' if view else '조회'} 기간 평균 = 100)", fontsize=9)
+    if view:
+        ax.axvspan(view[0], view[1], color=EVENT, alpha=0.5, lw=0, label="보는 기간")
     _date_axis(ax)
     if len({p.date for p in points}) == 1:
         d = points[0].date
@@ -121,8 +136,7 @@ def event_figure(
     전에는 조회 기간 전체 평균을 100으로 놓고 넉 달을 그려, 명절 같은 다른 봉우리가 더 크게 보이고
     결론의 숫자가 그림 어디에도 없었음 (2026-11-13 사용자 제보).
     """
-    plt.rcParams["font.family"] = _font()
-    plt.rcParams["axes.unicode_minus"] = False
+    _style()
     fig, (top, low) = plt.subplots(
         2, 1, figsize=(SIZE[0], 5.2), sharex=True, gridspec_kw={"height_ratios": [3, 2], "hspace": 0.12}
     )

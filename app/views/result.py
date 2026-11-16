@@ -33,6 +33,7 @@ from oreum.pipeline import (
     NotReady,
     analyze,
     finish,
+    no_yoy_reason,
     plan_summary,
     remove_run,
     revisit_plan,
@@ -299,26 +300,17 @@ def _trend_png(a) -> bytes | None:
         )
         ss._trend = (a, png)
         return png
-    points, compare = s.index_series, a.compare_index
+    points, compare = a.wide_index or s.index_series, a.compare_index
     if a.event is not None and a.plan.period == "D":
         lo, hi = a.event[0] - timedelta(days=90), a.event[1] + timedelta(days=30)
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
-    png = figures.index_figure(points, title, src, event=a.event, synthetic=a.synthetic, compare=compare)
+    view = a.view if a.wide_index else None
+    png = figures.index_figure(
+        points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view
+    )
     ss._trend = (a, png)
     return png
-
-
-def _no_yoy_reason(a) -> str:
-    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 빈 날 / 내장 데이터에 전년 없음."""
-    if a.no_yoy_gap:
-        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
-    m = a.manifest
-    if m is not None and m.missing:
-        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
-    if get_spec(a.plan.dataset_ids[0]).source == "center":
-        return msg.STATUS_NO_YOY_CENTER
-    return msg.STATUS_NO_YOY
 
 
 def _tiles(effect, a) -> None:
@@ -343,6 +335,9 @@ def _tiles(effect, a) -> None:
         c3.metric(msg.TILE_REGIONS_Q, msg.ROUTE_TEXT[effect.route])
 
 
+REPORT_SUFFIXES = (".docx", ".pdf")  # «열기»를 두는 파일: 보고서
+
+
 def _run_dir(files: list[Path]) -> Path:
     f = files[0]
     return f.parent.parent if f.parent.name in ("figures", "tables") else f.parent
@@ -355,14 +350,18 @@ def _open(path: Path) -> None:
 
 
 def _files_card(files: list[Path]) -> None:
-    """만든 파일 «열기» (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게."""
+    """만든 파일 목록 (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게.
+
+    «열기»는 보고서에만 둡니다. 그림·표·기록까지 줄마다 있던 단추는 «폴더 열기»와 겹쳤음 (2026-11-16).
+    """
     run_dir = _run_dir(files)
     with ui.card(msg.CARD_FILES):
         can_open = hasattr(os, "startfile")
-        for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
+        for i, f in enumerate(sorted(files, key=lambda p: (p.stem != "report", p.name))):
             c1, c2 = st.columns([4, 1])
-            c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} (`{f.relative_to(run_dir).as_posix()}`)")
-            if can_open and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
+            kind = msg.FILE_KIND.get(f.name) or msg.FILE_KIND.get(f.stem, f.name)
+            c1.write(f"{kind} (`{f.relative_to(run_dir).as_posix()}`)")
+            if can_open and f.suffix in REPORT_SUFFIXES and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
                 _open(f)
         st.caption(msg.FILES_SAVED.format(path=run_dir))
         if can_open and st.button(msg.FOLDER_OPEN, key="open_dir"):
@@ -379,9 +378,12 @@ def _leave_card(run_dir: Path) -> None:
         ok = st.checkbox(msg.LEAVE_CONFIRM, key="leave_ok")
         if st.button(msg.LEAVE_GO, disabled=not ok):
             n = remove_run(run_dir)
-            for k in ("render", "render_key", "code", "leave_ok"):
-                ss.pop(k, None)
-            st.toast(msg.LEAVE_DONE.format(n=n))
+            # 지운 뒤 첫 화면으로: 파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음
+            # (2026-11-16). 남기는 값은 사이드바 «새 질문»과 같음 (같은 사람이 이어서 쓸 수 있게)
+            for k in list(ss.keys()):
+                if k not in ("synthetic", "my_runs", "old_runs_kept"):
+                    del ss[k]
+            ss.leave_done = n  # 첫 화면이 한 번 알림 (여기서 띄우면 화면이 바뀌며 사라짐)
             st.rerun()
 
 
@@ -417,6 +419,9 @@ def _trend_note(a) -> str:
         lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
     if a.event is not None:
         lines += msg.TREND_NOTE_EVENT.format(start=a.event[0], end=a.event[1])
+    if a.wide_index:
+        lines += msg.TREND_NOTE_VIEW.format(start=a.view[0], end=a.view[1])
+        return f"{lines}  \n{msg.TREND_NOTE_INDEX_WIDE}"
     return f"{lines}  \n{msg.TREND_NOTE_INDEX}{msg.TREND_NOTE_INDEX_BOTH if both else ''}"
 
 
@@ -562,7 +567,7 @@ def _status_card(a) -> list[str]:
             tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
-    reason = [_no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
+    reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
     if not tiles and a.anomaly is None:
         return reason
     with ui.card(msg.CARD_STATUS):
@@ -662,7 +667,7 @@ def result_view(rules) -> None:
     nos = _sections(a)
     _asked(a, rules, nos)
     if a.synthetic:
-        st.info(msg.SYNTHETIC_ON)
+        st.info(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:

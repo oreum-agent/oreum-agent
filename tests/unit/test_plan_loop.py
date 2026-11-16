@@ -85,6 +85,7 @@ def test_되묻기에서_멈추고_답을_받아_이어_간다():
     res = s.start("방어축제 효과 있었어?")
     assert res.status == "ask_user" and res.ask.options == ["2024년", "2025년"]
     res = s.answer("2024년")
+    assert "답: 2024년" in res.log and res.log.index("답: 2024년") > 0  # 되묻기에 한 답도 기록에
     assert res.status == "submitted"
     last_user = client.requests[1]["messages"][-1]["content"]
     assert last_user[0]["type"] == "tool_result" and "2024년" in last_user[0]["content"]
@@ -257,9 +258,10 @@ def test_Agent_기록과_활용_목적():
         reply(use("submit_plan", PLAN)),
     )
     res = session(client).start("2024.11.28~12.1 대정읍 방어축제 뒤 방문객", purpose="논문·사업계획서")
-    assert res.log[0].startswith("명세 검색: «방문객» → 후보")
-    assert "고칠 것 있음" in res.log[1] and "자료 기간 밖" in res.log[1] and "DATE_" not in res.log[1]
-    assert res.log[2].startswith("계획 제출: 통과")
+    assert res.log[0].startswith("질문: ")  # 무엇을 물었는지부터 (2026-11-16)
+    assert res.log[1].startswith("명세 검색: «방문객» → 후보")
+    assert "고칠 것 있음" in res.log[2] and "자료 기간 밖" in res.log[2] and "DATE_" not in res.log[2]
+    assert res.log[3].startswith("계획 제출: 통과")
     assert "활용 목적: 논문·사업계획서" in client.requests[0]["messages"][0]["content"]
 
 
@@ -449,6 +451,23 @@ def test_AI_호출이_실패하면_까닭을_가른다(name, code):
     err = type(name, (Exception,), {})("자세한 내용")
     res = session(FakeClient(err)).start("시험")
     assert res.status == "form_mode" and res.reason == code
+
+
+def test_AI_호출이_실패하면_서버_창에_원문을_남긴다(caplog):
+    """까닭 코드만 남기고 원문을 버려서, «이 키로는 고른 AI 모델을 쓸 수 없습니다»가 떴을 때 서버가 무엇이라
+    답했는지 알 길이 없었음 (2026-11-16 사용자 제보). 화면 문장은 그대로, 원문은 기록으로만."""
+    import logging
+
+    body = {"error": {"type": "not_found_error", "message": "model: claude-x (key sk-ant-abcdef123456)"}}
+    err = type("NotFoundError", (Exception,), {"status_code": 404, "body": body, "request_id": "req_1"})("x")
+    with caplog.at_level(logging.WARNING, logger="oreum"):
+        res = session(FakeClient(err)).start("시험")
+    assert res.reason == "LLM_MODEL"
+    line = "\n".join(r.getMessage() for r in caplog.records)
+    for part in ("LLM_MODEL", "NotFoundError", "상태 404", "not_found_error", "model: claude-x", "req_1"):
+        assert part in line, part
+    assert "계획 세우기" in line and "모델" in line  # 어느 단계, 어느 모델이었는지
+    assert "abcdef123456" not in line and "sk-…" in line  # 키처럼 보이는 글자는 가림
 
 
 def test_실제_SDK의_오류_이름으로도_가른다():

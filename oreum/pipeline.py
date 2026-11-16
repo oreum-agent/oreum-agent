@@ -31,10 +31,10 @@ from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub, quota_stop
-from oreum.data.ingest import IngestError, center_panel, expected_months, read_notes
+from oreum.data.ingest import IngestError, center_panel, expected_months, months_text, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
-from oreum.plan.check import center_alternatives
+from oreum.plan.check import FEW_POINTS, center_alternatives
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
 from oreum.report import messages as msg
@@ -82,6 +82,11 @@ class Analysis:
     no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
     # 실제 사건의 경로 (날짜, 대상 지수, 비교 지역 평균 지수, 요일을 맞춘 격차 %). 화면 그림 전용
     event_path: list[tuple[date, float, float, float]] | None = None
+    # 보는 기간이 짧은 현황의 추이 그림용: 받은 자료 처음부터의 지수(그린 기간 평균 = 100)와 보는 기간.
+    # 월 단위 한 달 현황은 지수 계열이 점 하나라 추이가 보이지 않았음 (2026-11-16)
+    wide_index: list[IndexPoint] | None = None
+    view: tuple[date, date] | None = None
+    synthetic_csv: bool = False  # 가상 표시가 «미리 보기»가 아니라 이름에 «_가상»이 든 CSV를 읽어서 켜짐
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -91,6 +96,9 @@ def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
     """
     r = plan.fetch_range if plan.kind in ("status", "islandwide") else check.fetch_range
     return r.start, r.end
+
+
+BJD_MERGED = ("정방동", "천지동")  # 법정동 데이터로는 따로 셀 수 없는 행정동 (서귀동이 네 동에 걸침)
 
 
 class _Clock:
@@ -437,12 +445,14 @@ def analyze(
         panel, rain = load_panel(
             plan, check, rules, synthetic=synthetic, manifest=manifest, allow_network=allow_network
         )
-    synthetic = synthetic or bool(panel["synthetic"].all())
+    from_files = not synthetic and bool(panel["synthetic"].all())  # 미리 보기가 아니라 가상 CSV를 읽음
+    synthetic = synthetic or from_files
     dates = pd.to_datetime(panel["date"])
     out = Analysis(
         plan=plan,
         check=check,
         synthetic=synthetic,
+        synthetic_csv=from_files,
         grade=ds.grade,
         dataset_name=series_name(ds),
         data_start=dates.min().date(),
@@ -451,6 +461,15 @@ def analyze(
         timings=timings,
     )
     codes = _codes(plan)
+    if not plan.targets:
+        # 제주 전체: 자료에 있는 지역만 더함. 전에는 43곳을 모두 찾다가, 41곳뿐인 법정동 데이터(카드·포스)와
+        # 제주시만 있는 데이터에서 KeyError로 멈춰 «예상하지 못한 문제»만 보였음 (2026-11-16 21종 전수 검사)
+        have = set(panel["emd_cd"])
+        absent = [c for c in codes if c not in have]
+        codes = [c for c in codes if c in have]
+        only_bjd = ds.region_level == "bjd" and set(absent) <= {refs.emd_code(n) for n in BJD_MERGED}
+        if absent and not only_bjd:  # 정방동·천지동만 빠진 것은 아래 법정동 안내가 이미 말함
+            out.notes.append(msg.ISLAND_ABSENT.format(n=len(absent), emds=_emd_names(absent), m=len(codes)))
     if panel.attrs.get("hub_note"):
         out.notes.append(panel.attrs["hub_note"])
     if "read" in panel.attrs:  # 센터 CSV를 읽으며 고치거나 뺀 행 (docs/센터_CSV_시험.md)
@@ -507,6 +526,11 @@ def analyze(
             compare = [c.emd_cd for c in out.effect.comparison]
             out.compare_index = compute_status(panel, compare, start, end).index_series
             out.notes += gap_compare_notes(gaps, compare)
+        if plan.kind == "status" and len(out.status.index_series) < FEW_POINTS:
+            # 계획이 받는 기간(전년 같은 기간부터)만: 폴더에 더 오래된 달이 있어도 그림은 늘 같은 길이
+            wide = compute_status(panel, codes, check.fetch_range.start, end).index_series
+            if len(wide) > len(out.status.index_series):  # 앞 자료가 있을 때만 (전년 대비용으로 받은 것)
+                out.wide_index, out.view = wide, (start, end)
         if out.status.total_growth_pct is None:  # 전년 대비를 못 낸 까닭이 빈 날이면 그 지역을 적어 둠
             back = [
                 (pd.Timestamp(d) - pd.DateOffset(years=1)).date() for d in (start, end)
@@ -520,6 +544,21 @@ def analyze(
         if plan.kind == "islandwide":
             out.anomaly = compute_anomaly(panel, start, end, rules)
     return out
+
+
+def no_yoy_reason(a: Analysis) -> str:
+    """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
+
+    화면(현황 카드)과 보고서(한계)가 같은 말을 씁니다. 전에는 화면에만 나와 보고서에서는 말없이 빠졌음.
+    """
+    if a.no_yoy_gap:
+        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
+    m = a.manifest
+    if m is not None and m.missing:
+        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
+    if get_spec(a.plan.dataset_ids[0]).source == "center":
+        return msg.STATUS_NO_YOY_CENTER
+    return msg.STATUS_NO_YOY
 
 
 def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> RevisitPlan:
@@ -620,6 +659,8 @@ def finish(
     runs_dir = runs_dir or RUNS_DIR  # 부를 때 읽음 (시험이 RUNS_DIR을 바꾸면 실제 runs에 쓰지 않게)
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
+    st = analysis.status
+    no_yoy = [no_yoy_reason(analysis)] if st is not None and st.total_growth_pct is None else []
     inp = ReportInput(
         run_id=run_id,
         question=analysis.plan.question,
@@ -636,9 +677,11 @@ def finish(
         event=analysis.event,
         add_level_figure=add_level_figure,
         compare_index=analysis.compare_index,
+        wide_index=analysis.wide_index,
+        view=analysis.view,
         summary=plan_summary(analysis.plan),
         robust_line=robust_text(analysis),
-        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes],
+        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes, *no_yoy],
     )
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly

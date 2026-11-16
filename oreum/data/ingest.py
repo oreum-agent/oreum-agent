@@ -278,7 +278,7 @@ def profile_file(
 def expected_months(plan: PlanDraft, check: PlanCheck) -> dict[str, list[str]]:
     """계획이 센터에서 받아야 하는 (데이터 → 달 목록 YYYY-MM). 판이 나뉜 데이터는 달마다 그달을 덮는
     가장 새 판으로 나눕니다 (예: 유동인구 2025-04까지 v01, 2025-05부터 v02). oreum.spec.version_months."""
-    months = list(pd.period_range(check.fetch_range.start, check.fetch_range.end, freq="M").strftime("%Y-%m"))
+    months = check.months()  # 쓰는 구간의 달만 (제주 전체·현황은 그 사이 달을 받지 않음)
     out: dict[str, list[str]] = {}
     for d in plan.dataset_ids:
         if get_spec(d).source == "center":
@@ -407,7 +407,11 @@ def is_synthetic(manifest: IngestManifest) -> bool:
 MISSING_TOKENS = {"", "null", "na", "n/a", "nan", "none", "-", "--", "."}
 TOTAL_TOKENS = {"합계", "소계", "총계", "전체", "계", "total", "subtotal", "sum"}
 MAX_BAD_SHARE = 0.5  # 값을 못 읽은 행, 칸 수가 맞지 않는 줄이 이보다 많으면 분석하지 않음
-OUTLIER_TIMES = 20  # 같은 지역의 다른 기간 중앙값보다 이만큼 크면 «튀는 값»으로 알림
+# 같은 지역의 평소 값보다 이만큼 크면 «튀는 값»으로 알림. 평소 값은 아래쪽 4분의 1 값(OUTLIER_BASE)으로 봄:
+# 중앙값으로 보면 읽은 값의 절반이 통째로 부풀었을 때(두 달을 읽었는데 한 달이 500배) 기준까지 오염돼
+# 알리지 못함. 쓰는 달만 읽게 되면서 일 단위 한 달 현황이 그 경우가 됐음 (2026-11-16)
+OUTLIER_TIMES = 20
+OUTLIER_BASE = 0.25
 
 
 def _is_masked(v: str) -> bool:
@@ -535,11 +539,11 @@ def center_panel(
     )
     for f in filters or []:
         if f.column not in df.columns:
-            raise IngestError(f"{ds.name_ko} 파일에 좁힐 칸({f.column})이 없습니다")
+            raise IngestError(f"{ds.name_ko} 파일에 조건으로 고른 칸({f.column})이 없습니다")
         df = df[df[f.column].fillna("").str.contains(f.contains.strip(), regex=False)]
         if df.empty:
             ko = next((c.ko for c in ds.columns if c.en == f.column), f.column)
-            raise IngestError(f"{ko}에 «{f.contains}» 글자가 든 행이 없습니다. 검색어를 바꿔 주세요")
+            raise IngestError(f"{ko}에 «{f.contains}» 글자가 든 행이 없습니다. 포함할 말을 바꿔 주세요")
 
     emd = refs.emd()
     if ds.region_level == "emd":
@@ -574,8 +578,8 @@ def center_panel(
     g = df.groupby(["date", "emd_cd"], as_index=False).agg(
         value=("value", how), count=("count", lambda s: s.sum() if s.notna().any() else None)
     )
-    med = g.groupby("emd_cd")["value"].transform("median")
-    read["outliers"] = int(((med > 0) & (g["value"] > med * OUTLIER_TIMES)).sum())
+    usual = g.groupby("emd_cd")["value"].transform(lambda s: s.quantile(OUTLIER_BASE))
+    read["outliers"] = int(((usual > 0) & (g["value"] > usual * OUTLIER_TIMES)).sum())
     names_by_cd = emd.set_index("emd_cd")["emd_nm"]
     panel = g.assign(
         period=ds.period, emd_nm=g["emd_cd"].map(names_by_cd), metric_id=metric_id, source_id=ds.id,
