@@ -5,9 +5,17 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from oreum.llm.explain import Explanation, build_payload, check_numbers, explain
+from oreum.llm.explain import Explanation, build_payload, check_numbers, explain, raw_problems, slots
 from oreum.rules import default_rules
-from oreum.schema.results import AnomalyResult, EffectResult, PlaceboSummary, Pretrend, RainCheck
+from oreum.schema.results import (
+    AnomalyResult,
+    EffectResult,
+    PlaceboSummary,
+    Pretrend,
+    RainCheck,
+    Rank,
+    StatusResult,
+)
 
 R = default_rules()
 EFFECT = EffectResult(
@@ -195,3 +203,55 @@ def test_AI가_실패해_문장_틀로_썼으면_까닭을_적는다():
     for code in ("LLM_AUTH", "LLM_OFFLINE", "LLM_RATE", "LLM_MODEL", "LLM_ERROR", "LLM_REFUSAL",
                  "LLM_CHECK_FAILED", "LLM_WHITELIST"):  # fmt: skip
         assert msg.EXPLAIN_FAIL[code]
+
+
+# ---------------------------------------------------------------- 검사의 헛걸림 (2026-11-16 실제 AI 20명분)
+# 20건 중 7건이 아래 까닭으로 틀 문장이 됐음. 검사는 엄격하게 두고 헛걸림만 줄임.
+NONE = EFFECT.model_copy(update={"verdict": "none", "effect_pct": 2.1, "p": 0.41})
+STATUS = StatusResult(total_growth_pct=4.2, rank=Rank(value=9, of=42), base="조회 기간 평균 = 100")
+Q_EN = "How many people visited Aewol in Jan 2025?"
+PASS_CASES = [
+    # 지수 기준값 100 (현황 결과의 base «조회 기간 평균 = 100»)
+    (Q, EFFECT, STATUS, "{verdict}입니다. 추이는 조회 기간 평균을 100으로 놓고 본 지수입니다."),
+    # 부정 문맥의 방향 말 (판정이 근거 강함이 아닐 때)
+    (Q, NONE, None, "방문객이 늘었다고 보기 어렵고, 판정은 {verdict}입니다."),
+    (Q, NONE, None, "{verdict}: 방문객이 늘어난 것으로 확인되지 않았습니다."),
+    (Q, WEAK_DOWN, None, "{verdict}: 방문객이 줄었다고 단정하기는 어렵습니다."),
+    # 질문을 되받는 방향 말 (질문에 같은 말이 있을 때)
+    (Q, EFFECT, None, "방문객이 늘었나 하는 질문에는 {verdict}으로 답합니다."),
+    (Q, NONE, None, "방문객이 늘었는지는 {verdict}입니다."),
+    # 영어 달 이름으로 물은 달
+    (Q_EN, None, STATUS, "2025년 1월 방문인구는 전년 같은 기간보다 {growth} {growth_direction}습니다."),
+    ("애월읍 방문객 January 2025", None, STATUS, "2025년 1월 방문인구는 {rank}였습니다."),
+]
+BLOCK_CASES = [
+    (Q, EFFECT, STATUS, "{verdict}입니다. 상관계수는 0.93입니다.", "빈칸 밖의 숫자 0.93"),  # 지어낸 숫자
+    (Q, EFFECT, STATUS, "{verdict}: 42곳 가운데 9위였습니다.", "빈칸 밖의 숫자 42, 9"),  # 순위는 {rank}로
+    (Q, EFFECT, None, "판정은 근거 강함입니다.", "판정 단계 이름"),
+    # 지수 기준이 아닌 100, 지수를 쓰지 않는 결과의 100
+    (Q, EFFECT, STATUS, "{verdict}: 하루 100명이 더 왔습니다.", "빈칸 밖의 숫자 100"),
+    (Q, EFFECT, None, "{verdict}: 평균을 100으로 놓은 지수입니다.", "빈칸 밖의 숫자 100"),
+    # 질문에 없는 달
+    (Q_EN, None, STATUS, "2025년 3월 방문인구는 {rank}였습니다.", "빈칸 밖의 숫자 3"),
+    # 방향 단정: 빈칸과 반대이든 같든 직접 쓰면 막음
+    (Q, WEAK_DOWN, None, "{verdict}: 방문객이 {effect} 늘었습니다.", "방향 표현"),
+    (Q, NONE, None, "줄었다고 보기 어렵고 오히려 크게 늘었습니다.", "방향 표현 «늘었»"),
+    # 근거 강함인데 «늘었다고 보기 어렵다»는 결과와 어긋남
+    (Q, EFFECT, None, "{verdict}: 방문객이 늘었다고 보기 어렵습니다.", "방향 표현"),
+    # 질문에 없는 방향 말을 되받는 꼴로 쓰기
+    (Q, NONE, None, "방문객이 줄었는지는 {verdict}입니다.", "방향 표현 «줄었»"),
+    # 효과 판정이 없는 결과(현황·이례성)에서는 부정 문맥도 허용하지 않음
+    (Q, None, STATUS, "방문객이 늘었다고 보기 어렵습니다.", "방향 표현"),
+]
+
+
+@pytest.mark.parametrize(("q", "effect", "status", "text"), PASS_CASES)
+def test_검사가_헛걸리던_문장은_통과한다(q, effect, status, text):
+    payload = build_payload(q, effect, status)
+    assert raw_problems(text, payload, q, slots(payload)) == []
+
+
+@pytest.mark.parametrize(("q", "effect", "status", "text", "problem"), BLOCK_CASES)
+def test_직접_쓴_사실은_계속_막는다(q, effect, status, text, problem):
+    payload = build_payload(q, effect, status)
+    assert any(problem in p for p in raw_problems(text, payload, q, slots(payload)))
