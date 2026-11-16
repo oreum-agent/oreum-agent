@@ -10,8 +10,9 @@ import pytest
 
 from oreum.data.ingest import profile_csv
 from oreum.pipeline import analyze
+from oreum.report import messages as msg
 from oreum.spec import get_spec, series_ids
-from tests.center_fixture import TARGET, R, center_ids, status_plan, write_plan_files
+from tests.center_fixture import TARGET, R, center_ids, islandwide_plan, status_plan, write_plan_files
 
 
 def test_고를_수_있는_센터_데이터는_21종이다():
@@ -37,6 +38,26 @@ def test_센터_데이터마다_CSV를_읽어_현황까지_낸다(ds_id, tmp_pat
     assert a.status.yoy or one_point or d.available_from > "2025-01"
     # 깨끗한 파일은 뺄 행이 없음
     assert not any("뺐습니다" in n or "빼고 셌습니다" in n for n in a.notes), a.notes
+
+
+@pytest.mark.parametrize("ds_id", center_ids())
+def test_센터_데이터마다_제주_전체도_멈추지_않고_끝까지_간다(ds_id, tmp_path):
+    """제주 전체는 43곳을 모두 더하려다, 41곳뿐인 법정동 데이터와 제주시만 있는 데이터에서 KeyError로
+    멈췄음: 21종 가운데 9종 (2026-11-16 전수 검사). 현황 시험만 21종을 돌고 제주 전체는 돌지 않았음."""
+    plan, check = islandwide_plan(ds_id)
+    if not check.ok:  # 자료 기간이 3년이 안 되는 데이터: 계획 확인에서 까닭과 함께 막힘 (분석까지 가지 않음)
+        assert any(p.severity == "error" and p.detail for p in check.problems)
+        return
+    write_plan_files(tmp_path, ds_id, plan, check)
+    a = analyze(plan, check, R, manifest=profile_csv(tmp_path, plan, check))
+    assert not a.errors and a.status is not None and a.status.index_series
+    absent = any(msg.ISLAND_ABSENT.split("{")[0] in x for x in a.notes)
+    if get_spec(ds_id).region_level == "bjd":  # 정방동·천지동은 법정동 안내로
+        assert any("정방동" in x for x in a.notes)
+    if ds_id == "center:5-04":  # 제주시만 있는 데이터: 무엇의 합계인지 알림
+        assert absent and "제주 전체가 아니라" in " ".join(a.notes)
+    if ds_id == "center:1-32":  # 43곳이 다 있는 데이터
+        assert not absent
 
 
 @pytest.mark.parametrize("ds_id", ["center:1-12", "center:1-14", "center:1-16"])
