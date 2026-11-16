@@ -245,6 +245,49 @@ BLOCK_CASES = [
 ]
 
 
+# ---------------------------------------------------------------- 실제로 분석한 대상 (2026-11-16)
+# «들불축제 때 사람 얼마나 왔어요» → 되묻기에서 방어축제(대정읍)를 고름 → 설명은 «들불축제 기간에 …»였음
+Q_CHANGED = "들불축제 때 사람 얼마나 왔어요 (되묻기에서 바꿈: 2025년 방어축제(대정읍) 때 방문객 보기)"
+TARGET = "대정읍, 읍면동 단위 내국인 유동인구 방문인구, 사건 기간 2025-11-20 ~ 2025-11-23"
+
+
+def test_설명에_실제로_분석한_대상_줄을_함께_보낸다():
+    from oreum.gate import gate_llm
+
+    payload = build_payload(Q_CHANGED, EFFECT, target=TARGET)
+    assert payload["target"] == TARGET and gate_llm(payload).passed
+    assert "target" not in build_payload(Q, EFFECT)
+    client = Fake(reply("{verdict}입니다."))
+    explain(client, R, payload, TEMPLATE)
+    sent = client.requests[0]["messages"][0]["content"]
+    assert f"실제로 분석한 대상: {TARGET}" in sent and "이 줄을 따릅니다" in sent
+    explain(client2 := Fake(reply("{verdict}입니다.")), R, build_payload(Q, EFFECT), TEMPLATE)
+    assert "실제로 분석한 대상" not in client2.requests[0]["messages"][0]["content"]
+
+
+def test_처음_질문에만_있던_행사_이름으로_결과를_말하면_막는다():
+    payload = build_payload(Q_CHANGED, EFFECT, target=TARGET)
+    bad = "들불축제 기간에 제주 지역 방문 인구는 비교 지역보다 {effect} {direction}습니다."
+    got = raw_problems(bad, payload, Q_CHANGED, slots(payload))
+    assert any("실제로 분석한 대상이 아닌 이름 들불축제" in p and "대정읍" in p for p in got)
+    # 대상 줄의 지역·날짜, 답에서 고른 행사 이름은 써도 됨
+    ok = "2025년 11월 20일부터 23일까지 대정읍 방어축제 기간에 비교 지역보다 {effect} {direction}습니다."
+    assert raw_problems(ok, payload, Q_CHANGED, slots(payload)) == []
+    # 바뀌지 않은 계획에서는 질문의 행사 이름을 그대로 써도 됨
+    same = build_payload("들불축제 때 사람 얼마나 왔어요", EFFECT, target=TARGET)
+    assert raw_problems(bad, same, same["question"], slots(same)) == []
+    # 두 번 다 처음 질문의 이름을 쓰면 틀 문장
+    ex = explain(Fake(reply(bad), reply(bad)), R, payload, TEMPLATE)
+    assert ex.source == "template" and ex.reason == "LLM_CHECK_FAILED"
+
+
+def test_영어_질문도_대상_줄의_지역_이름은_쓸_수_있다():
+    target = "애월읍, 읍면동 단위 내국인 유동인구 방문인구, 보는 기간 2025-01-01 ~ 2025-01-31"
+    payload = build_payload(Q_EN, None, STATUS, target=target)
+    text = "2025년 1월 애월읍 방문인구는 전년 같은 기간보다 {growth} {growth_direction}습니다."
+    assert raw_problems(text, payload, Q_EN, slots(payload)) == []
+
+
 @pytest.mark.parametrize(("q", "effect", "status", "text"), PASS_CASES)
 def test_검사가_헛걸리던_문장은_통과한다(q, effect, status, text):
     payload = build_payload(q, effect, status)

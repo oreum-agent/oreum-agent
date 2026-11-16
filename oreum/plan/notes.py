@@ -294,6 +294,78 @@ def _event_mismatch(draft: PlanDraft, said: str, known: str) -> tuple[str, str] 
     return None
 
 
+# ---------------------------------------------------------------- 되묻기에서 주제가 바뀜 (2026-11-16)
+# «들불축제 때 사람 얼마나 왔어요» → 되묻기에서 «2025년 방어축제(대정읍) 때 방문객 보기»를 고름 → 계획은
+# 대정읍인데 보고서 제목과 AI 설명은 처음 질문의 들불축제를 썼음. 바뀐 계획은 질문 글에 답을 붙여 둡니다.
+_EVENT_WORD = re.compile(r"[가-힣]{1,8}(?:축제|문화제|페스티벌|박람회)")
+
+
+def _regions_in(text: str) -> set[str]:
+    """글에 나온 읍면동 (끝 글자를 뗀 이름으로도 찾음: «애월» → 애월읍)."""
+    from oreum.data import refs
+
+    after = r"(?=[읍면동]|에서|에|의|은|는|이|가|과|와|도|[^가-힣]|$)"  # «오라고»·«중앙로»는 지역이 아님
+    return {
+        n for n in refs.emd()["emd_nm"] if n in text or re.search(re.escape(_stem(n)) + after, text)
+    }  # fmt: skip
+
+
+def topic_changed(draft: PlanDraft, first: str, later: str) -> bool:
+    """처음 질문이 말한 지역·행사가 되묻기 답에서 다른 것으로 바뀌었는가.
+
+    처음 질문에 없던 것을 답에서 «정한» 것(«방어축제 효과» → «대정읍»)은 바뀐 것이 아닙니다.
+    - 처음 질문이 읍면동을 말했는데 계획의 지역이 그중 어느 것도 아님
+    - 처음 질문이 행사(«…축제»)를 말했는데 답이 다른 행사를 말함
+    - 처음 질문의 행사가 행사표에 있는데 계획의 지역이 그 행사 지역이 아님
+    """
+    from oreum.data import refs
+
+    if not later.strip() or not draft.targets:
+        return False
+    plan = {t.emd_nm for t in draft.targets}
+    said = _regions_in(first)
+    if said and not said & plan:
+        return True
+    events = set(_EVENT_WORD.findall(first))
+    if events and any(not any(w in e or e in w for e in events) for w in _EVENT_WORD.findall(later)):
+        return True
+    for g in refs.event_groups().values():
+        names = {w for a in g["alias"] for w in a.split()}
+        if any(w in first for w in names) and not set(g["emd_nm"]) & plan:
+            return True
+    return False
+
+
+def changed_question(first: str, later: str) -> str:
+    """바뀐 계획의 질문 글: «처음 질문 (되묻기에서 바꿈: 답)»."""
+    from oreum.report import messages as msg
+
+    return msg.QUESTION_CHANGED.format(first=first, answer=later.strip())
+
+
+def split_changed(question: str) -> tuple[str, str | None]:
+    """changed_question의 반대: (처음 질문, 답). 바뀐 계획이 아니면 (질문, None)."""
+    from oreum.report import messages as msg
+
+    head, tail = msg.QUESTION_CHANGED.split("{answer}")
+    mark = head.replace("{first}", "")
+    if mark in question and question.endswith(tail):
+        first, answer = question[: len(question) - len(tail)].split(mark, 1)
+        return first, answer
+    return question, None
+
+
+def stale_words(question: str) -> list[str]:
+    """바뀐 계획에서, 처음 질문에만 있고 답에는 없는 행사·읍면동 이름 (실제 분석 대상이 아닌 이름).
+    AI 설명이 이 이름으로 결과를 말하면 틀린 설명입니다 (oreum.llm.explain)."""
+    first, answer = split_changed(question)
+    if answer is None:
+        return []
+    events = [w for w in dict.fromkeys(_EVENT_WORD.findall(first)) if w not in answer]
+    regions = sorted(n for n in _regions_in(first) if _stem(n) not in answer)
+    return [*events, *regions]
+
+
 # 계획 루프에서 AI에게 돌려줄 지시 (사용자에게 보이는 문장이 아님)
 _SAID_FIX = {
     "SAID_DATE": ("사용자가 말한 날짜와 계획 날짜가 다릅니다. "
@@ -344,6 +416,8 @@ def plan_notes(
     week = _week_check(draft, said)
     for _code, text in said_issues(draft, said, asked):
         notes.append(Note("warn", text))
+    if split_changed(draft.question)[1] is not None:  # 되묻기에서 지역·행사가 처음 질문과 달라짐
+        notes.append(Note("warn", msg.NOTE_CHANGED.format(what=f"{where}, {_spans(draft)}")))
 
     # 1. 업종을 말했는데 좁히지 않음 (허브 데이터라 못 좁힘 / 맞는 칸이 없어 AI가 거르기를 뺌)
     kept = " ".join(f.contains for f in draft.filters)

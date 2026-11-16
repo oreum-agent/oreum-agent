@@ -91,6 +91,39 @@ def test_되묻기에서_멈추고_답을_받아_이어_간다():
     assert last_user[0]["type"] == "tool_result" and "2024년" in last_user[0]["content"]
 
 
+BANGEO_25 = {**PLAN, "targets": [{"emd_nm": "대정읍", "start": "2025-11-20", "end": "2025-11-23"}]}
+
+
+@pytest.mark.parametrize(
+    ("first", "answer", "plan", "changed"),
+    [
+        # 실측: 들불축제를 물었는데 되묻기에서 방어축제를 고름 → 보고서 제목·AI 설명은 들불축제였음
+        ("들불축제 때 사람 얼마나 왔어요", "2025년 방어축제(대정읍) 때 방문객 보기", BANGEO_25, True),
+        ("애월읍 축제 효과", "대정읍 2025.11.20~11.23으로 보기", BANGEO_25, True),  # 지역이 바뀜
+        ("한림읍 방어축제 효과", "2025년", BANGEO_25, True),  # 말한 지역이 계획에 없음
+        # 처음 질문에 없던 것을 답에서 정한 것은 바뀐 것이 아님
+        ("방어축제 효과 있었어?", "2025년", BANGEO_25, False),
+        ("축제 효과 있었어?", "대정읍 방어축제 2025년", BANGEO_25, False),
+        ("대정읍 방어축제 효과", "2025.11.20~11.23", BANGEO_25, False),
+        (
+            "사람들이 오라고 한 중앙로 행사 효과",
+            "대정읍 2025년",
+            BANGEO_25,
+            False,
+        ),  # 지역 아님
+    ],
+)
+def test_되묻기에서_주제가_바뀌면_계획의_질문에_답을_붙인다(first, answer, plan, changed):
+    client = FakeClient(reply(use("ask_user", {"question": "어느 것인가요?", "options": []})),
+                        reply(use("submit_plan", plan)))  # fmt: skip
+    s = session(client)
+    s.start(first)
+    res = s.answer(answer)
+    assert res.status == "submitted"
+    want = f"{first} (되묻기에서 바꿈: {answer})" if changed else first
+    assert res.draft.question == want
+
+
 def test_점검에_걸리면_고쳐서_다시_낸다():
     client = FakeClient(
         reply(use("plan_check", BAD)),

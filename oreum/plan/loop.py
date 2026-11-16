@@ -29,7 +29,7 @@ from oreum.llm.providers import AnthropicConversation, Provider, Step, conversat
 from oreum.plan.check import EFFECT_KINDS, data_end, plan_check
 from oreum.plan.form import draft_from_form, rain_default
 from oreum.plan.mask import mask_numbers
-from oreum.plan.notes import said_problems, says_time
+from oreum.plan.notes import changed_question, said_problems, says_time, topic_changed
 from oreum.report import messages as msg
 from oreum.rules import Rules
 from oreum.schema.plan import PlanCheck, PlanDraft, Revision
@@ -512,6 +512,11 @@ class PlanSession:
                     f"기간을 말하지 않아 자료가 있는 최근 기간으로 봄: {moved[0]} ~ {moved[1]}"
                 )
             self.result.moved = moved
+            # 되묻기 답에서 지역·행사가 처음 질문과 다른 것으로 바뀌었으면 질문 글에 답을 붙여 둠:
+            # 보고서 제목과 AI 설명이 처음 질문의 이름을 실제 분석 대상처럼 쓰지 않게 (2026-11-16)
+            later = " / ".join(self.said[1:])
+            if topic_changed(draft, self.said[0], later):
+                draft = draft.model_copy(update={"question": changed_question(self.said[0], later)})
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False

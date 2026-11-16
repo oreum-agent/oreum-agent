@@ -53,6 +53,23 @@ def test_코드가_자료가_있는_최근_기간으로_당겼으면_그렇게_�
     assert any("자료가 있는 최근 20일(2026-08-01 ~ 2026-08-20)로 봤어요." in t for t in got)
 
 
+def test_되묻기에서_주제가_바뀐_계획은_처음_질문과_다른_것을_분석한다고_알린다():
+    from oreum.plan.notes import changed_question, split_changed, stale_words
+
+    first, answer = "들불축제 때 사람 얼마나 왔어요", "2025년 방어축제(대정읍) 때 방문객 보기"
+    q = changed_question(first, answer)
+    assert split_changed(q) == (first, answer) and split_changed(first) == (first, None)
+    assert stale_words(q) == ["들불축제"] and stale_words(first) == []
+    assert stale_words(changed_question("애월읍 축제 효과", "대정읍으로")) == ["애월읍"]
+    targets = (("대정읍", "2025-11-20", "2025-11-23"),)
+    d = _draft(kind="single", targets=targets, question=q)
+    said = f"{first} {answer}"
+    got = [n.text for n in plan_notes(d, said, "어느 축제인가요?") if n.level == "warn"]
+    assert "처음 질문과 다른 것을 분석해요: 대정읍, 2025-11-20 ~ 2025-11-23. 맞는지 확인해 주세요." in got
+    same = _draft(kind="single", targets=targets, question=first)
+    assert not any("처음 질문과 다른" in n.text for n in plan_notes(same, said))
+
+
 @pytest.mark.parametrize(
     "said",
     ["애월읍 방문객 2024년 추이", "애월읍 방문객 작년 하반기", "애월 방문객 최근 6개월",

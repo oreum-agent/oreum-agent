@@ -835,9 +835,11 @@ def finish(
         kind=analysis.plan.kind,
         errors=analysis.errors,
     )
+    # 실제로 분석한 대상 줄도 함께: 되묻기에서 주제가 바뀌면 질문과 대상이 다름 (2026-11-16)
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly,
         regions=analysis.regions,
+        target=inp.summary,
     )  # fmt: skip
     with clock("explain"):
         inp.explanation = explain(client, rules, payload, template_explanation(inp))

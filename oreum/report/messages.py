@@ -263,6 +263,12 @@ NOTE_PERIOD_RECENT = (
     "기간을 말씀하지 않아 자료가 있는 최근 {length}({start} ~ {end})로 봤어요. "
     "다른 기간은 «계획 고치기»에서 바꾸세요."
 )
+# 되묻기에서 지역·행사가 처음 질문과 다른 것으로 바뀐 계획 (2026-11-16: «들불축제» 질문이 방어축제 계획이
+# 됐는데 보고서 제목과 AI 설명은 들불축제였음). 질문 글에 답을 붙여 두고(oreum.plan.notes.split_changed),
+# 계획 메모와 보고서가 알립니다
+QUESTION_CHANGED = "{first} (되묻기에서 바꿈: {answer})"
+NOTE_CHANGED = "처음 질문과 다른 것을 분석해요: {what}. 맞는지 확인해 주세요."
+REPORT_TARGET_DOC = "실제로 분석한 대상: {target}"
 REVIEW_GO_RUN = "이 계획으로 분석"
 REVIEW_BLOCKED = "고쳐야 할 문제가 있어 진행할 수 없어요."
 

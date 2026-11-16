@@ -100,6 +100,20 @@ def _inp(status, **kw) -> ReportInput:
     return ReportInput(**{**base, **kw})
 
 
+def test_보고서_질문_줄_아래에_실제로_분석한_대상을_적는다(monthly_status):
+    """되묻기에서 주제가 바뀌면 질문과 다른 것을 분석함: 제목만 보고 오해하지 않게 (2026-11-16)."""
+    from oreum.report.render import report_blocks
+
+    target = "대정읍, 읍면동 단위 내국인 유동인구 방문인구, 사건 기간 2025-11-20 ~ 2025-11-23"
+    inp = _inp(monthly_status, question="들불축제 때 사람 얼마나 왔어요", summary=target, kind="status")
+    blocks = report_blocks(inp, ["글"], {}, [], "출처")
+    assert blocks[1] == ("p", "질문: 들불축제 때 사람 얼마나 왔어요")
+    assert blocks[2] == ("p", f"실제로 분석한 대상: {target}")
+    # 질문이 없는 계획(폼·재방문 코드)은 한눈에 보기의 대상 줄만
+    inp = _inp(monthly_status, question="(폼 입력)", summary=target, kind="status")
+    assert not any(k == "p" and "실제로 분석한 대상" in str(v) for k, v in report_blocks(inp, [], {}, [], ""))
+
+
 def test_묶음_A는_지수_그림과_증감률_표_보고서를_쓴다(monthly_status, tmp_path):
     res = render_report(_inp(monthly_status), R, tmp_path)
     assert res.gate.passed and res.written

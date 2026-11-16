@@ -91,7 +91,11 @@ def _fill_from_draft(draft, *, with_question: bool = True) -> None:
                starts, draft.rain.use)  # fmt: skip
     if with_question:  # 질문 칸·영리 체크가 이미 그려진 실행에서는 바꿀 수 없음
         if not draft.question.startswith("("):
-            ss.question = draft.question
+            # AI 계획의 질문은 숫자를 가린 글(AI에 보내는 것, 보고서 제목): 칸에는 사용자가 쓴 글을 그대로.
+            # 전에는 «계획 고치기»를 누르면 칸의 글이 «… [수치] 들여서 …»로 바뀌었음 (2026-11-16)
+            raw = ss.get("question_raw")
+            mine = bool(raw) and draft.question.startswith(mask_numbers(raw))
+            ss.question = raw if mine else draft.question
         # 계획의 값 그대로: 전에는 영리일 때만 맞추고 아닐 때는 그대로 두어, 영리 계획을 본 뒤 비영리 계획을
         # 불러와 «계획 고치기»를 하면 영리가 켜진 채 다시 나갔음
         ss.commercial = bool(draft.commercial)
@@ -133,6 +137,7 @@ def _plan_job(job, box) -> None:
         )  # «AI가 정한 것»은 사용자가 쓴 글 전부로 찾음 (되묻기 답 포함)
         for k in ("ai_plan", "keep_filters"):
             ss.pop(k, None)
+        ss.question_raw = job["question"]  # 가리기 전 글: «계획 고치기»에서 질문 칸에 되돌려 넣음
         _after_loop(ss.session.start(job["question"], job["purpose"]))
     else:
         ss.said = [*ss.get("said", []), job["answer"]]

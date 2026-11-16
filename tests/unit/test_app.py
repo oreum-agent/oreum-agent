@@ -1124,6 +1124,16 @@ def test_기간_없는_현황이_자료_밖이면_되묻지_않고_최근_12개�
     assert f"기간을 말씀하지 않아 자료가 있는 최근 12개월({t.start} ~ {t.end})로 봤어요." in warn
 
 
+def test_계획_고치기를_눌러도_질문_칸에는_사용자가_쓴_글이_남는다(monkeypatch):
+    """전에는 칸의 글이 가린 글(«… [수치] 들여서 …»)로 바뀌었음 (2026-11-16)."""
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    q = "우리 가게가 300만원 들여서 한 행사 뒤 애월읍 방문객 2024년 상반기 추이"
+    at = _ask_ai(_start(), q)
+    assert at.session_state.step == "review" and "[수치]" in at.session_state.draft.question
+    at = _fix_plan(at)
+    assert at.text_area(key="question").value == q
+
+
 def test_질문에_다_있으면_AI가_정한_것_안내가_없다(monkeypatch):
     _fake_submit(monkeypatch, STATUS_PLAN)
     at = _ask_ai(_start(), "애월읍 방문객 2024년 상반기 추이")
