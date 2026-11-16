@@ -475,4 +475,4 @@ def test_폼으로_넘기는_까닭마다_화면_문장이_있다():
     for code in get_args(FormReason):
         if code != "LLM_UNAVAILABLE":  # AI를 켜지 않은 것: 실패가 아님
             assert msg.plan_fail_text(code, seconds=60).strip(), code
-            assert "입력 폼으로 이어갑니다" in msg.plan_fail_text(code, seconds=60)
+            assert "입력 폼으로 이어가요" in msg.plan_fail_text(code, seconds=60)

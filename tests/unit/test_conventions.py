@@ -108,7 +108,7 @@ MANUAL_NOT_ON_SCREEN = {
     "오름 서버 창",  # 설명서가 «오름 서버 - 닫지 마세요» 창에 붙인 줄임 이름
     "데이터 · 지역 · 기간",  # 조회표의 칼럼 셋을 묶어 부른 말
     "41번 중 1번꼴",  # 숫자가 든 예시 (틀은 «{n}번 중 {k}번꼴»)
-    "저장된 키 n개를 지워도 됩니다",  # 숫자 자리를 n으로 적음 (틀은 «저장된 키 {n}개를 지워도 됩니다»)
+    "저장된 키 n개를 지워도 돼요",  # 숫자 자리를 n으로 적음 (틀은 «저장된 키 {n}개를 지워도 돼요»)
 }
 
 
@@ -149,6 +149,31 @@ def test_화면_문구가_부르는_화면_이름이_실제_화면에_있다():
     assert names >= MESSAGE_QUOTES_NOT_NAMES, MESSAGE_QUOTES_NOT_NAMES - names  # 안 쓰는 예외는 지움
     missing = sorted(n for n in names - MESSAGE_QUOTES_NOT_NAMES if n.strip("… ") not in bare)
     assert not missing, missing
+
+
+def test_화면에만_쓰는_문구는_해요체로_쓴다():
+    """화면 문구를 해요체로 통일함 (2026-11-15). 한 곳씩 다시 합니다체가 섞이지 않게 종류째 막음.
+    분석·보고서 모듈(oreum/)도 쓰는 문구는 보고서나 AI에게 가는 글이라 합니다체 그대로 둡니다."""
+    import ast
+
+    path = ROOT / "oreum" / "report" / "messages.py"
+    shared = set()
+    for p in (ROOT / "oreum").rglob("*.py"):
+        if p != path:
+            shared |= set(re.findall(r"msg\.([A-Z][A-Z_0-9]*)", _read(p)))
+    assert len(shared) >= 30, len(shared)  # 뽑는 식이 깨져 모두 예외가 되지 않게
+    bad = []
+    for node in ast.parse(_read(path)).body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+        name = getattr(target, "id", "")
+        if name in shared:
+            continue
+        for n in ast.walk(node.value):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                bad += [(name, w) for w in re.findall(r"[가-힣]*니다", re.sub(r"«[^»]*»", "", n.value))]
+    assert bad == []
 
 
 def test_설정_칸을_부르는_안내는_칸_이름_상수를_쓴다():
