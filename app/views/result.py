@@ -334,6 +334,9 @@ def _tiles(effect, a) -> None:
         c3.metric(msg.TILE_REGIONS_Q, msg.ROUTE_TEXT[effect.route])
 
 
+REPORT_SUFFIXES = (".docx", ".pdf")  # «열기»를 두는 파일: 보고서
+
+
 def _run_dir(files: list[Path]) -> Path:
     f = files[0]
     return f.parent.parent if f.parent.name in ("figures", "tables") else f.parent
@@ -346,14 +349,17 @@ def _open(path: Path) -> None:
 
 
 def _files_card(files: list[Path]) -> None:
-    """만든 파일 «열기» (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게."""
+    """만든 파일 목록 (고도화 2). 내려받기 대신 여는 까닭: 다운로드 폴더에 복사본이 또 생기지 않게.
+
+    «열기»는 보고서에만 둡니다. 그림·표·기록까지 줄마다 있던 단추는 «폴더 열기»와 겹쳤음 (2026-11-16).
+    """
     run_dir = _run_dir(files)
     with ui.card(msg.CARD_FILES):
         can_open = hasattr(os, "startfile")
         for i, f in enumerate(sorted(files, key=lambda p: (p.suffix != ".docx", p.name))):
             c1, c2 = st.columns([4, 1])
             c1.write(f"{msg.FILE_KIND.get(f.stem, f.name)} (`{f.relative_to(run_dir).as_posix()}`)")
-            if can_open and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
+            if can_open and f.suffix in REPORT_SUFFIXES and c2.button(msg.FILE_OPEN, key=f"open_{i}"):
                 _open(f)
         st.caption(msg.FILES_SAVED.format(path=run_dir))
         if can_open and st.button(msg.FOLDER_OPEN, key="open_dir"):
