@@ -47,6 +47,13 @@ DATASETS = {
         "params": {"moveType": "승차"},
         "fields": ["baseDate", "stationId", "stationName", "moveType", "priceType", "payType", "userCount"],
     },
+    # 읍면동 단위 외국인 단기체류 유동인구 (hub data/589) 가운데 중국만. 국가를 고르면 하루 43행(1회)
+    "pop_cn": {
+        "id": "hub:589",
+        "api": "t18b1bttt8abaDt51b8aat85ttaa8t5b",
+        "params": {"nationality": "중국"},
+        "fields": ["baseDate", "nationality", "city", "emd", "visitPop"],
+    },
 }
 
 
@@ -156,8 +163,19 @@ def mark_used_up(name: str, today: date | None = None, cache: Path | None = None
 # ---------------------------------------------------------------- 하루치 받기
 
 
-def fetch_day(name: str, day: date, key: str, budget: list[int], cache: Path | None = None) -> int | None:
-    """하루치를 받아 CSV로 저장하고 행 수를 돌려줍니다. 예산이 모자라면 None (그날은 저장 안 함)."""
+def fetch_day(
+    name: str,
+    day: date,
+    key: str,
+    budget: list[int],
+    cache: Path | None = None,
+    waits: tuple[float, ...] = RETRY_WAITS,
+) -> int | None:
+    """하루치를 받아 CSV로 저장하고 행 수를 돌려줍니다. 예산이 모자라면 None (그날은 저장 안 함).
+
+    waits는 서버 오류 때 다시 부르기 전 기다리는 초. 허브가 그날 자료를 못 내주는 경우(589의 2025-04~05는
+    몇 번을 불러도 500)에는 짧게 주고 그날을 건너뜁니다 (scripts/hub_fetch.py --skip-errors).
+    """
     ds = DATASETS[name]
     out = _dir(cache) / name / f"{day:%Y%m%d}.csv"
     rows: list[dict] = []
@@ -167,8 +185,10 @@ def fetch_day(name: str, day: date, key: str, budget: list[int], cache: Path | N
             return None
         params = {"startDate": f"{day:%Y%m%d}", "endDate": f"{day:%Y%m%d}", **ds["params"], "limit": PAGE,
                   "number": number}  # fmt: skip
-        j = call(ds["api"], key, params)
-        budget[0] -= 1
+        try:
+            j = call(ds["api"], key, params, **({} if waits is RETRY_WAITS else {"waits": waits}))
+        finally:
+            budget[0] -= 1  # 실패한 호출도 예산에서 뺌
         rows.extend(j.get("data") or [])
         if not j.get("hasMore"):
             break

@@ -7,6 +7,7 @@
 
 사용 예:
     python scripts/hub_fetch.py pop --start 2023-11-01 --end 2024-12-31 --max-calls 950
+    python scripts/hub_fetch.py pop_cn --start 2023-07-01 --end 2026-08-31 --skip-errors
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 from oreum.data.hub import (  # noqa: E402
     DATASETS,
     HUB_CACHE,
+    HubError,
     QuotaExceeded,
     _add_calls,
     calls_left_today,
@@ -40,6 +42,11 @@ def main() -> None:
     p.add_argument("--end", required=True, type=date.fromisoformat)
     p.add_argument("--max-calls", type=int, default=950, help="이번 실행에서 쓸 최대 호출 수")
     p.add_argument("--newest-first", action="store_true", help="최근 날짜부터 받기")
+    p.add_argument(
+        "--skip-errors",
+        action="store_true",
+        help="허브가 못 내주는 날은 한 번만 다시 불러 보고 건너뜀 (파일을 만들지 않아 다음에 다시 시도)",
+    )
     a = p.parse_args()
 
     key = hub_key()
@@ -57,15 +64,26 @@ def main() -> None:
         a.max_calls = left
     budget = [a.max_calls]
     done = empty = recorded = 0
+    failed: list[date] = []
+    waits = {"waits": (2,)} if a.skip_errors else {}
     try:
         for d in todo:
-            n = fetch_day(a.dataset, d, key, budget)
+            try:
+                n = fetch_day(a.dataset, d, key, budget, **waits)
+            except HubError as e:
+                if not a.skip_errors:
+                    raise
+                failed.append(d)
+                print(f"  {d} 받지 못함: {e}", flush=True)
+                n = -1
             # 하루치마다 오늘 쓴 호출에 더함. 예전엔 이 스크립트가 기록을 안 해
             # 앱이 남은 한도를 잘못 알았음 (2026-11-10)
             _add_calls(a.dataset, a.max_calls - budget[0] - recorded, date.today(), CACHE)
             recorded = a.max_calls - budget[0]
             if n is None:
                 break
+            if n < 0:
+                continue
             done += 1
             empty += n == 0
             if done % 10 == 0:
@@ -77,6 +95,8 @@ def main() -> None:
         _add_calls(a.dataset, a.max_calls - budget[0] - recorded, date.today(), CACHE)
     used = a.max_calls - budget[0]
     print(f"끝: {done}일 저장(빈 날 {empty}), 남은 날 {len(todo) - done}일, 쓴 호출 {used}회", flush=True)
+    if failed:
+        print(f"허브가 못 내준 날 {len(failed)}일: {failed[0]} ~ {failed[-1]}", flush=True)
 
 
 if __name__ == "__main__":
