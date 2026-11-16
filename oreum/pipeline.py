@@ -45,7 +45,7 @@ from oreum.rules import Rules
 from oreum.schema.common import Bundle
 from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import AnalysisPlan, PlanCheck, PlanDraft, Problem
-from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
+from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, RegionStatus, StatusResult
 from oreum.schema.run import LlmCall, RunRecord
 from oreum.spec import get_spec, metric_label, series_name, spec_hash
 
@@ -87,6 +87,9 @@ class Analysis:
     wide_index: list[IndexPoint] | None = None
     view: tuple[date, date] | None = None
     synthetic_csv: bool = False  # 가상 표시가 «미리 보기»가 아니라 이름에 «_가상»이 든 CSV를 읽어서 켜짐
+    # 지역이 여럿인 현황: 지역마다 따로 낸 결과 (전년 대비·순위·지수). status는 지금처럼 지역을 더한 값.
+    # 전에는 더한 값 하나만 있어 «애월이 좋을까 한림이 좋을까»에 한 선·한 숫자만 나왔음 (2026-11-16)
+    regions: list[RegionStatus] = field(default_factory=list)
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -600,16 +603,45 @@ def analyze(
             ]  # status와 같은 셈
             hit = set(gaps.emd_in(start, end)) | set(gaps.emd_in(*back))
             out.no_yoy_gap = [refs.emd().set_index("emd_cd").loc[c, "emd_nm"] for c in codes if c in hit]
-        if out.status.rank is not None and (
-            left_out := [c for c in gaps.emd_in(start, end) if c not in codes]
-        ):
-            out.notes.append(msg.RANK_OUT.format(n=out.status.rank.of, emds=_emd_names(left_out)))
+        if plan.kind == "status" and len(each := list(dict.fromkeys(codes))) > 1:
+            wide_from = check.fetch_range.start if out.wide_index else None
+            out.regions = _region_status(panel, each, start, end, gaps, wide_from)
+        rank = out.status.rank or next((r.status.rank for r in out.regions if r.status.rank), None)
+        if rank is not None and (left_out := [c for c in gaps.emd_in(start, end) if c not in codes]):
+            out.notes.append(msg.RANK_OUT.format(n=rank.of, emds=_emd_names(left_out)))
         if plan.kind == "islandwide":
             out.anomaly = compute_anomaly(panel, start, end, rules)
     return out
 
 
-def no_yoy_reason(a: Analysis, doc: bool = False) -> str:
+def _region_status(
+    panel: pd.DataFrame, codes: list[str], start: date, end: date, gaps: Gaps, wide_from: date | None
+) -> list[RegionStatus]:
+    """지역마다 따로 낸 현황. 계산식은 지역이 하나일 때와 같습니다 (compute_status를 지역 수만큼 부름).
+
+    빈 날 때문에 전년 대비를 못 낸 지역은 그 지역만 표시합니다 (no_yoy_gap). wide_from을 주면 보는 기간이
+    짧은 현황이라, 추이 그림에 쓸 앞 자료까지의 지수도 지역마다 냅니다 (합친 값의 wide_index와 같은 셈).
+    """
+    names = refs.emd().set_index("emd_cd")["emd_nm"]
+    back = [(pd.Timestamp(d) - pd.DateOffset(years=1)).date() for d in (start, end)]  # status와 같은 셈
+    hit = set(gaps.emd_in(start, end)) | set(gaps.emd_in(*back))
+    out = []
+    for code in codes:
+        status = compute_status(panel, [code], start, end)
+        wide = compute_status(panel, [code], wide_from, end).index_series if wide_from else []
+        out.append(
+            RegionStatus(
+                emd_cd=code,
+                emd_nm=names[code],
+                status=status,
+                no_yoy_gap=status.total_growth_pct is None and code in hit,
+                wide_index=wide,
+            )
+        )
+    return out
+
+
+def no_yoy_reason(a: Analysis, doc: bool = False, gap: list[str] | None = None) -> str:
     """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 효과 판정이라 조회 기간 전체의 전년을 읽지 않음 /
     센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
 
@@ -619,10 +651,14 @@ def no_yoy_reason(a: Analysis, doc: bool = False) -> str:
     효과 판정의 전년 대비는 사건 앞 비교 기간까지 포함한 조회 기간 전체(status_range)로 내는데, 읽는 자료가
     그 조회 기간뿐이라 전년은 늘 없습니다. 전에는 이때 «내장 데이터에 전년 같은 기간이 없어»라고 해,
     내장 데이터에 전년 같은 달이 있는 사건에서 사실과 달랐음 (2026-11-16).
+
+    gap: 지역이 여럿인 현황에서 한 지역의 까닭을 물을 때, 빈 날이 있는 지역 이름 (없으면 빈 목록).
+    주지 않으면 지금처럼 지역을 더한 값의 까닭 (a.no_yoy_gap).
     """
-    if a.no_yoy_gap:
+    gap = a.no_yoy_gap if gap is None else gap
+    if gap:
         text = msg.STATUS_NO_YOY_GAP_DOC if doc else msg.STATUS_NO_YOY_GAP
-        return text.format(emds=", ".join(a.no_yoy_gap))
+        return text.format(emds=", ".join(gap))
     m = a.manifest
     if m is not None and m.missing:
         text = msg.STATUS_NO_YOY_MISSING_DOC if doc else msg.STATUS_NO_YOY_MISSING
@@ -636,6 +672,11 @@ def no_yoy_reason(a: Analysis, doc: bool = False) -> str:
     return msg.STATUS_NO_YOY_DOC if doc else msg.STATUS_NO_YOY
 
 
+def region_no_yoy(a: Analysis, r: RegionStatus, doc: bool = False) -> str:
+    """지역이 여럿인 현황에서 한 지역의 전년 대비가 없는 까닭 (그 지역의 빈 날이면 그 지역 이름으로)."""
+    return no_yoy_reason(a, doc, gap=[r.emd_nm] if r.no_yoy_gap else [])
+
+
 def limit_lines(a: Analysis, doc: bool = False) -> list[str]:
     """«한계» 구획의 줄 (화면·보고서 공통): 데이터의 한계, 분석하며 남긴 안내, 전년 대비를 못 낸 까닭.
 
@@ -644,6 +685,8 @@ def limit_lines(a: Analysis, doc: bool = False) -> list[str]:
     """
     st = a.status
     no_yoy = [no_yoy_reason(a, doc)] if st is not None and st.total_growth_pct is None else []
+    if not no_yoy:  # 더한 값은 나왔는데 전년 대비가 없는 지역이 있을 때 (지역이 여럿인 현황)
+        no_yoy = [region_no_yoy(a, r, doc) for r in a.regions if r.status.total_growth_pct is None]
     lines = [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes, *no_yoy]
     return list(dict.fromkeys(lines))
 
@@ -779,6 +822,7 @@ def finish(
         synthetic=analysis.synthetic,
         effect=analysis.effect,
         status=analysis.status,
+        regions=analysis.regions,
         anomaly=analysis.anomaly,
         event=analysis.event,
         add_level_figure=add_level_figure,
@@ -792,8 +836,9 @@ def finish(
         errors=analysis.errors,
     )
     payload = build_payload(
-        mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly
-    )
+        mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly,
+        regions=analysis.regions,
+    )  # fmt: skip
     with clock("explain"):
         inp.explanation = explain(client, rules, payload, template_explanation(inp))
     llm_calls = [*(llm_calls or []), *inp.explanation.llm_calls]
@@ -802,8 +847,11 @@ def finish(
     result.explanation = inp.explanation
     if result.written:
         status = analysis.status
+        regions = analysis.regions
         if status is not None and analysis.grade == "R":  # R등급 수준·지수 계열은 기록에도 남기지 않음 (G2)
-            status = status.model_copy(update={"level_series": [], "index_series": []})
+            bare = {"level_series": [], "index_series": []}
+            status = status.model_copy(update=bare)
+            regions = [r.model_copy(update={"status": r.status.model_copy(update=bare)}) for r in regions]
         record = RunRecord(
             run_id=run_id,
             created_at=datetime.now(),
@@ -823,6 +871,7 @@ def finish(
             ingest=analysis.manifest,
             effect=analysis.effect,
             status=status,
+            status_by_region=regions,
             anomaly=analysis.anomaly,
             gate=result.gate,
             llm_calls=llm_calls or [],
@@ -830,8 +879,11 @@ def finish(
             errors=analysis.errors,
         )
         path = runs_dir / run_id / "run.json"
+        dumped = record.model_dump(mode="json")
+        if not regions:  # 지역이 하나인 현황·효과·제주 전체의 기록은 예전과 글자까지 같게
+            del dumped["status_by_region"]
         path.write_text(
-            json.dumps(record.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(dumped, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
             newline="\n",
         )

@@ -118,6 +118,20 @@ class StatusResult(Model):
     base: str
 
 
+class RegionStatus(Model):
+    """지역이 여럿인 현황에서 한 지역의 결과 (지역 하나로 낸 StatusResult 그대로).
+
+    StatusResult는 대상 지역을 더한 값이고, 이것은 지역마다 따로 낸 값입니다 (2026-11-16).
+    """
+
+    emd_cd: str
+    emd_nm: str
+    status: StatusResult
+    no_yoy_gap: bool = False  # 전년 대비를 못 낸 까닭이 이 지역의 빈 날
+    # 보는 기간이 짧을 때 추이 그림에 쓰는 앞 자료까지의 지수. 그림에만 쓰고 기록·LLM으로 내보내지 않습니다
+    wide_index: list[IndexPoint] = Field(default=[], exclude=True)
+
+
 class EmdAnomaly(Model):
     emd_nm: str
     z: float

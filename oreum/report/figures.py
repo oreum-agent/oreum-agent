@@ -28,6 +28,10 @@ DPI = 120
 ACCENT = "#0F6E56"  # 화면 강조색과 같게 (app/views/ui.py ACCENT, 2026-11-06)
 MUTED = "#b8c4c0"
 EVENT = "#f3c969"
+# 지역이 여럿인 현황: 지역마다 선·막대 하나씩 (2026-11-16). 화면의 초록(ACCENT)·회색(MUTED)·노란 띠(EVENT)와
+# 헷갈리지 않는 색 넷 (파랑·주황·보라·먹색). 계획의 지역 수 상한(MAX_TARGETS = 4)과 같은 수
+REGION_COLORS = ["#2F6FB5", "#D1601F", "#7B4FA3", "#3A3D39"]
+Regions = list[tuple[str, list]]  # (지역 이름, 그 지역의 계열)
 
 
 def _font() -> str:
@@ -68,11 +72,11 @@ def _new(title: str):
     return fig, ax
 
 
-def _shade(ax, event: tuple[date, date] | None) -> None:
+def _shade(ax, event: tuple[date, date] | None, ncol: int = 3) -> None:
     if event:
         ax.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0, label="사건 기간")
     if ax.get_legend_handles_labels()[0]:  # 범례는 그림 위 한 줄로 (선을 가리지 않게)
-        ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=9)
+        ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=ncol, frameon=False, fontsize=9)
 
 
 def _date_axis(ax) -> None:
@@ -98,11 +102,13 @@ def _date_axis(ax) -> None:
 def index_figure(
     points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
     synthetic: bool = False, compare: list[IndexPoint] | None = None,
-    view: tuple[date, date] | None = None,
+    view: tuple[date, date] | None = None, regions: Regions | None = None,
 ) -> bytes:  # fmt: skip
     """지수 추이 (y축 눈금 없음). compare가 있으면 비교 지역 평균 지수를 함께 그립니다.
 
     view: 보는 기간보다 길게 그릴 때(짧은 현황) 보는 기간을 띠로 표시. 지수 기준은 그린 기간 평균.
+    regions: 지역이 여럿인 현황. (지역 이름, 그 지역의 지수 계열)마다 선 하나를 그리고 범례에 이름을 답니다.
+    지역마다 자기 평균이 100이라 선의 높낮이는 지역의 크기가 아닙니다 (세로축 이름에 적음).
     """
     fig, ax = _new(title)
     if compare:
@@ -110,18 +116,24 @@ def index_figure(
                 label="비교 지역 평균")  # fmt: skip
     # 점이 적으면 점 표시: 1개월 현황은 점 하나라 선이 안 보이고 축이 몇 년으로 퍼졌음 (2026-11-08)
     marker = "o" if len(points) < 4 or view else None
-    ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6, marker=marker,
-            label="대상 지역" if compare else None)  # fmt: skip
+    if regions:
+        for i, (name, series) in enumerate(regions):
+            ax.plot([p.date for p in series], [p.index for p in series], lw=1.5, marker=marker, label=name,
+                    color=REGION_COLORS[i % len(REGION_COLORS)])  # fmt: skip
+    else:
+        ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6, marker=marker,
+                label="대상 지역" if compare else None)  # fmt: skip
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
     ax.set_yticks([])
-    ax.set_ylabel(f"지수 ({'그린' if view else '조회'} 기간 평균 = 100)", fontsize=9)
+    each = "지역마다 " if regions else ""
+    ax.set_ylabel(f"지수 ({each}{'그린' if view else '조회'} 기간 평균 = 100)", fontsize=9)
     if view:
         ax.axvspan(view[0], view[1], color=EVENT, alpha=0.5, lw=0, label="보는 기간")
     _date_axis(ax)
     if len({p.date for p in points}) == 1:
         d = points[0].date
         ax.set_xlim(d - timedelta(days=45), d + timedelta(days=45))
-    _shade(ax, event)
+    _shade(ax, event, ncol=max(3, len(regions) + 1) if regions else 3)
     return _finish(fig, source, synthetic)
 
 
@@ -176,12 +188,18 @@ MAX_TICKS = 24  # 수준 그림에서 칸마다 눈금을 다는 최대 칸 수 
 
 def level_figure(
     points: list[LevelPoint], title: str, source: str, *, min_cell: int, small_label: str,
-    synthetic: bool = False,
+    synthetic: bool = False, regions: Regions | None = None,
 ) -> tuple[bytes, int | None]:  # fmt: skip
-    """수준 막대. 돌려주는 두 번째 값은 그림에 실제로 그린 칸의 최솟값 (gate의 min_cell_count)."""
+    """수준 막대. 돌려주는 두 번째 값은 그림에 실제로 그린 칸의 최솟값 (gate의 min_cell_count).
+
+    regions: 지역이 여럿인 현황. (지역 이름, 그 지역의 수준 계열)마다 색을 달리해 나란히 그립니다.
+    기준값 미만 칸은 지역마다 따로 판단해 그리지 않습니다 (한 지역일 때와 같은 규칙).
+    """
     fig, ax = _new(title)
     drawn: list[int] = []
-    for i, p in enumerate(points):
+    if regions:
+        drawn = _level_regions(ax, regions, len(points) <= MAX_TICKS, min_cell, small_label)
+    for i, p in enumerate([] if regions else points):
         basis = p.count if p.count is not None else p.value  # 건수가 없으면 값 자체로 (유동인구)
         if basis < min_cell:
             ax.text(i, 0, small_label, rotation=90, fontsize=8, color="#6B6F6A", ha="center", va="bottom")
@@ -194,6 +212,38 @@ def level_figure(
         ticks = [i for i, p in enumerate(points) if i == 0 or p.date.month != points[i - 1].date.month]
         ax.set_xticks(ticks, [points[i].date.strftime("%Y-%m") for i in ticks], rotation=45, fontsize=8)
     return _finish(fig, source, synthetic), min(drawn) if drawn else None
+
+
+def _level_regions(ax, regions: Regions, bars: bool, min_cell: int, small_label: str) -> list[int]:
+    """지역별 수준: 칸이 적으면 지역마다 막대를 나란히, 많으면(일 단위) 지역마다 선으로.
+
+    기준값 미만 칸은 막대·선을 그리지 않고 그 자리에 «10 미만»을 적습니다. 그린 칸의 기준값 목록을 돌려줍니다.
+    """
+    drawn: list[int] = []
+    width = 0.8 / len(regions)
+    for k, (name, series) in enumerate(regions):
+        color = REGION_COLORS[k % len(REGION_COLORS)]
+        shift = (k - (len(regions) - 1) / 2) * width if bars else 0
+        xs: list[float] = []
+        ys: list[float] = []
+        for i, p in enumerate(series):
+            basis = p.count if p.count is not None else p.value  # 건수가 없으면 값 자체로 (유동인구)
+            small = basis < min_cell
+            if small:
+                ax.text(i + shift, 0, small_label, rotation=90, fontsize=8, color=color, ha="center",
+                        va="bottom")  # fmt: skip
+            else:
+                drawn.append(int(basis))
+            if not small or not bars:  # 선은 작은 칸에서 끊기게 빈 값을 넣음
+                xs.append(i + shift)
+                ys.append(float("nan") if small else p.value)
+        if bars:
+            ax.bar(xs, ys, color=color, width=width * 0.9, label=name)
+        else:
+            ax.plot(xs, ys, color=color, lw=1.2, label=name)
+    # 오른쪽 위에: 왼쪽 위에는 큰 값일 때 축의 자릿수 표시(1e10)가 나옴
+    ax.legend(loc="lower right", bbox_to_anchor=(1, 1.0), ncol=len(regions), frameon=False, fontsize=9)
+    return drawn
 
 
 def placebo_figure(
@@ -211,11 +261,29 @@ def placebo_figure(
     return _finish(fig, source, synthetic)
 
 
-def growth_table(rows: list[PctPoint], title: str, source: str, *, synthetic: bool = False) -> bytes:
-    """전년 같은 달 대비 증감률 표 (그림)."""
+SUM_COLUMN = "합친 값"  # 지역별 증감률 표의 마지막 열 (지역을 더한 값, 예전 표의 숫자)
+
+
+def growth_table(
+    rows: list[PctPoint], title: str, source: str, *, synthetic: bool = False, regions: Regions | None = None
+) -> bytes:
+    """전년 같은 달 대비 증감률 표 (그림).
+
+    regions: 지역이 여럿인 현황. 지역마다 한 열, 마지막 열은 지역을 더한 값(rows). 값이 없는 칸은 «-».
+    """
     fig, ax = _new(title)
     ax.axis("off")
-    cells = [[p.date.strftime("%Y-%m"), f"{p.pct:+.1f}%"] for p in rows] or [["-", "-"]]
-    table = ax.table(cellText=cells, colLabels=["월", "전년 같은 달 대비"], loc="center", cellLoc="center")
+    if regions:
+        cols = [*regions, (SUM_COLUMN, rows)]
+        by = [{p.date: p.pct for p in series} for _, series in cols]
+        months = sorted({d for col in by for d in col})
+        cells = [
+            [m.strftime("%Y-%m"), *(f"{col[m]:+.1f}%" if m in col else "-" for col in by)] for m in months
+        ] or [["-"] * (len(cols) + 1)]
+        labels = ["월", *(name for name, _ in cols)]
+    else:
+        cells = [[p.date.strftime("%Y-%m"), f"{p.pct:+.1f}%"] for p in rows] or [["-", "-"]]
+        labels = ["월", "전년 같은 달 대비"]
+    table = ax.table(cellText=cells, colLabels=labels, loc="center", cellLoc="center")
     table.scale(1, 1.3)
     return _finish(fig, source, synthetic)

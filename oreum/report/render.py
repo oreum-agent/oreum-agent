@@ -33,7 +33,7 @@ from oreum.schema.artifacts import (
     TextArtifact,
 )
 from oreum.schema.common import Bundle, Grade
-from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, StatusResult
+from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, RegionStatus, StatusResult
 
 VERDICT_KO = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
 REASON_KO = {
@@ -87,6 +87,8 @@ class ReportInput:
     robust_line: str = ""  # 다르게 해 봐도 같은가 (민감도) 한 줄
     kind: str | None = None  # 계획의 분석 종류 («한눈에 보기»의 방법 줄. 없으면 방법 줄을 내지 않음)
     errors: list[str] = field(default_factory=list)  # 효과를 계산하지 못한 까닭 (Analysis.errors)
+    # 지역이 여럿인 현황의 지역별 결과 (Analysis.regions). 있으면 문장·그림·표를 지역마다 냅니다
+    regions: list[RegionStatus] = field(default_factory=list)
 
 
 @dataclass
@@ -232,11 +234,29 @@ def headline(effect, doc: bool = False) -> str | None:
     return text.format(pct=abs(effect.effect_pct), way=way)
 
 
-def _glance_result(effect, status, anomaly, failed: bool, limits_at: str | None, doc: bool) -> str:
-    """«한눈에 보기»의 결과 줄: 규칙으로 만든 문장 (AI가 쓴 문장은 «결과» 구획 본문에만).
-    효과 판정이면 판정과 결론 문장, 아니면 이례성 문장이나 전년 대비·순위."""
+def region_numbers(r) -> str:
+    """한 지역의 «전년 대비 +2.1%, 43곳 중 6위» (한눈에 보기의 결과 줄). 전년 대비가 없으면 그렇다고 씀."""
     from oreum.report import messages as msg
 
+    s = r.status
+    growth = s.total_growth_pct
+    parts = [msg.GLANCE_REGION_NO_GROWTH if growth is None else msg.GLANCE_REGION_GROWTH.format(pct=growth)]
+    if s.rank is not None:
+        parts.append(msg.GLANCE_STATUS_RANK.format(of=s.rank.of, rank=s.rank.value))
+    return ", ".join(parts)
+
+
+def _glance_result(
+    effect, status, anomaly, failed: bool, limits_at: str | None, doc: bool, regions=()
+) -> str:
+    """«한눈에 보기»의 결과 줄: 규칙으로 만든 문장 (AI가 쓴 문장은 «결과» 구획 본문에만).
+    효과 판정이면 판정과 결론 문장, 아니면 이례성 문장이나 전년 대비·순위.
+    지역이 여럿인 현황(regions)은 지역마다 «애월읍 전년 대비 +2.1%, 43곳 중 6위»를 « / »로 잇습니다."""
+    from oreum.report import messages as msg
+
+    if regions and effect is None and anomaly is None:
+        each = [msg.GLANCE_REGION.format(emd=r.emd_nm, numbers=region_numbers(r)) for r in regions]
+        return msg.GLANCE_REGION_SEP.join(each)
     if effect is not None:
         text = headline(effect, doc)
         if text is None:  # 판단 불가: 까닭은 주의 줄에 (같은 문장을 두 줄에 되풀이하지 않음)
@@ -272,12 +292,14 @@ def glance_lines(
     synthetic: bool = False,
     limits: bool = True,
     doc: bool = False,
+    regions=(),
 ) -> list[tuple[str, str, str | None]]:
     """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거가 있는 구획 이름 («02 근거», 없으면 None).
 
     화면(해요체)과 보고서(doc=True, 합니다체)가 이 함수 하나를 써서 같은 내용을 냅니다. 전에는 따로 만들어
     방법 줄은 보고서에 비교 방식만 있거나(현황은 아예 없음), 결과 줄은 보고서가 AI 문장을 쓰고, 대상 줄은
     꼴이 달랐음 (2026-11-16). limits는 한계 구획이 있는지 (section_numbers와 같은 값).
+    regions는 지역이 여럿인 현황의 지역별 결과 (Analysis.regions): 결과 줄이 지역마다 나옵니다.
     """
     from oreum.report import messages as msg
 
@@ -298,7 +320,7 @@ def glance_lines(
         elif failed:
             how = f"{how}.{msg.GLANCE_HOW_FAILED_DOC if doc else msg.GLANCE_HOW_FAILED}"
         rows.append((msg.GLANCE_HOW, how, at("evidence")))
-    result = _glance_result(effect, status, anomaly, failed, at("limits"), doc)
+    result = _glance_result(effect, status, anomaly, failed, at("limits"), doc, regions)
     rows.append((msg.GLANCE_RESULT, result, at("result")))
     found = _cautions(effect, kind, errors, doc)
     line = caution_line(effect, doc, kind=kind, errors=errors, synthetic=synthetic, limits=limits)
@@ -324,7 +346,9 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
                 nums += [Number(value=k, kind="rank"), Number(value=e.n_placebo + 1, kind="scalar")]
             out.append((text + ".", nums))
     s = inp.status
-    if s is not None:
+    if s is not None and inp.regions:
+        out += _region_texts(inp)
+    elif s is not None:
         if s.total_growth_pct is not None:
             way = "늘었습니다" if s.total_growth_pct >= 0 else "줄었습니다"
             pct = abs(s.total_growth_pct)
@@ -335,6 +359,44 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     a = inp.anomaly
     if a is not None:
         out.append((f"{a.wording} (이례성 z = {a.island_z:.1f}).", [Number(value=a.island_z, kind="z")]))
+    return out
+
+
+def _region_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
+    """지역이 여럿인 현황의 틀 문장: 지역마다 한 문장(전년 대비·순위)을 이은 것과, 지역을 더한 값 한 문장.
+
+    숫자의 종류는 지역이 하나일 때와 같습니다 (증감률 growth, 순위 rank, 견준 곳 수 scalar. 수준 값 없음).
+    """
+    from oreum.report import messages as msg
+
+    def way(pct: float) -> str:
+        return "늘었" if pct >= 0 else "줄었"
+
+    each, nums = [], []
+    for r in inp.regions:
+        g, rank = r.status.total_growth_pct, r.status.rank
+        if g is not None:
+            nums.append(Number(value=abs(g), kind="growth"))
+        if rank is not None:
+            nums += [Number(value=rank.value, kind="rank"), Number(value=rank.of, kind="scalar")]
+        if g is not None and rank is not None:
+            text = msg.REGION_TEXT_BOTH.format(
+                emd=r.emd_nm, pct=abs(g), way=way(g), of=rank.of, rank=rank.value
+            )
+        elif g is not None:
+            text = msg.REGION_TEXT_GROWTH.format(emd=r.emd_nm, pct=abs(g), way=way(g))
+        elif rank is not None:
+            text = msg.REGION_TEXT_RANK.format(emd=r.emd_nm, of=rank.of, rank=rank.value)
+            text += msg.REGION_TEXT_NO_GROWTH
+        else:
+            continue
+        each.append(text)
+    out = [(" ".join(each), nums)] if each else []
+    total = inp.status.total_growth_pct
+    if total is not None:
+        n = len(inp.regions)
+        text = msg.REGIONS_SUM_TEXT.format(n=n, pct=abs(total), way=way(total))
+        out.append((text, [Number(value=n, kind="scalar"), Number(value=abs(total), kind="growth")]))
     return out
 
 
@@ -363,8 +425,12 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     arts: list = []
     notes: list[str] = []
     s = inp.status
+    # 지역이 여럿인 현황: 같은 파일 이름·같은 종류(지수·증감률·수준)로, 지역마다 선·열·막대를 따로 그림.
+    # 반출 점검이 보는 것(그림의 축 종류, 표의 계열 종류, 그린 칸의 최솟값)은 지역이 하나일 때와 같음
+    regs = inp.regions if s is not None else []
     want_level = inp.bundle == "B" or inp.add_level_figure or inp.grade == "O"
     if s is not None and (inp.bundle == "A" or inp.grade == "O"):
+        wide = bool(inp.wide_index)
         pngs["fig_index"] = figures.index_figure(
             inp.wide_index or s.index_series,
             "추이 (지수)",
@@ -373,11 +439,21 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
             synthetic=inp.synthetic,
             compare=inp.compare_index,
             view=inp.view if inp.wide_index else None,
-        )
+            **({"regions": [(r.emd_nm, r.wide_index if wide else r.status.index_series) for r in regs]}
+               if regs else {}),
+        )  # fmt: skip
         arts.append(
             FigureArtifact(id="fig_index", path="figures/fig_index.png", y_axis="index", source_label=src)
         )
-        if s.yoy:
+        if regs and (s.yoy or any(r.status.yoy for r in regs)):
+            by = [(r.emd_nm, r.status.yoy) for r in regs]
+            pngs["tbl_yoy"] = figures.growth_table(
+                s.yoy, "전년 같은 달 대비", src, synthetic=inp.synthetic, regions=by
+            )
+            cols = ["월", *(r.emd_nm for r in regs), figures.SUM_COLUMN]
+            arts.append(TableArtifact(id="tbl_yoy", path="tables/tbl_yoy.png", columns=cols,
+                                      series_kind="growth"))  # fmt: skip
+        elif s.yoy:
             pngs["tbl_yoy"] = figures.growth_table(s.yoy, "전년 같은 달 대비", src, synthetic=inp.synthetic)
             arts.append(TableArtifact(id="tbl_yoy", path="tables/tbl_yoy.png", columns=["월", "증감률"],
                                       series_kind="growth"))  # fmt: skip
@@ -386,13 +462,13 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
         png, drawn_min = figures.level_figure(
             s.level_series, "추이 (수준)", src,
             min_cell=g.min_cell_count, small_label=g.small_cell_label, synthetic=inp.synthetic,
+            **({"regions": [(r.emd_nm, r.status.level_series) for r in regs]} if regs else {}),
         )  # fmt: skip
         pngs["fig_level"] = png
         arts.append(FigureArtifact(id="fig_level", path="figures/fig_level.png", y_axis="level",
                                    source_label=src, min_cell_count=drawn_min))  # fmt: skip
-        hidden = sum(
-            1 for p in s.level_series if (p.count if p.count is not None else p.value) < g.min_cell_count
-        )
+        shown = [p for r in regs for p in r.status.level_series] if regs else s.level_series
+        hidden = sum(1 for p in shown if (p.count if p.count is not None else p.value) < g.min_cell_count)
         if hidden:
             notes.append(
                 f"fig_level: {g.min_cell_count} 미만 칸 {hidden}개를 «{g.small_cell_label}»으로 표시"
@@ -458,6 +534,7 @@ def report_blocks(
         synthetic=inp.synthetic,
         limits=bool(limitations),
         doc=True,
+        regions=inp.regions,
     )
     out += [("h2", msg.GLANCE_TITLE), ("rows", [(label, text) for label, text, _ in lines])]
     nos = section_numbers(inp.effect is not None, bool(limitations))
@@ -472,6 +549,8 @@ def report_blocks(
     robust = [("p", inp.robust_line)] if inp.robust_line else []
     out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
+    if inp.regions and "fig_index" in pngs:  # 지역별 선의 높낮이를 지역의 크기로 읽지 않게
+        out.append(("p", msg.TREND_REGIONS_SIZE_DOC))
     if "evidence" in nos:  # 효과 판정: 화면 «근거»처럼 그림과 «다르게 해 봐도 같은가»
         out += [("h2", head["evidence"]), *robust, *figs]
     else:  # 현황·제주 전체: 화면처럼 «근거» 구획 없이 그림을 «결과» 안에
