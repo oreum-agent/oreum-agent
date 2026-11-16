@@ -1378,3 +1378,83 @@ def test_표와_그림의_영어_도구_단추를_가린다():
     from views import ui
 
     assert '[data-testid="stElementToolbar"] {display: none;}' in ui.CSS
+
+
+# ---------------------------------------------------------------- 영리 체크 (2026-11-16)
+
+
+def _pos_form(at):
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    return at
+
+
+def test_영리를_체크하면_폼으로_세운_계획에_들어가고_센터_데이터면_알린다():
+    at = _pos_form(_start())
+    assert not any("활용 목적" in r.label for r in at.radio)  # 고르나 마나였던 세 가지 선택은 없앰
+    at.checkbox(key="commercial").check()
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.step == "review" and at.session_state.draft.commercial
+    assert "COMMERCIAL_R" in [p.code for p in at.session_state.check.problems]
+    shown = " ".join(x.value for x in [*at.warning, *at.caption, *at.markdown, *at.info])
+    assert "제공기관 협의" in shown  # 계획 확인 화면에 보임
+
+
+def test_영리를_체크하지_않으면_계획에_들어가지_않는다():
+    at = _pos_form(_start())
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert not at.session_state.draft.commercial
+    assert "COMMERCIAL_R" not in [p.code for p in at.session_state.check.problems]
+
+
+def test_계획_고치기를_거쳐도_영리_체크가_계획과_어긋나지_않는다():
+    """체크 값이 계획과 따로 놀면, 다음 단계(계획 확인·재방문 코드)가 사용자가 고른 것과 달라짐."""
+    at = _pos_form(_start())
+    at.checkbox(key="commercial").check()
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert at.session_state.step == "ask" and at.checkbox(key="commercial").value  # 영리 계획 → 체크된 채
+    at.checkbox(key="commercial").uncheck()
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert not at.session_state.draft.commercial
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert not at.checkbox(key="commercial").value  # 비영리 계획 → 체크 풀린 채 (전에는 켜진 채 남았음)
+
+
+def test_영리를_체크하고_AI에_물으면_AI가_빠뜨려도_계획에_들어간다(monkeypatch):
+    """사용자가 직접 고른 값을 AI의 답에 맡기지 않음. AI에는 머리말로 알림."""
+    from types import SimpleNamespace as NS
+
+    plan = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+            "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+            "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    heads = []
+
+    class Fake:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **kw):
+            heads.append(kw["messages"][0]["content"])
+            tool = NS(type="tool_use", id="p1", name="submit_plan", input=plan)
+            return NS(content=[tool], stop_reason="tool_use", usage=NS(input_tokens=1, output_tokens=1))
+
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: Fake())
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at.text_area(key="question").set_value("애월읍 외식업 매출 2026년 상반기 추이")
+    at.checkbox(key="commercial").check()
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert not at.exception and at.session_state.step == "review"
+    assert f"활용 목적: {msg.ASK_COMMERCIAL_AI}" in heads[0]
+    assert at.session_state.draft.commercial  # 가짜 AI는 false로 냈음
+    assert "COMMERCIAL_R" in [p.code for p in at.session_state.check.problems]
+    # 체크하지 않으면 머리말에 활용 목적 줄이 없고, 계획도 AI가 낸 그대로
+    heads.clear()
+    at2 = AppTest.from_file(str(MAIN)).run(timeout=30)
+    at2.text_area(key="question").set_value("애월읍 외식업 매출 2026년 상반기 추이")
+    next(b for b in at2.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert "활용 목적" not in heads[0] and not at2.session_state.draft.commercial

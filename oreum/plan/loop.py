@@ -258,12 +258,16 @@ class PlanSession:
         provider: Provider | None = None,
         extra_check: Callable[[PlanDraft, PlanCheck], PlanCheck] | None = None,
         said_check: bool = True,
+        commercial: bool = False,
     ) -> None:
         """extra_check: plan_check 뒤에 덧붙이는 점검 (인터넷 보충이 꺼졌을 때 pipeline.offline_check).
         said_check: 사용자가 말한 것과 계획을 견주는 점검 (plan.notes.said_problems, 2026-11-08).
         말한 날짜와 다르거나 말하지 않은 지역·행사 날짜를 정했으면 error로 돌려줘 AI가 고치거나 묻게 합니다.
         같은 문제는 한 대화에 한 번만 (사용자가 «응»이라 답해도 다시 막혀 되풀이하지 않게)."""
         self.client, self.rules, self.clock = client, rules, clock
+        # 사용자가 화면에서 «영리 목적»을 체크함: AI가 commercial을 빠뜨려도 계획에는 반드시 넣음
+        # (AI에게는 머리말로 알리지만, 사용자가 직접 고른 값을 AI의 답에 맡기지 않음)
+        self.commercial = commercial
         self.extra_check = extra_check
         self.said_check = said_check
         self.said: list[str] = []  # 사용자가 쓴 글 (가린 질문 + 되묻기 답)
@@ -288,7 +292,7 @@ class PlanSession:
     # ---------------------------------------------------------------- 진입점
 
     def start(self, question: str, purpose: str | None = None) -> LoopResult:
-        """purpose: 활용 목적 (논문·사업계획서 / 현황자료 / 영리). 첫 메시지 머리말에 적습니다."""
+        """purpose: 첫 메시지 머리말의 «활용 목적» (화면에서 영리를 체크했을 때만 줌)."""
         self.question = mask_numbers(question)
         self.said, self.asked = [self.question], []
         self._new_round()
@@ -407,6 +411,8 @@ class PlanSession:
         if name not in ("plan_check", "submit_plan"):
             return f"모르는 도구입니다: {name}", True, False
         try:
+            if self.commercial:
+                args = {**args, "commercial": True}
             draft = draft_from_form(args, self.question)
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")
