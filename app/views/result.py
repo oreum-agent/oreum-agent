@@ -33,6 +33,7 @@ from oreum.pipeline import (
     NotReady,
     analyze,
     finish,
+    no_yoy_reason,
     plan_summary,
     remove_run,
     revisit_plan,
@@ -300,18 +301,6 @@ def _trend_png(a) -> bytes | None:
     return png
 
 
-def _no_yoy_reason(a) -> str:
-    """전년 대비가 없는 까닭: 받지 못한 달 / 센터 파일에 전년 없음 / 빈 날 / 내장 데이터에 전년 없음."""
-    if a.no_yoy_gap:
-        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
-    m = a.manifest
-    if m is not None and m.missing:
-        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
-    if get_spec(a.plan.dataset_ids[0]).source == "center":
-        return msg.STATUS_NO_YOY_CENTER
-    return msg.STATUS_NO_YOY
-
-
 def _tiles(effect, a) -> None:
     """숫자 타일 3개: 얼마나 달라졌나 · 우연일 가능성 · 무엇과 비교했나. 타일마다 아래에 풀이 한 줄."""
     c1, c2, c3 = st.columns(3)
@@ -549,7 +538,7 @@ def _status_card(a) -> list[str]:
             tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
-    reason = [_no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
+    reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
     if not tiles and a.anomaly is None:
         return reason
     with ui.card(msg.CARD_STATUS):

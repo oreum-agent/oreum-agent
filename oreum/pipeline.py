@@ -31,7 +31,7 @@ from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
 from oreum.data import bundle, refs
 from oreum.data.hub import cached_pop, fetch_hub, quota_stop
-from oreum.data.ingest import IngestError, center_panel, expected_months, read_notes
+from oreum.data.ingest import IngestError, center_panel, expected_months, months_text, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
 from oreum.plan.check import center_alternatives
@@ -522,6 +522,21 @@ def analyze(
     return out
 
 
+def no_yoy_reason(a: Analysis) -> str:
+    """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
+
+    화면(현황 카드)과 보고서(한계)가 같은 말을 씁니다. 전에는 화면에만 나와 보고서에서는 말없이 빠졌음.
+    """
+    if a.no_yoy_gap:
+        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
+    m = a.manifest
+    if m is not None and m.missing:
+        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
+    if get_spec(a.plan.dataset_ids[0]).source == "center":
+        return msg.STATUS_NO_YOY_CENTER
+    return msg.STATUS_NO_YOY
+
+
 def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> RevisitPlan:
     """계획 → 재방문 코드 내용. 효과는 사건 길이(일·개월), 현황·도 전체는 조회 기간의 개월 수."""
     if plan.kind in EFFECT_KINDS:
@@ -620,6 +635,8 @@ def finish(
     runs_dir = runs_dir or RUNS_DIR  # 부를 때 읽음 (시험이 RUNS_DIR을 바꾸면 실제 runs에 쓰지 않게)
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
+    st = analysis.status
+    no_yoy = [no_yoy_reason(analysis)] if st is not None and st.total_growth_pct is None else []
     inp = ReportInput(
         run_id=run_id,
         question=analysis.plan.question,
@@ -638,7 +655,7 @@ def finish(
         compare_index=analysis.compare_index,
         summary=plan_summary(analysis.plan),
         robust_line=robust_text(analysis),
-        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes],
+        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes, *no_yoy],
     )
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly
