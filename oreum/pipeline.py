@@ -98,6 +98,7 @@ def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
     return r.start, r.end
 
 
+BJD_MERGED = ("정방동", "천지동")  # 법정동 데이터로는 따로 셀 수 없는 행정동 (서귀동이 네 동에 걸침)
 FEW_POINTS = 4  # 지수 계열의 점이 이보다 적으면 추이 그림에 앞 자료까지 함께 그림
 
 
@@ -461,6 +462,15 @@ def analyze(
         timings=timings,
     )
     codes = _codes(plan)
+    if not plan.targets:
+        # 제주 전체: 자료에 있는 지역만 더함. 전에는 43곳을 모두 찾다가, 41곳뿐인 법정동 데이터(카드·포스)와
+        # 제주시만 있는 데이터에서 KeyError로 멈춰 «예상하지 못한 문제»만 보였음 (2026-11-16 21종 전수 검사)
+        have = set(panel["emd_cd"])
+        absent = [c for c in codes if c not in have]
+        codes = [c for c in codes if c in have]
+        only_bjd = ds.region_level == "bjd" and set(absent) <= {refs.emd_code(n) for n in BJD_MERGED}
+        if absent and not only_bjd:  # 정방동·천지동만 빠진 것은 아래 법정동 안내가 이미 말함
+            out.notes.append(msg.ISLAND_ABSENT.format(n=len(absent), emds=_emd_names(absent), m=len(codes)))
     if panel.attrs.get("hub_note"):
         out.notes.append(panel.attrs["hub_note"])
     if "read" in panel.attrs:  # 센터 CSV를 읽으며 고치거나 뺀 행 (docs/센터_CSV_시험.md)

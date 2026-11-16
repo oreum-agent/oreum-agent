@@ -43,6 +43,19 @@ def status_plan(ds_id: str, months: int = 3):
     return plan, plan_check(plan, R, today=TODAY)
 
 
+def islandwide_plan(ds_id: str, months: int = 1):
+    """그 데이터의 마지막 달까지 months달을 보는 제주 전체(이례성) 계획."""
+    plan, _ = status_plan(ds_id, months)
+    t = plan.targets[0]
+    form = {
+        "kind": "islandwide", "metric_id": plan.metric_id, "dataset_ids": plan.dataset_ids,
+        "period": plan.period, "targets": [], "direction": "two", "commercial": False, "rain_use": False,
+        "period_range": {"start": t.start.isoformat(), "end": t.end.isoformat()},
+    }  # fmt: skip
+    plan = draft_from_form(form, "시험")
+    return plan, plan_check(plan, R, today=TODAY)
+
+
 def write_plan_files(folder: Path, ds_id: str, plan, check, seed: int = 7) -> list[Path]:
     """계획이 받아야 하는 달 중 데이터가 있는 달만 (센터에 없는 달은 만들지 않음).
     판이 나뉜 데이터는 판마다 맡은 달을 그 판 모양으로 씁니다 (expected_months)."""
