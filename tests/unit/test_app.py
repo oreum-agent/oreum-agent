@@ -353,6 +353,33 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert not at.exception
     assert any("«한식» 글자가 든 행만" in m.value for m in at.markdown)
     assert at.session_state.draft.filters[0].contains == "한식" and at.session_state.check.ok
+    # 넣은 뒤에도 펼쳐져 있고 칸은 비어 있음: 닫혀서 둘째 조건·빼기를 하려면 다시 펼쳐야 했음 (2026-11-16)
+    box = next(e for e in at.expander if e.label == msg.FILTER_TITLE)
+    assert box.proto.expanded and at.text_input(key="filter_word").value == ""
+
+
+def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
+    """기본 칸이 소분류인데 예시가 중분류 이름 «한식»이라 한식 18개 중 16개가 빠졌음 (2026-11-16)."""
+    from datetime import date
+
+    from oreum.data.synthetic_center import pos_biz
+
+    at = AppTest.from_file(str(MAIN)).run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2026, 1, 1))
+    at.date_input[1].set_value(date(2026, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    box, word = at.selectbox(key="filter_col"), at.text_input(key="filter_word")
+    assert box.value == "biz_mid_nm"
+    assert any("예: 한식" in o for o in box.options)  # 칸 이름만으로는 무엇이 든 칸인지 알 수 없었음
+    biz = pos_biz()
+    for col, words in msg.FILTER_EXAMPLES.items():  # 예시는 명세 코드표에 실제로 있는 이름
+        assert set(words) <= set(biz[col]), col
+    shown = word.placeholder.removeprefix("예) ")
+    assert shown in set(biz[box.value])  # 칸의 이름 그대로라, 넣으면 그 업종의 소분류가 다 남음
 
 
 # ---------------------------------------------------------------- 전체 점검(2026-11-05)에서 고친 것
@@ -782,9 +809,9 @@ def test_폼에서_데이터를_바꾸면_좁히기를_빼고_알린다(monkeypa
     at.selectbox(key="f_metric").set_value(hub).run(timeout=30)
     at = _resubmit(at)
     assert at.session_state.draft.filters == []
-    assert any("좁히기 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
+    assert any("«일부만 보기» 조건(«한식»)은 뺐어요" in w.value for w in at.warning)
     at.run(timeout=30)  # 한 번만 알림
-    assert not any("좁히기 조건" in w.value for w in at.warning)
+    assert not any("«일부만 보기» 조건" in w.value for w in at.warning)
 
 
 def test_새_AI_질문이면_앞_계획의_기억을_버린다(monkeypatch):
@@ -1054,10 +1081,30 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     folder = str(SYNTHETIC_DIR / "center" / "1-19")
     at = _center_plan_checked(_start())
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    # 가상 CSV를 실제로 읽었는데 «가상 데이터로 미리 보는 중»이라고 나왔음 (2026-11-16)
+    assert [i.value for i in at.info if "가상" in i.value] == [msg.SYNTHETIC_CSV]
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
     at.run(timeout=30)  # 다시 그려져도 남음
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
+
+
+def test_만든_파일_가운데_보고서에만_열기_단추가_있다(monkeypatch):
+    """그림·표·실행 기록까지 줄마다 «열기»가 있었는데 «폴더 열기»와 겹쳤음 (2026-11-16)."""
+    import os
+
+    opened = []
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)  # Linux(CI)에는 없는 함수
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    files = at.session_state.render.files
+    assert len(files) > 2  # 보고서 말고도 그림·기록이 있음
+    opens = [b for b in at.button if b.label == msg.FILE_OPEN]
+    assert len(opens) == 2 and any(b.label == msg.FOLDER_OPEN for b in at.button)  # 보고서 docx와 pdf
+    for i in range(2):  # 누를 때마다 새로 찾음 (앞에서 누른 단추 객체는 눌린 채로 남음)
+        [b for b in at.button if b.label == msg.FILE_OPEN][i].click().run(timeout=30)
+    assert [p.name for p in opened] == ["report.docx", "report.pdf"]
 
 
 def test_올린_파일은_화면마다_따로_보관한다():
