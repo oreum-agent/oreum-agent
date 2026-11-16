@@ -197,6 +197,14 @@ KIND_TEXT = {
     "status": "추이와 전년 대비, 다른 읍면동과 견준 순위를 봐요 (현황)",
     "islandwide": "제주 전체가 예년 같은 기간과 얼마나 달랐는지 봐요. 원인은 말하지 않아요 (이례성)",
 }
+# 보고서 문서의 «방법» 줄 (합니다체). 화면의 KIND_TEXT와 같은 내용
+KIND_TEXT_DOC = {
+    "single": "한 곳에서 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다 (효과 판정)",
+    "multi": "여러 곳을 묶어 사건 뒤에 비교 지역보다 더 달라졌는지 봅니다 (효과 판정)",
+    "staggered": "지역마다 시작한 때가 달라, 시작한 순서대로 비교합니다 (효과 판정)",
+    "status": "추이와 전년 대비, 다른 읍면동과 견준 순위를 봅니다 (현황)",
+    "islandwide": "제주 전체가 예년 같은 기간과 얼마나 달랐는지 봅니다. 원인은 말하지 않습니다 (이례성)",
+}
 CAP_TEXT = {
     "strong": "최대 «근거 강함»까지 나올 수 있어요",
     "weak": "최대 «근거 약함»까지 나올 수 있어요",
@@ -336,6 +344,9 @@ TILE_EFFECT = "비교 지역보다 더 달라진 폭"
 # 판정 카드의 결론 문장 (배지와 같은 말을 되풀이하던 «달라졌다고 볼 근거가 강합니다» 대신, 2026-11-06)
 VERDICT_HEADLINE = "사건 기간에 비교 지역보다 {pct:.1f}% {way}어요."
 VERDICT_HEADLINE_NONE = "사건 기간에 비교 지역보다 {pct:.1f}% {way}지만, 평소에도 이만큼은 흔들려요."
+# 보고서 문서의 «한눈에 보기» 결과 줄 (합니다체). 화면과 같은 규칙 문장
+VERDICT_HEADLINE_DOC = "사건 기간에 비교 지역보다 {pct:.1f}% {way}습니다."
+VERDICT_HEADLINE_NONE_DOC = "사건 기간에 비교 지역보다 {pct:.1f}% {way}지만, 평소에도 이만큼은 흔들립니다."
 TILE_REGIONS_MORE = "{first} 외 {more}곳"
 # 타일 아래에 늘 보이는 풀이 (물음표 풍선에만 있던 설명으로는 숫자가 무엇인지 알 수 없었음, 2026-11-13)
 TILE_EFFECT_NOTE = "사건 직전을 평소로 놓고, 비교 지역보다 얼마나 더 달라졌는지 잰 값이에요 (지표: {metric})."
@@ -397,7 +408,20 @@ RAIN_TEXT = {
 }
 DETAIL = "자세히"
 STATUS_TITLE = "현황"
+# 전년 대비가 없는 까닭 (화면은 해요체, 보고서 «한계»는 _DOC의 합니다체). oreum.pipeline.no_yoy_reason이 고름
 STATUS_NO_YOY = "내장 데이터에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았어요."
+STATUS_NO_YOY_DOC = "내장 데이터에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았습니다."
+# 효과 판정은 사건 앞 비교 기간부터 사건이 든 달까지만 읽음. 전년 대비는 그 조회 기간 전체로 내는데 그 전년은
+# 읽지 않아 늘 없음. 전에는 이때도 «내장 데이터에 전년 같은 기간이 없어»라고 해, 내장 데이터에 전년 같은 달이
+# 있는 사건(2025-10 등)에서 사실과 달랐음 (2026-11-16)
+STATUS_NO_YOY_EFFECT = (
+    "효과 판정은 사건 앞 비교 기간까지 포함한 조회 기간({start} ~ {end})의 자료만 읽어요. "
+    "전년 대비는 이 기간 전체로 내는데, 그 전년 자료는 읽지 않아 전년 대비 증감률은 내지 않았어요."
+)
+STATUS_NO_YOY_EFFECT_DOC = (
+    "효과 판정은 사건 앞 비교 기간까지 포함한 조회 기간({start} ~ {end})의 자료만 읽습니다. "
+    "전년 대비는 이 기간 전체로 내는데, 그 전년 자료는 읽지 않아 전년 대비 증감률은 내지 않았습니다."
+)
 FIGURES_TITLE = "만든 그림 보기"
 LIMITS_TITLE = "한계"
 BUNDLE_TOGGLE = "내보낼 묶음"
@@ -674,11 +698,38 @@ GLANCE_CAUTION = "주의"
 GLANCE_VERDICT = "{verdict}: {text}"
 GLANCE_STATUS_GROWTH = "전년 같은 기간 대비 {pct:+.1f}%"
 GLANCE_STATUS_RANK = "{of}곳 중 {rank}위"
-GLANCE_STATUS_NONE = "보여 줄 숫자가 없어요. 까닭은 아래 한계에 있어요."
-GLANCE_NO_CAUTION = "따로 걸린 것은 없어요. 데이터의 한계는 아래에 있어요."
-GLANCE_NO_CAUTION_DOC = "따로 걸린 것은 없습니다. 데이터의 한계는 아래에 있습니다."  # 보고서 문서용
+# 네 줄은 oreum.report.render.glance_lines 한 곳에서 만들고, 화면은 해요체·보고서 문서는 _DOC의 합니다체를 씀.
+# 전에는 화면과 보고서가 따로 만들어 대상·방법·결과 줄이 서로 달랐음 (2026-11-16)
+GLANCE_STATUS_NONE = "보여 줄 숫자가 없어요. 까닭은 아래 «{section}»에 있어요."
+GLANCE_STATUS_NONE_DOC = "보여 줄 숫자가 없습니다. 까닭은 아래 «{section}»에 있습니다."
+GLANCE_STATUS_NONE_PLAIN = "보여 줄 숫자가 없어요."
+GLANCE_STATUS_NONE_PLAIN_DOC = "보여 줄 숫자가 없습니다."
+# 효과 판정 계획인데 효과를 계산하지 못한 때 (화면에는 빨간 «효과는 판정할 수 없어요» 상자가 따로 뜸).
+# 전에는 방법 줄이 «(효과 판정)»이라고만 하고 주의 줄은 «따로 걸린 것은 없어요»였음 (2026-11-16)
+GLANCE_HOW_FAILED = " 이번에는 효과를 계산하지 못해 현황만 냈어요."
+GLANCE_HOW_FAILED_DOC = " 이번에는 효과를 계산하지 못해 현황만 냈습니다."
+GLANCE_RESULT_FAILED = "효과는 판정하지 못했어요. 현황만 냈어요: {status}"
+GLANCE_RESULT_FAILED_DOC = "효과는 판정하지 못했습니다. 현황만 냈습니다: {status}"
+GLANCE_RESULT_FAILED_NONE = "효과는 판정하지 못했어요. 현황에도 보여 줄 숫자가 없어요."
+GLANCE_RESULT_FAILED_NONE_DOC = "효과는 판정하지 못했습니다. 현황에도 보여 줄 숫자가 없습니다."
+GLANCE_CAUTION_FAILED = "효과를 판정하지 못한 까닭: {why}"
+GLANCE_CAUTION_FAILED_UNKNOWN = "효과를 판정하지 못했어요."
+GLANCE_CAUTION_FAILED_UNKNOWN_DOC = "효과를 판정하지 못했습니다."
+# 판단 불가: 결과 줄은 판정만, 까닭은 주의 줄에 (전에는 주의 줄이 «따로 걸린 것은 없어요»였음, 2026-11-16)
+GLANCE_UNDECIDABLE = "이 데이터로는 판단할 수 없어요."
+GLANCE_UNDECIDABLE_DOC = "이 데이터로는 판단할 수 없습니다."
+GLANCE_CAUTION_UNDECIDABLE = "판단할 수 없는 까닭: {why}"
+# 가상 데이터 결과는 주의 줄 맨 앞에 (전에는 안내 상자가 한눈에 보기 아래에만 있었음, 2026-11-16)
+GLANCE_SYNTHETIC = "가상 데이터로 만든 결과예요. 실제 값이 아니에요."
+GLANCE_SYNTHETIC_DOC = "가상 데이터로 만든 결과입니다. 실제 값이 아닙니다."
+GLANCE_NO_CAUTION = "따로 걸린 것은 없어요."
+GLANCE_NO_CAUTION_DOC = "따로 걸린 것은 없습니다."  # 보고서 문서용
+# 한계 구획이 있을 때만 붙임 (한계가 없는데 «아래에 있어요»라고 했음, 2026-11-16)
+GLANCE_LIMITS_BELOW = " 데이터의 한계는 아래에 있어요."
+GLANCE_LIMITS_BELOW_DOC = " 데이터의 한계는 아래에 있습니다."
 GLANCE_CAUTION_MORE = " (이 밖에 {n}건)"
-# 번호 붙은 구획의 이름. 번호는 화면에 나오는 순서대로 붙임 (현황만 볼 때는 «근거»가 없음). 보고서도 같은 이름
+# 번호 붙은 구획의 이름. 번호는 oreum.report.render.section_numbers 한 곳에서 정해 화면과 보고서가 같음
+# (효과 판정이 없으면 «근거»가 없고, 한계가 없으면 «한계»가 없음)
 SECTION_RESULT = "결과"
 SECTION_EVIDENCE = "근거"
 SECTION_LIMITS = "한계"
@@ -764,10 +815,15 @@ STATUS_RANK_NOTE = "{start}~{end}의 {metric} 합계가 큰 순서로 읍면동 
 STATUS_RANK_LESS = " 전체 {total}곳 가운데 이 기간에 자료가 없거나 빈 날이 있는 {n}곳은 뺐어요."
 STATUS_RANK_NOT_EFFECT = " 지역의 규모를 견준 것이라, 사건의 효과와는 다른 숫자예요."
 STATUS_NO_YOY_MISSING = "받지 못한 달({months})이 있어 전년 대비 증감률을 내지 않았어요."
+STATUS_NO_YOY_MISSING_DOC = "받지 못한 달({months})이 있어 전년 대비 증감률을 내지 않았습니다."
 STATUS_NO_YOY_CENTER = "받은 파일에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았어요."
+STATUS_NO_YOY_CENTER_DOC = "받은 파일에 전년 같은 기간이 없어 전년 대비 증감률은 내지 않았습니다."
 # 전에는 빈 날 때문인데도 «전년 같은 기간이 없어»라고 잘못 알렸음 (2026-11-10)
 STATUS_NO_YOY_GAP = (
     "{emds}의 허브 자료에 이 기간이나 전년 같은 기간의 빈 날이 있어 전년 대비 증감률은 내지 않았어요."
+)
+STATUS_NO_YOY_GAP_DOC = (
+    "{emds}의 허브 자료에 이 기간이나 전년 같은 기간의 빈 날이 있어 전년 대비 증감률은 내지 않았습니다."
 )
 GET_FOLDER_NO_CSV = (
     "이 폴더에서 계획에 맞는 CSV를 찾지 못했어요. 조회표대로 받은 파일이 들어 있는지 확인해 주세요."

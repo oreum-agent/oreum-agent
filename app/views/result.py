@@ -33,27 +33,28 @@ from oreum.pipeline import (
     NotReady,
     analyze,
     finish,
+    limit_lines,
     no_yoy_reason,
     plan_summary,
     remove_run,
     revisit_plan,
     robust_text,
     status_range,
+    target_line,
 )
 from oreum.plan.downloads import download_table, table_rows
 from oreum.report import figures
 from oreum.report import messages as msg
 from oreum.report.render import (
     DOWNGRADE_KO,
-    caution_line,
-    cautions,
     chance_k,
     explain_source_text,
-    limits_for,
+    glance_lines,
     pretrend_level,
+    section_numbers,
 )
 from oreum.report.revisit import encode, format_code
-from oreum.spec import get_spec, load_spec, metric_label, series_name
+from oreum.spec import get_spec, load_spec, metric_label
 
 log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은 «오름 서버» 창에
 ss = st.session_state
@@ -580,81 +581,39 @@ def _status_card(a) -> list[str]:
     return []
 
 
-def _glance_result(a) -> str:
-    """«한눈에 보기»의 결과 줄. 효과 판정이면 판정과 결론 문장, 아니면 이례성 문장이나 전년 대비·순위."""
-    e = a.effect
-    if e is not None:
-        text = _headline(e)
-        if text is None:
-            from oreum.report.render import REASON_KO
-
-            reasons = [REASON_KO[r] for r in e.undecidable_reasons]
-            text = reasons[0] if reasons else msg.VERDICT_BADGE[e.verdict][1]
-        return msg.GLANCE_VERDICT.format(verdict=msg.VERDICT_SHORT[e.verdict], text=text)
-    if a.anomaly is not None:
-        return a.anomaly.wording
-    s, parts = a.status, []
-    if s is not None and s.total_growth_pct is not None:
-        parts.append(msg.GLANCE_STATUS_GROWTH.format(pct=s.total_growth_pct))
-    if s is not None and s.rank is not None:
-        parts.append(msg.GLANCE_STATUS_RANK.format(of=s.rank.of, rank=s.rank.value))
-    return ", ".join(parts) or msg.GLANCE_STATUS_NONE
-
-
 def _sections(a) -> dict[str, int]:
-    """구획 번호. 효과 판정이 없으면(현황·제주 전체) «근거» 구획이 없어 번호를 당깁니다."""
-    names = ["result", "evidence", "limits", "take"] if a.effect is not None else ["result", "limits", "take"]
-    return {name: i for i, name in enumerate(names, 1)}
+    """구획 번호. 보고서와 같은 함수(section_numbers)로 정해 화면과 보고서의 번호가 어긋나지 않습니다.
+    효과 판정이 없으면(현황·제주 전체) «근거»가 없고, 한계 줄이 없으면 «한계»가 없어 번호를 당깁니다."""
+    return section_numbers(a.effect is not None, bool(limit_lines(a)))
 
 
-def glance_rows(a, nos: dict[str, int]) -> list[tuple[str, str, str | None]]:
-    """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거 구획 이름. 결과 화면과 소개 화면 예시가 같이 씀.
+def glance_rows(a) -> list[tuple[str, str, str | None]]:
+    """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거 구획 이름.
 
     결론 문장 «사건 기간에 비교 지역보다 N% 많았습니다»에는 지역·지표·날짜가 없어, 앞 화면(계획 확인)을
     지나온 뒤에는 무엇이 많았다는 것인지 읽히지 않았음 (2026-11-13 사용자 제보).
     줄마다 끝에 그 말의 근거가 있는 구획 이름을 붙입니다 (2026-11-15).
+    보고서의 «한눈에 보기» 표와 같은 함수(glance_lines)로 만들어 두 곳의 말이 어긋나지 않습니다 (2026-11-16).
     """
-    plan = a.plan
-    effect = plan.kind in EFFECT_KINDS
-    spans = {(t.start, t.end) for t in plan.targets}
-    if len(spans) == 1:
-        start, end = next(iter(spans))
-        when = f"{start} ~ {end}"
-    elif spans:
-        when = ", ".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in plan.targets)
-    else:
-        when = f"{plan.fetch_range.start} ~ {plan.fetch_range.end}"
-    where = ", ".join(dict.fromkeys(t.emd_nm for t in plan.targets)) or msg.FORM_ISLAND
-    ds = get_spec(plan.dataset_ids[0])
-    what = f"{series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
-    label = msg.CARD_PLAN_WHEN_EFFECT if effect else msg.CARD_PLAN_WHEN_STATUS
-
-    def at(name: str, title: str) -> str | None:
-        return msg.SECTION_LABEL.format(no=nos[name], name=title) if name in nos else None
-
-    how = msg.KIND_TEXT[plan.kind]
-    if a.effect is not None:
-        how = f"{how}. {msg.CHECK_LINE_ROUTE[a.effect.route]}"
-    flagged = bool(cautions(a.effect))
-    return [
-        (msg.GLANCE_TARGET, msg.ASKED_LINE.format(where=where, what=what, label=label, when=when), None),
-        (msg.GLANCE_HOW, how, at("evidence", msg.SECTION_EVIDENCE)),
-        (msg.GLANCE_RESULT, _glance_result(a), at("result", msg.SECTION_RESULT)),
-        (
-            msg.GLANCE_CAUTION,
-            caution_line(a.effect),
-            at("evidence", msg.SECTION_EVIDENCE) if flagged else at("limits", msg.SECTION_LIMITS),
-        ),
-    ]
+    return glance_lines(
+        target=target_line(a.plan),
+        kind=a.plan.kind,
+        effect=a.effect,
+        status=a.status,
+        anomaly=a.anomaly,
+        errors=a.errors,
+        synthetic=a.synthetic,
+        limits=bool(limit_lines(a)),
+    )
 
 
-def _asked(a, rules, nos: dict[str, int]) -> None:
+def _asked(a, rules) -> None:
     """«무엇을 분석했나»: 질문과 «한눈에 보기». 결과 화면 맨 위. «사건»이 무엇인지도 여기서."""
     plan = a.plan
     shown = plan_summary(plan) if plan.question.startswith("(") else plan.question
     st.markdown(f'<p class="or-card-title">{escape(msg.CARD_ASKED)}</p>', unsafe_allow_html=True)
     st.markdown(f"**«{msg.plain(shown)}»**")
-    ui.glance(msg.GLANCE_TITLE, glance_rows(a, nos))
+    ui.glance(msg.GLANCE_TITLE, glance_rows(a))
     if plan.kind in EFFECT_KINDS:
         st.caption(msg.ASKED_EVENT)
 
@@ -663,9 +622,9 @@ def result_view(rules) -> None:
     a = ss.analysis
     _back_button("back_result")
     nos = _sections(a)
-    _asked(a, rules, nos)
-    if a.synthetic:
+    if a.synthetic:  # 한눈에 보기보다 위에: 아래 숫자가 실제 값이 아님을 먼저 (2026-11-16)
         ui.note(msg.SYNTHETIC_CSV if a.synthetic_csv else msg.SYNTHETIC_ON)
+    _asked(a, rules)
     for err in a.errors:  # 효과 계산의 오류만 들어옴. 현황은 이어서 나옴
         st.error(msg.problem(err, msg.EFFECT_FAIL_TITLE))
     if a.effect is not None:
@@ -674,11 +633,12 @@ def result_view(rules) -> None:
         ui.section(nos["result"], msg.SECTION_RESULT)
         _explain_card()
         _trend_card(a)
-    extra = _status_card(a)
-    ui.section(nos["limits"], msg.SECTION_LIMITS)
-    with st.expander(msg.CARD_LIMITS):
-        for line in [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes, *extra]:
-            st.caption(msg.md(line))
+    _status_card(a)
+    if "limits" in nos:  # 한계 줄이 없으면 빈 구획·빈 펼치기를 내지 않음. 줄은 보고서 «한계»와 같은 목록
+        ui.section(nos["limits"], msg.SECTION_LIMITS)
+        with st.expander(msg.CARD_LIMITS):
+            for line in limit_lines(a):
+                st.caption(msg.md(line))
 
     ui.section(nos["take"], msg.SECTION_TAKE)
     with ui.card(msg.CARD_REPORT):

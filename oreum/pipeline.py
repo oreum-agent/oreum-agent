@@ -609,19 +609,43 @@ def analyze(
     return out
 
 
-def no_yoy_reason(a: Analysis) -> str:
-    """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
+def no_yoy_reason(a: Analysis, doc: bool = False) -> str:
+    """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 효과 판정이라 조회 기간 전체의 전년을 읽지 않음 /
+    센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
 
-    화면(현황 카드)과 보고서(한계)가 같은 말을 씁니다. 전에는 화면에만 나와 보고서에서는 말없이 빠졌음.
+    화면(현황 카드·한계)과 보고서(한계)가 같은 말을 씁니다. 전에는 화면에만 나와 보고서에서는 말없이 빠졌음.
+    doc=True는 보고서 문서용 (합니다체). 화면은 해요체.
+
+    효과 판정의 전년 대비는 사건 앞 비교 기간까지 포함한 조회 기간 전체(status_range)로 내는데, 읽는 자료가
+    그 조회 기간뿐이라 전년은 늘 없습니다. 전에는 이때 «내장 데이터에 전년 같은 기간이 없어»라고 해,
+    내장 데이터에 전년 같은 달이 있는 사건에서 사실과 달랐음 (2026-11-16).
     """
     if a.no_yoy_gap:
-        return msg.STATUS_NO_YOY_GAP.format(emds=", ".join(a.no_yoy_gap))
+        text = msg.STATUS_NO_YOY_GAP_DOC if doc else msg.STATUS_NO_YOY_GAP
+        return text.format(emds=", ".join(a.no_yoy_gap))
     m = a.manifest
     if m is not None and m.missing:
-        return msg.STATUS_NO_YOY_MISSING.format(months=", ".join(months_text(m.missing)))
+        text = msg.STATUS_NO_YOY_MISSING_DOC if doc else msg.STATUS_NO_YOY_MISSING
+        return text.format(months=", ".join(months_text(m.missing)))
+    if a.plan.kind in EFFECT_KINDS:
+        start, end = status_range(a.plan, a.check)
+        text = msg.STATUS_NO_YOY_EFFECT_DOC if doc else msg.STATUS_NO_YOY_EFFECT
+        return text.format(start=start, end=end)
     if get_spec(a.plan.dataset_ids[0]).source == "center":
-        return msg.STATUS_NO_YOY_CENTER
-    return msg.STATUS_NO_YOY
+        return msg.STATUS_NO_YOY_CENTER_DOC if doc else msg.STATUS_NO_YOY_CENTER
+    return msg.STATUS_NO_YOY_DOC if doc else msg.STATUS_NO_YOY
+
+
+def limit_lines(a: Analysis, doc: bool = False) -> list[str]:
+    """«한계» 구획의 줄 (화면·보고서 공통): 데이터의 한계, 분석하며 남긴 안내, 전년 대비를 못 낸 까닭.
+
+    화면과 보고서가 같은 목록을 써야 한계 구획이 있는지(구획 번호)가 서로 같습니다. 비면 한계 구획이 없습니다.
+    doc=True는 보고서 문서용 (합니다체).
+    """
+    st = a.status
+    no_yoy = [no_yoy_reason(a, doc)] if st is not None and st.total_growth_pct is None else []
+    lines = [*limits_for(a.plan.dataset_ids[0], a.plan.kind), *a.notes, *no_yoy]
+    return list(dict.fromkeys(lines))
 
 
 def revisit_plan(plan: PlanDraft, rules: Rules, bundle_choice: Bundle = "A") -> RevisitPlan:
@@ -696,6 +720,27 @@ def plan_summary(plan: PlanDraft) -> str:
     return f"{where} · {series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
 
 
+def target_line(plan: PlanDraft) -> str:
+    """«한눈에 보기»의 대상 줄: «대정읍, 읍면동 단위 내국인 유동인구 방문인구, 사건 기간 2024-11-28 ~ …».
+
+    화면과 보고서가 같은 줄을 씁니다. 전에는 보고서만 plan_summary의 «대정읍 2024-11-28~2024-12-01 · …»
+    꼴이었음 (2026-11-16).
+    """
+    spans = {(t.start, t.end) for t in plan.targets}
+    if len(spans) == 1:
+        start, end = next(iter(spans))
+        when = f"{start} ~ {end}"
+    elif spans:
+        when = ", ".join(f"{t.emd_nm} {t.start} ~ {t.end}" for t in plan.targets)
+    else:
+        when = f"{plan.fetch_range.start} ~ {plan.fetch_range.end}"
+    where = ", ".join(dict.fromkeys(t.emd_nm for t in plan.targets)) or msg.FORM_ISLAND
+    ds = get_spec(plan.dataset_ids[0])
+    what = f"{series_name(ds)} {metric_label(ds.id, plan.metric_id)}"
+    label = msg.CARD_PLAN_WHEN_EFFECT if plan.kind in EFFECT_KINDS else msg.CARD_PLAN_WHEN_STATUS
+    return msg.ASKED_LINE.format(where=where, what=what, label=label, when=when)
+
+
 def _months(a: date, b: date) -> int:
     return (pd.Period(b, "M") - pd.Period(a, "M")).n + 1
 
@@ -722,8 +767,6 @@ def finish(
     runs_dir = runs_dir or RUNS_DIR  # 부를 때 읽음 (시험이 RUNS_DIR을 바꾸면 실제 runs에 쓰지 않게)
     run_id = run_id or datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
     code = encode(revisit_plan(analysis.plan, rules, bundle_choice))
-    st = analysis.status
-    no_yoy = [no_yoy_reason(analysis)] if st is not None and st.total_growth_pct is None else []
     inp = ReportInput(
         run_id=run_id,
         question=analysis.plan.question,
@@ -742,9 +785,11 @@ def finish(
         compare_index=analysis.compare_index,
         wide_index=analysis.wide_index,
         view=analysis.view,
-        summary=plan_summary(analysis.plan),
+        summary=target_line(analysis.plan),
         robust_line=robust_text(analysis),
-        limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes, *no_yoy],
+        limits=limit_lines(analysis, doc=True),
+        kind=analysis.plan.kind,
+        errors=analysis.errors,
     )
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly
