@@ -5,10 +5,13 @@ HTML을 직접 쓰는 곳은 여기뿐입니다. 사용자가 적은 글은 모�
 
 from __future__ import annotations
 
+import base64
 import re
 import time
 from contextlib import contextmanager
+from functools import lru_cache
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
@@ -55,8 +58,9 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 .stButton button[kind="tertiary"]:hover {border-color: #0F6E56; color: #0F6E56;}
 [data-testid="stSidebar"] h3 {font-size: 0.95rem; color: #5F635F;}
 .or-head {display: flex; align-items: center; gap: 12px; margin-bottom: 0.4rem;}
-.or-logo {width: 40px; height: 40px; border-radius: 10px; background: #0F6E56;
-          display: flex; align-items: center; justify-content: center;}
+.or-logo {width: 40px; height: 40px; border-radius: 10px; background: #FFFFFF; border: 1px solid #DEDCD3;
+          display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none;}
+.or-logo img {width: 86%; height: 86%; object-fit: contain; display: block;}
 .or-title {font-size: 1.5rem; font-weight: 600; line-height: 1.2; margin: 0;}
 .or-sub {font-size: 0.85rem; color: #5F635F; margin: 0;}
 .or-steps {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
@@ -272,12 +276,19 @@ def help_dialog(about: str = "") -> None:
         st.rerun()
 
 
+LOGO = Path(__file__).resolve().parents[1] / "static" / "oreum-logo.png"
+
+
+@lru_cache(maxsize=1)
+def logo_src() -> str:
+    """로고 그림(제주데이터허브의 고래 심볼, 2026-11-17 사용자 결정)을 글자로 바꾼 주소.
+    주소(app/static/…)로 걸지 않고 화면 글 안에 넣음: 첫 화면부터 보이고, 정적 파일 경로에 기대지 않게."""
+    return "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode("ascii")
+
+
 def brand() -> str:
     """로고 칸 + 이름 + 부제 (HTML 조각). 머리글과 소개 화면이 같이 씀."""
-    logo = (
-        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E1F5EE" stroke-width="2" '
-        'stroke-linejoin="round"><path d="M2 19 L9 8 L13 14 L16 10 L22 19 Z"/></svg>'
-    )
+    logo = f'<img src="{logo_src()}" alt="">'
     return (
         f'<div class="or-logo">{logo}</div><div>'
         f'<p class="or-title">{escape(msg.APP_TITLE)}</p>'
