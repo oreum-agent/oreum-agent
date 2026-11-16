@@ -7,7 +7,7 @@ body:not(:has(.or-ready))::before {
   content: "오름 화면을 불러오고 있습니다…";
   position: fixed; inset: 0; z-index: 2147483000;
   display: flex; align-items: center; justify-content: center;
-  background: #FFFFFF; color: #1F2321;
+  background: #FAF9F5; color: #1F2321;
   font: 600 18px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   animation: or-first-load 0s 90s forwards;
 }
