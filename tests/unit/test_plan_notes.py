@@ -33,6 +33,54 @@ def test_기간_없는_현황은_잡은_기간을_알린다():
     assert len(got) == 1 and "기간을 말씀하지 않으셔서 이렇게 잡았어요: 2025-11-01 ~ 2026-10-31." in got[0]
 
 
+def test_코드가_자료가_있는_최근_기간으로_당겼으면_그렇게_알린다():
+    """기간을 말하지 않은 현황 계획이 자료 끝을 넘어 코드가 당긴 경우 (oreum.plan.loop, 2026-11-16)."""
+    from datetime import date
+
+    d = _draft(targets=(("대륜동", "2025-09-01", "2026-08-31"),))
+    moved = (date(2025, 9, 1), date(2026, 8, 31))
+    got = [n.text for n in plan_notes(d, "대륜동 방문객 요즘 어때요", moved=moved) if n.level == "warn"]
+    want = "기간을 말씀하지 않아 자료가 있는 최근 12개월(2025-09-01 ~ 2026-08-31)로 봤어요."
+    assert len(got) == 1 and got[0].startswith(want)
+    # 확인 화면에서 기간을 바꿨으면(당긴 기간과 다르면) 전처럼 «이렇게 잡았어요»
+    other = _draft(targets=(("대륜동", "2025-01-01", "2025-06-30"),))
+    got = [n.text for n in plan_notes(other, "대륜동 방문객 요즘 어때요", moved=moved)]
+    assert any("이렇게 잡았어요: 2025-01-01 ~ 2025-06-30." in t for t in got)
+    # 달로 떨어지지 않는 기간은 날 수로
+    days = (date(2026, 8, 1), date(2026, 8, 20))
+    d = _draft(targets=(("대륜동", "2026-08-01", "2026-08-20"),))
+    got = [n.text for n in plan_notes(d, "대륜동 방문객 요즘 어때요", moved=days)]
+    assert any("자료가 있는 최근 20일(2026-08-01 ~ 2026-08-20)로 봤어요." in t for t in got)
+
+
+def test_되묻기에서_주제가_바뀐_계획은_처음_질문과_다른_것을_분석한다고_알린다():
+    from oreum.plan.notes import changed_question, split_changed, stale_words
+
+    first, answer = "들불축제 때 사람 얼마나 왔어요", "2025년 방어축제(대정읍) 때 방문객 보기"
+    q = changed_question(first, answer)
+    assert split_changed(q) == (first, answer) and split_changed(first) == (first, None)
+    assert stale_words(q) == ["들불축제"] and stale_words(first) == []
+    assert stale_words(changed_question("애월읍 축제 효과", "대정읍으로")) == ["애월읍"]
+
+    targets = (("대정읍", "2025-11-20", "2025-11-23"),)
+    d = _draft(kind="single", targets=targets, question=q)
+    said = f"{first} {answer}"
+    got = [n.text for n in plan_notes(d, said, "어느 축제인가요?") if n.level == "warn"]
+    assert "처음 질문과 다른 것을 분석해요: 대정읍, 2025-11-20 ~ 2025-11-23. 맞는지 확인해 주세요." in got
+    same = _draft(kind="single", targets=targets, question=first)
+    assert not any("처음 질문과 다른" in n.text for n in plan_notes(same, said))
+
+
+def test_바뀐_질문_글에는_주제를_말한_답_하나만_붙인다():
+    """되묻기 답을 모두 붙여 보고서 제목이 «… (되묻기에서 바꿈: 2025년이요 / 잘 모르겠어요 / …)»였음."""
+    from oreum.plan.notes import topic_answer
+
+    answers = ["2025년이요", "잘 모르겠어요", "그럼 2025년 방어축제(대정읍) 때 방문객으로 바꿔서 봐 주세요",
+               "2025.11.20~2025.11.23 (행사표에 있는 날짜)"]  # fmt: skip
+    assert topic_answer(answers) == answers[2]
+    assert topic_answer(["2025년이요", "네"]) == "2025년이요 / 네"  # 주제를 말한 답이 없으면 모두
+
+
 @pytest.mark.parametrize(
     "said",
     ["애월읍 방문객 2024년 추이", "애월읍 방문객 작년 하반기", "애월 방문객 최근 6개월",

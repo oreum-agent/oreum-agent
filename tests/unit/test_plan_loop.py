@@ -91,6 +91,63 @@ def test_되묻기에서_멈추고_답을_받아_이어_간다():
     assert last_user[0]["type"] == "tool_result" and "2024년" in last_user[0]["content"]
 
 
+BANGEO_25 = {**PLAN, "targets": [{"emd_nm": "대정읍", "start": "2025-11-20", "end": "2025-11-23"}]}
+
+
+@pytest.mark.parametrize(
+    ("first", "answer", "plan", "changed"),
+    [
+        # 실측: 들불축제를 물었는데 되묻기에서 방어축제를 고름 → 보고서 제목·AI 설명은 들불축제였음
+        ("들불축제 때 사람 얼마나 왔어요", "2025년 방어축제(대정읍) 때 방문객 보기", BANGEO_25, True),
+        ("애월읍 축제 효과", "대정읍 2025.11.20~11.23으로 보기", BANGEO_25, True),  # 지역이 바뀜
+        ("한림읍 방어축제 효과", "2025년", BANGEO_25, True),  # 말한 지역이 계획에 없음
+        # 처음 질문에 없던 것을 답에서 정한 것은 바뀐 것이 아님
+        ("방어축제 효과 있었어?", "2025년", BANGEO_25, False),
+        ("축제 효과 있었어?", "대정읍 방어축제 2025년", BANGEO_25, False),
+        ("대정읍 방어축제 효과", "2025.11.20~11.23", BANGEO_25, False),
+        (
+            "사람들이 오라고 한 중앙로 행사 효과",
+            "대정읍 2025년",
+            BANGEO_25,
+            False,
+        ),  # 지역 아님
+    ],
+)
+def test_되묻기에서_주제가_바뀌면_계획의_질문에_답을_붙인다(first, answer, plan, changed):
+    client = FakeClient(reply(use("ask_user", {"question": "어느 것인가요?", "options": []})),
+                        reply(use("submit_plan", plan)))  # fmt: skip
+    s = session(client)
+    s.start(first)
+    res = s.answer(answer)
+    assert res.status == "submitted"
+    want = f"{first} (되묻기에서 바꿈: {answer})" if changed else first
+    assert res.draft.question == want
+
+
+def test_업종_표에_없는_거르기_말은_AI가_고쳐서_다시_낸다():
+    """«카페»를 중분류로 거르면 0행. 점검이 소분류 «커피전문점»을 알려 AI가 고침 (2026-11-16)."""
+    pos = {
+        **PLAN, "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+        "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],
+        "filters": [{"column": "biz_mid_nm", "contains": "카페"}],
+    }  # fmt: skip
+    good = {**pos, "filters": [{"column": "biz_small_nm", "contains": "커피전문점"}]}
+    client = FakeClient(reply(use("submit_plan", pos)), reply(use("submit_plan", good, 1)))
+    res = session(client).start("애월읍 카페 매출 2025년 상반기")
+    assert res.status == "submitted" and len(res.revisions) == 1 and res.revisions[0].problem == "FILTER_WORD"
+    told = client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "«커피전문점»" in told and "biz_small_nm" in told
+    assert res.draft.filters[0].contains == "커피전문점"
+
+
+def test_AI_머리말의_포스_기간은_끝_달까지로_나간다():
+    """전에는 «2018-11~»(지금도 갱신)로 나가 AI가 센터에 없는 2025-11~2026-10을 요구했음 (2026-11-16)."""
+    from oreum.plan.loop import center_periods
+
+    pos = [line for line in center_periods() if "포스" in line]
+    assert len(pos) == 3 and all(line.endswith("월: 2018-11~2025-10") for line in pos), pos
+
+
 def test_점검에_걸리면_고쳐서_다시_낸다():
     client = FakeClient(
         reply(use("plan_check", BAD)),
@@ -248,6 +305,205 @@ def test_폼_입력_변환():
     ],
 )
 def test_숫자_가리기(text, expect):
+    assert mask_numbers(text) == expect
+
+
+# ---------------------------------------------------------------- 비 확인은 코드가 켬 (2026-11-16)
+# 실제 AI가 세운 효과 계획 11건 중 6건이 rain_use=false로 와서 판정 상한이 «약함»으로 내려갔음
+# (효과 39.7%, 40번 중 1번꼴인 계획이 «근거 약함»). 폼이 기본으로 켜는 것과 같은 조건으로 코드가 켭니다.
+NO_RAIN = {**PLAN, "rain_use": False}
+MONTHLY = {
+    **NO_RAIN, "metric_id": "card_amt", "dataset_ids": ["center:1-07"], "period": "M",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-11-01", "end": "2024-11-30"}],
+}  # fmt: skip
+STATUS_D = {
+    **NO_RAIN,
+    "kind": "status",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-01-01", "end": "2024-06-30"}],
+}
+MULTI = {
+    **NO_RAIN, "kind": "multi",
+    "targets": [{"emd_nm": n, "start": "2024-11-28", "end": "2024-12-01"} for n in ("대정읍", "안덕면")],
+}  # fmt: skip
+ISLAND = {**NO_RAIN, "kind": "islandwide", "targets": [],
+          "period_range": {"start": "2024-07-01", "end": "2024-08-31"}}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("plan", "on"),
+    [(NO_RAIN, True), (MULTI, True), (PLAN, True), (MONTHLY, False), (STATUS_D, False), (ISLAND, False)],
+)
+def test_AI가_비_확인을_빼도_일_단위_효과_계획이면_코드가_켠다(plan, on):
+    res = session(FakeClient(reply(use("submit_plan", plan)))).start("2024.11.28~12.1 대정읍 방어축제 효과")
+    assert res.draft is not None and res.draft.rain.use is on
+    assert res.draft.rain.source == ("kma_asos" if on else "none")
+    if on:  # 켜지면 «강수 자료 없음» 주의가 없고 상한이 내려가지 않음
+        assert res.status == "submitted" and res.check.expected.cap == "strong"
+        assert "RAIN_MISSING" not in {p.code for p in res.check.problems}
+
+
+def test_내장_강수_자료가_없으면_켜지_않고_기간을_못_덮으면_주의가_뜬다(monkeypatch):
+    from oreum.data import bundle
+
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: None)
+    res = session(FakeClient(reply(use("submit_plan", NO_RAIN)))).start("대정읍 방어축제 효과")
+    assert not res.draft.rain.use and res.check.expected.cap == "weak"
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: (date(2025, 1, 1), date(2025, 12, 31)))
+    res = session(FakeClient(reply(use("submit_plan", NO_RAIN)))).start("대정읍 방어축제 효과")
+    rain = [p for p in res.check.problems if p.code == "RAIN_MISSING"]
+    assert res.draft.rain.use and rain and "덮지 않아" in rain[0].detail and res.check.expected.cap == "weak"
+
+
+def test_폼과_AI_계획이_같은_함수로_비_확인_기본값을_정한다(monkeypatch):
+    from oreum.data import bundle
+    from oreum.plan.form import rain_default
+
+    assert rain_default("D") and not rain_default("M")
+    monkeypatch.setattr(bundle, "rain_coverage", lambda: None)
+    assert not rain_default("D")
+
+
+# ---------------------------------------------------------------- 기간 없는 현황은 자료가 있는 최근 기간으로
+# 프롬프트의 기본값(오늘 기준 지난달까지 최근 12개월)이 내장 자료(2026-08-31까지) 밖이라, 기간을 말하지
+# 않은 현황 질문마다 «자료가 8월까지라 볼 수 없습니다. 어떻게 할까요?»라고 되물었음 (2026-11-16).
+def _status(ds, metric, period, start, end, kind="status"):
+    return {
+        "kind": kind, "metric_id": metric, "dataset_ids": [ds], "period": period,
+        "targets": [{"emd_nm": "애월읍", "start": start, "end": end}], "period_range": None,
+        "direction": "two", "commercial": False, "rain_use": False, "filters": [],
+    }  # fmt: skip
+
+
+RECENT = _status("hub:583", "pop_visit", "D", "2025-11-01", "2026-10-31")
+BUILTIN = (date(2023, 7, 1), date(2026, 8, 31))
+ASK_AGAIN = reply(use("ask_user", {"question": "?", "options": []}))  # 고칠 것을 본 가짜 AI가 되묻는 답
+
+
+def _offline_session(client, **kw):
+    from oreum.pipeline import offline_check
+
+    kw.setdefault("hub_coverage", BUILTIN)
+    return PlanSession(client, R, today=date(2026, 11, 16), extra_check=offline_check(R), offline=True, **kw)
+
+
+def test_기간을_말하지_않은_현황은_자료가_있는_최근_12개월로_당겨_통과한다():
+    client = FakeClient(reply(use("plan_check", RECENT)), reply(use("submit_plan", RECENT, 1)))
+    res = _offline_session(client).start("애월읍 방문객 요즘 어때")
+    assert res.status == "submitted" and res.check.ok and not res.revisions
+    t = res.draft.targets[0]
+    assert (t.start, t.end) == (date(2025, 9, 1), date(2026, 8, 31)) == res.moved
+    # 점검만 할 때는 AI에게도 옮겼다고 알림 (같은 계획을 그대로 제출하면 됨)
+    told = client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "2025-09-01" in told and "period_moved" in told
+    assert any("2025-09-01" in line for line in res.log)
+
+
+@pytest.mark.parametrize(
+    "question", ["애월읍 방문객 2025년 11월부터 2026년 10월까지", "애월읍 방문객 최근 12개월"]
+)
+def test_기간을_말했으면_당기지_않고_전처럼_고칠_것으로_돌려준다(question):
+    client = FakeClient(reply(use("submit_plan", RECENT)), ASK_AGAIN)
+    res = _offline_session(client).start(question)
+    assert res.status == "ask_user" and res.moved is None
+    assert "HUB_OFFLINE" in {p.code for p in res.check.problems}
+
+
+def test_되묻기에서_기간을_확인받았으면_당기지_않는다():
+    ask = {"question": "2025년 11월~2026년 10월로 볼까요?", "options": ["네"]}
+    client = FakeClient(
+        reply(use("ask_user", ask)),
+        reply(use("submit_plan", RECENT)),
+        reply(use("ask_user", {"question": "?", "options": []}, 1)),
+    )
+    s = _offline_session(client)
+    s.start("애월읍 방문객 요즘 어때")
+    res = s.answer("네")
+    assert res.moved is None and not res.check.ok
+
+
+def test_센터_데이터는_명세의_끝_달까지로_당긴다():
+    plan = _status("center:1-01", "card_amt", "M", "2025-11-01", "2026-10-31")  # 명세의 끝 달 2018-12
+    res = _offline_session(FakeClient(reply(use("submit_plan", plan)))).start("애월읍 카드 매출 어때")
+    t = res.draft.targets[0]
+    assert res.status == "submitted" and (t.start, t.end) == (date(2018, 1, 1), date(2018, 12, 31))
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        _status("hub:583", "pop_visit", "D", "2026-10-01", "2026-10-04", kind="single"),  # 효과 계획
+        {**RECENT, "kind": "islandwide", "targets": [],
+         "period_range": {"start": "2026-09-01", "end": "2026-10-31"}},  # 제주 전체
+        _status("center:1-08", "card_amt", "M", "2025-11-01", "2026-10-31"),  # 끝 달을 모르는 센터 데이터
+        _status("hub:583", "pop_visit", "D", "2025-01-01", "2025-06-30"),  # 자료 안의 기간
+    ],
+)  # fmt: skip
+def test_효과_제주_전체_끝을_모르는_데이터_자료_안의_기간은_당기지_않는다(plan):
+    client = FakeClient(reply(use("submit_plan", plan)), ASK_AGAIN)
+    res = _offline_session(client).start("애월읍 어때")
+    assert res.moved is None
+    got = res.draft.targets[0] if res.draft.targets else res.draft.fetch_range
+    want = plan["targets"][0] if plan["targets"] else plan["period_range"]
+    assert (got.start.isoformat(), got.end.isoformat()) == (want["start"], want["end"])
+
+
+def test_인터넷_보충을_켠_허브_계획은_당기지_않는다():
+    """보충을 켜면 내장 기간 밖도 허브에서 받으므로 자료 끝을 내장 기간으로 보지 않음."""
+    client = FakeClient(reply(use("submit_plan", RECENT)))
+    res = PlanSession(client, R, today=date(2026, 11, 16), hub_coverage=BUILTIN).start("애월읍 방문객 어때")
+    assert res.moved is None and res.draft.targets[0].end == date(2026, 10, 31)
+
+
+KEEP = [  # 날짜라 그대로 남아야 하는 글 (가려진 곳이 없어야 함)
+    # 전부터 남던 표기
+    "10/5~10/9 탐라문화제",
+    "2025.5.3~5.5 성산읍 플리마켓",
+    "24.10.5~10.9 탐라문화제",
+    "10월 5일~9일 탐라문화제",
+    "2024-10-05 ~ 2024-10-09",
+    # 연도 없는 «월.일» 범위 (2026-11-16 실제 AI 20명분에서 «시작일이 가려져 있어»라고 되물음)
+    "2024년 탐라문화제(10.5~10.9) 기간",
+    "5.3~5.5 성산읍 플리마켓",
+    "작년 10.5-10.9",
+    "작년 10.5–10.9 행사",
+    "10.5.~10.9. 탐라문화제",
+    "10. 5 ~ 10. 9 탐라문화제",
+    "10.5일~10.9일 탐라문화제",
+    "10.5(토)~10.9(수) 탐라문화제",
+    "10.5부터 10.9까지 탐라문화제",
+    "10.05~10.09 탐라문화제",
+    "12.28~1.2 연말 행사",
+    "작년 9.14~18 추석 연휴",
+    "10.5~10.9 개최된 행사",
+    "10.5~10.9 만에 끝난 행사",
+    "11.28~12.1 대정읍 방어축제",
+]
+MASKED = [  # 날짜가 아닌 소수는 계속 가림 (글, 가린 뒤)
+    ("성장률 3.5% 목표", "성장률 [수치]% 목표"),
+    ("예산 1.5억 들인 행사", "예산 [수치] 들인 행사"),
+    ("매출이 2.5배", "매출이 [수치]배"),
+    ("비율 0.7", "비율 [수치]"),
+    ("점수 10.5 받은 가게", "점수 [수치] 받은 가게"),  # 범위가 아닌 홀로 선 «월.일» 꼴
+    ("10.5부터 늘었나", "[수치]부터 늘었나"),  # 끝이 없는 «부터»도 홀로 선 것
+    ("할인율 3.5~4.5% 행사", "할인율 [수치]~4.5% 행사"),  # 단위가 붙은 범위 (뒤 숫자는 전부터 «~» 뒤라 남음)
+    ("예산 1.5~2.5억", "예산 [수치]~[수치]"),
+    ("매출 1.5-2.5배", "매출 [수치]-[수치]배"),
+    ("방문객 1.5~2.5만 명", "방문객 [수치]~[수치] 명"),
+    ("13.5~13.9 구간", "[수치]~13.9 구간"),  # 13월은 없음
+    ("10.32~10.35 구간", "[수치]~10.35 구간"),  # 32일은 없음
+    ("0.5~0.9 사이", "[수치]~0.9 사이"),
+    ("3.5~4 사이", "[수치]~4 사이"),  # «월.일~일»은 뒤 날이 더 클 때만 날짜
+    ("1,210.5~10.9", "[수치]~10.9"),
+]
+
+
+@pytest.mark.parametrize("text", KEEP)
+def test_날짜_표기는_가리지_않는다(text):
+    assert mask_numbers(text) == text
+
+
+@pytest.mark.parametrize(("text", "expect"), MASKED)
+def test_날짜가_아닌_소수는_계속_가린다(text, expect):
     assert mask_numbers(text) == expect
 
 

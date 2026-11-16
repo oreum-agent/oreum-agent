@@ -6,6 +6,7 @@ HTML을 직접 쓰는 곳은 여기뿐입니다. 사용자가 적은 글은 모�
 from __future__ import annotations
 
 import base64
+import json
 import re
 import time
 from contextlib import contextmanager
@@ -237,7 +238,14 @@ SCROLL_TO = "/* or-scroll-to */"
 
 def _script(js: str) -> None:
     """화면에 스크립트 한 조각을 넣습니다 («이용 마치기»가 화면을 새로 여는 것과 같은 방식: st.html).
-    같은 자리에 같은 글이 다시 오면 브라우저가 다시 돌리지 않으므로 끝에 매번 다른 번호를 붙입니다."""
+    같은 자리에 같은 글이 다시 오면 브라우저가 다시 돌리지 않으므로 끝에 매번 다른 번호를 붙입니다.
+
+    스크립트 글에 «<»를 쓰면 안 됩니다: Streamlit이 st.html을 걸러낼 때(DOMPurify) «<» 뒤에 글자·숫자가
+    오는 스크립트를 통째로 지웁니다. «n++<30» 때문에 되묻기로 내리는 스크립트가 실제 화면에서 한 번도
+    돌지 않았고, 글이 «나갔는지»만 보는 자동 시험은 통과했습니다 (2026-11-17 실제 AI 화면에서 확인).
+    비교는 «30>n»처럼 쓰고, 글자 값의 «<»는 유니코드 이스케이프(u003c)로 바꿉니다."""
+    if "<" in js:
+        raise ValueError("화면에 넣는 스크립트에 «<»가 있으면 Streamlit이 지웁니다 (ui._script 설명)")
     st.html(f"<script>{js} /* {time.monotonic_ns()} */</script>", unsafe_allow_javascript=True)
 
 
@@ -250,11 +258,21 @@ def scroll_top() -> None:
     )
 
 
-def scroll_to(key: str) -> None:
-    """이름 붙인 상자(st.container(key=…))가 보이게 스크롤. 상자가 그려질 때까지 3초쯤 기다림."""
+def scroll_to(key: str, once: str) -> None:
+    """이름 붙인 상자(st.container(key=…))가 보이게 스크롤. 상자가 그려질 때까지 3초쯤 기다림.
+
+    once: 같은 것에는 한 번만 스크롤하게 하는 표시 (예: 되묻기마다 다른 글). 브라우저가 기억합니다.
+    전에는 «새로 뜬 실행»에서만 스크립트를 냈는데, 실제 화면에서는 그 실행 바로 뒤에 다시 그리기가 이어져
+    스크립트가 돌기 전에 사라졌고, 부드럽게(smooth) 내리는 것도 다시 그리는 동안 끊겼음 (2026-11-17 실제 AI
+    화면에서 확인: 9px만 움직임). 그래서 상자가 보이는 동안은 실행마다 내고, 한 번만 도는 것은 브라우저가
+    가리고, 한 번에 옮긴 뒤 화면이 자리를 잡는 동안 두 번 더 맞춥니다."""
+    token = json.dumps(once, ensure_ascii=True).replace("<", "\\u003c")  # «<»는 위 _script 설명 참고
     _script(
-        SCROLL_TO + "(function(){var n=0;function go(){var el=document.querySelector('.st-key-" + key + "');"
-        "if(el){el.scrollIntoView({behavior:'smooth',block:'center'});}else if(n++<30){setTimeout(go,100);}}"
+        SCROLL_TO + "(function(){var t=" + token + ";if(window.__orScrolled===t){return;}var n=0;"
+        "function at(){var el=document.querySelector('.st-key-" + key + "');"
+        "if(el){el.scrollIntoView({block:'center'});}return !!el;}"
+        "function go(){if(at()){window.__orScrolled=t;setTimeout(at,400);setTimeout(at,1000);}"
+        "else if(30>n++){setTimeout(go,100);}}"
         "setTimeout(go,150);})();"
     )
 

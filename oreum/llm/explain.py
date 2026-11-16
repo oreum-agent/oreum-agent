@@ -21,6 +21,7 @@ from typing import Any
 from oreum.gate import gate_llm, strip_for_llm
 from oreum.llm import load_prompt, provider_of
 from oreum.llm.providers import Provider, Structured, failure_code, structured
+from oreum.plan.notes import stale_words
 from oreum.rules import Rules
 from oreum.schema.artifacts import Number
 from oreum.schema.run import LlmCall
@@ -31,6 +32,12 @@ EXPLAIN_SCHEMA = {
     "required": ["answer", "detail"],
     "additionalProperties": False,
 }
+# 결과와 함께 보내는 한 줄 (프롬프트 파일이 아니라 요청 글). 질문과 실제 분석 대상이 다를 수 있음
+TARGET_NOTE = (
+    "\n\n실제로 분석한 대상: {target}\n"
+    "지역·기간·지표는 질문이 아니라 이 줄을 따릅니다. 질문에만 있고 이 줄에 없는 행사·지역 이름으로 "
+    "결과를 말하지 않습니다."
+)
 EXPLAIN_MAX_TOKENS = 2000  # 프롬프트 설계 7장 (2026-11-04 1000→2000: 다시 쓰기가 한도에 걸려 잘림)
 EXPLAIN_EFFORT = "low"
 CAUSAL = re.compile(r"덕분|효과로|때문에\s*(늘|줄|증가|감소)|영향으로|기여")
@@ -210,6 +217,61 @@ def _emd_names() -> list[str]:
     return sorted(refs.emd()["emd_nm"], key=len, reverse=True)  # «이도2동»을 «이도»보다 먼저
 
 
+# ---------------------------------------------------------------- 검사의 헛걸림 줄이기 (2026-11-16)
+# 실제 AI 20건 중 7건이 사실을 지어내지 않았는데도 걸려 틀 문장이 됐음. 아래 셋만 풀고 나머지는 그대로 막음.
+# (a) 지수 기준값: 현황 결과의 base가 «조회 기간 평균 = 100»일 때, 지수·평균·기준을 말하는 문장 속의 그 숫자
+_SENTENCE = re.compile(r"[^.!?\n]+")
+_INDEX_CONTEXT = re.compile(r"지수|평균|기준")
+# (b) 달 이름: 질문이 영어 달 이름으로 말한 달을 «1월»로 옮겨 쓴 것 (한글 «1월»은 질문 속 숫자라 전부터 허용)
+_EN_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_EN_MONTH = re.compile(
+    r"(?<![a-z])(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+    r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])"
+)
+# (c) 방향 말: 결과를 단정하지 않는 두 문맥만. 좁게 잡습니다 (모호하면 막는 쪽).
+_DIR_PAST = r"(?:늘었|줄었|많았|적었|높았|낮았)"
+_DIR_NOUN = r"(?:증가|감소|상승|하락)"
+# 부정: «늘었다고 보기 어렵», «늘어난 것으로 확인되지 않», «증가했다고 단정하기는 어렵»
+_NEGATED = re.compile(
+    rf"(?:{_DIR_PAST}다고|{_DIR_NOUN}했다고|(?:늘어난|줄어든|{_DIR_NOUN}한)\s*것으로)\s*"
+    r"(?:보기(?:는|에는)?\s*어렵|볼\s*수(?:는)?\s*없|확인되지\s*않|확인할\s*수(?:는)?\s*없|"
+    r"단정(?:하기(?:는)?\s*어렵|할\s*수(?:는)?\s*없)|말하기(?:는)?\s*어렵|말할\s*수(?:는)?\s*없)"
+)
+# 질문 되받기: «늘었나», «늘었는지», «증가했는지» (질문에 같은 방향 말이 있을 때만)
+_ECHO = re.compile(rf"({_DIR_PAST}|{_DIR_NOUN})(?:했)?(?:나(?:요)?(?![가-힣])|는지|을까|는가)")
+
+
+def _asked_months(question: str) -> set[int]:
+    """질문이 영어 달 이름으로 말한 달 (Jan, January → 1)."""
+    return {_EN_MONTHS.index(m[:3]) + 1 for m in _EN_MONTH.findall(question.lower())}
+
+
+def _drop_index_base(text: str, payload: dict) -> str:
+    """지수 기준값을 말하는 문장에서 그 숫자를 지웁니다. 지수를 쓰지 않는 결과이면 그대로."""
+    status = payload.get("status")
+    base = status.get("base", "") if isinstance(status, dict) else ""
+    for n in re.findall(r"=\s*(\d+)", base):
+        number = re.compile(rf"(?<![\d.,]){n}(?![\d.,]*\d)(?!\s*[명개건곳원%배위])")
+
+        def strip(m: re.Match, number: re.Pattern = number) -> str:
+            return number.sub(" ", m.group(0)) if _INDEX_CONTEXT.search(m.group(0)) else m.group(0)
+
+        text = _SENTENCE.sub(strip, text)
+    return text
+
+
+def _drop_soft_directions(text: str, payload: dict, question: str) -> str:
+    """결과를 단정하지 않는 방향 말(부정·질문 되받기)을 지웁니다. 남은 방향 말은 전처럼 막힙니다.
+
+    부정 문맥은 효과 판정이 «근거 강함»이 아닐 때만 봐줍니다: 근거 강함인데 «늘었다고 보기 어렵다»는
+    결과와 어긋나고, 현황·이례성에는 부정할 판정이 없습니다.
+    """
+    e = payload.get("effect")
+    if isinstance(e, dict) and e.get("verdict") in ("weak", "none", "undecidable"):
+        text = _NEGATED.sub(" ", text)
+    return _ECHO.sub(lambda m: " " if m.group(1) in question else m.group(0), text)
+
+
 def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[str]:
     """빈칸을 채우기 전 AI 문장에서 «직접 쓴 사실»을 찾습니다. 비어 있으면 통과."""
     problems = []
@@ -219,12 +281,14 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
     bare = SLOT.sub(" ", raw)
     if MARKUP.search(bare):
         problems.append("링크·이미지·HTML·마크다운 문법")
-    _, bad = check_numbers(bare, {}, question)
+    months = " ".join(f"{m}월" for m in sorted(_asked_months(question)))
+    target = payload.get("target") or ""  # 실제로 분석한 대상 줄의 날짜도 써도 되는 숫자
+    _, bad = check_numbers(_drop_index_base(bare, payload), {}, f"{question} {months} {target}")
     if bad:
         problems.append(f"빈칸 밖의 숫자 {', '.join(bad)}")
     if VERDICT_WORDS.search(bare):
         problems.append("판정 단계 이름을 직접 씀 ({verdict}로)")
-    if m := DIRECTION_WORDS.search(bare):
+    if m := DIRECTION_WORDS.search(_drop_soft_directions(bare, payload, question)):
         problems.append(f"방향 표현 «{m.group(0)}»을 직접 씀 (방향 빈칸으로)")
     known = question + json.dumps(payload, ensure_ascii=False)
     stray = []
@@ -234,6 +298,11 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
             bare = bare.replace(name, " ")
     if stray:
         problems.append(f"결과와 질문에 없는 지역 {', '.join(stray)}")
+    # 되묻기에서 바뀐 계획: 처음 질문에만 있던 행사·지역 이름으로 결과를 말하면 틀린 설명 (2026-11-16)
+    stale = [w for w in stale_words(question) if w in bare and w not in target]
+    if stale:
+        names = ", ".join(stale)
+        problems.append(f"실제로 분석한 대상이 아닌 이름 {names} (처음 질문에만 있음. 대상: {target})")
     e = payload.get("effect")
     strong = isinstance(e, dict) and e.get("verdict") == "strong" and "anomaly" not in payload
     if not strong and CAUSAL.search(bare):
@@ -249,13 +318,19 @@ def fill(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> tuple[str, l
     return SLOT.sub(lambda m: allowed[m.group(1)][0], raw), nums
 
 
-def build_payload(question: str, effect=None, status=None, anomaly=None, regions=()) -> dict:
+def build_payload(
+    question: str, effect=None, status=None, anomaly=None, regions=(), target: str | None = None
+) -> dict:
     """설명 단계에 보낼 값 (화이트리스트로 떼어냄). 결과 객체의 계열은 여기서 빠집니다.
 
     regions: 지역이 여럿인 현황의 지역별 결과. status.by_region에 지역 이름·전년 대비·순위만 담습니다
     (계열은 담지 않음). 없으면 보내는 값은 예전과 같습니다.
+    target: 실제로 분석한 대상 한 줄 (지역·데이터·기간, oreum.pipeline.target_line). 되묻기에서 주제가
+    바뀌면 질문과 대상이 달라서, 설명이 대상 이름을 질문이 아니라 이 줄에서 가져오게 함께 보냅니다.
     """
     raw = {"question": question}
+    if target:
+        raw["target"] = target
     for name, obj in (("effect", effect), ("status", status), ("anomaly", anomaly)):
         if obj is not None:
             raw[name] = obj.model_dump(mode="json")
@@ -283,6 +358,8 @@ def _ask(
         "결과 JSON:\n" + json.dumps(payload, ensure_ascii=False, sort_keys=True)
         + "\n\n쓸 수 있는 빈칸 (→ 뒤는 코드가 채울 값):\n" + _slot_list(allowed)
     )  # fmt: skip
+    if payload.get("target"):
+        user += TARGET_NOTE.format(target=payload["target"])
     if feedback:
         user += f"\n\n앞 답변의 문제: {feedback} 사실은 위 빈칸으로만 써서 다시 써 주세요."
     return structured(

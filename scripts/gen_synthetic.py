@@ -8,7 +8,7 @@
 
 사용 예:
     uv run python scripts/gen_synthetic.py
-    uv run python scripts/gen_synthetic.py --start 2025-01 --months 18 --seed 20261120
+    uv run python scripts/gen_synthetic.py --start 2024-01 --months 18 --seed 20261120
 """
 
 from __future__ import annotations
@@ -39,7 +39,8 @@ def hub_scales() -> tuple[dict[str, float], str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--start", default="2025-01", help="첫 달 YYYY-MM")
+    # 포스는 2025-10에 끝남 (명세의 끝 달). 2025 상반기 현황 + 전년 대비용 12개월이 되게 2024-01부터
+    ap.add_argument("--start", default="2024-01", help="첫 달 YYYY-MM")
     ap.add_argument("--months", type=int, default=18)
     ap.add_argument("--seed", type=int, default=None, help="기본: rules.yaml seed")
     ap.add_argument("--out", type=Path, default=SYNTHETIC_DIR)

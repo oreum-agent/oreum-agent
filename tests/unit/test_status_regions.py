@@ -53,10 +53,10 @@ def two():
 
 @pytest.fixture(scope="module")
 def center_two():
-    """가상 센터(반출 불가 등급) 포스 매출, 애월읍·한림읍 2026 상반기."""
+    """가상 센터(반출 불가 등급) 포스 매출, 애월읍·한림읍 2025 상반기 (포스 자료는 2025-10에서 끝남)."""
     from oreum.data.ingest import profile_csv
 
-    d, c = _planned({**CENTER, "targets": _targets(["애월읍", "한림읍"], "2026-01-01", "2026-06-30")})
+    d, c = _planned({**CENTER, "targets": _targets(["애월읍", "한림읍"], "2025-01-01", "2025-06-30")})
     return analyze(d, c, R, manifest=profile_csv(SYNTHETIC_DIR / "center" / "1-19", d, c))
 
 
@@ -111,7 +111,7 @@ def test_빈_날이_있는_지역만_전년_대비가_없고_까닭이_붙는다
 
 
 def test_보는_기간이_짧으면_지역별_선도_앞_자료까지_그린다():
-    d, c = _planned({**CENTER, "targets": _targets(["애월읍", "한림읍"], "2026-06-01", "2026-06-30")})
+    d, c = _planned({**CENTER, "targets": _targets(["애월읍", "한림읍"], "2025-06-01", "2025-06-30")})
     from oreum.data.ingest import profile_csv
 
     a = analyze(d, c, R, manifest=profile_csv(SYNTHETIC_DIR / "center" / "1-19", d, c))
@@ -183,7 +183,7 @@ def test_전년_대비_표와_수준_그림도_지역별로_나온다(center_two
     names = [r.emd_nm for r in center_two.regions]
     yoy = [(r.emd_nm, r.status.yoy) for r in center_two.regions]
     _, seen = _axes_of(lambda: figures.growth_table(center_two.status.yoy, "t", "출처", regions=yoy))
-    assert all(n in seen["cells"] for n in names) and "2026-01" in seen["cells"]
+    assert all(n in seen["cells"] for n in names) and "2025-01" in seen["cells"]
     levels = [(r.emd_nm, r.status.level_series) for r in center_two.regions]
     (png, drawn_min), seen = _axes_of(
         lambda: figures.level_figure(

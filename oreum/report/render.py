@@ -523,6 +523,8 @@ def report_blocks(
     out: list[tuple[str, object]] = [("h1", "오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""))]
     if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
         out.append(("p", f"질문: {inp.question}"))
+        if inp.summary:  # 되묻기에서 주제가 바뀌면 질문과 다른 것을 분석함: 제목 아래에 늘 실제 대상
+            out.append(("p", msg.REPORT_TARGET_DOC.format(target=inp.summary)))
     # 화면과 같은 순서·같은 번호로: 한눈에 보기 → 결과 → 근거 → 한계 → 출처 (2026-11-15, 번호는 2026-11-16)
     lines = glance_lines(
         target=inp.summary,

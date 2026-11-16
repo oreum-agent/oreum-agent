@@ -30,7 +30,7 @@ PLAN_RESULTS = (
     "auto_run",
 )
 # AI가 계획을 세운 과정. 불러온 계획(재방문 코드, 만든 보고서)에는 없는 것이라 그때만 지웁니다
-AI_TRACE = ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters")
+AI_TRACE = ("plan_seconds", "loop", "session", "said", "asked", "ai_plan", "keep_filters", "question_raw")
 
 
 # 소개 화면에 다녀와도 남길 칸 (위젯 key). 소개 화면에서는 사이드바와 본문 칸이 그려지지 않아 브라우저가

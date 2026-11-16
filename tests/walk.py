@@ -42,7 +42,7 @@ PLAN = {
 }  # fmt: skip
 CENTER_PLAN = {  # 센터 파일을 받아야 하는 계획 → ② 받기 화면을 지나감
     "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-    "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+    "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],
     "period_range": None, "direction": "two", "commercial": False, "rain_use": False,
 }  # fmt: skip
 QUESTIONS = [
@@ -113,7 +113,7 @@ def _folders(tmp: Path) -> dict[str, Path]:
         mixed.mkdir(parents=True)
         for f in src.glob("*.csv"):
             df = pd.read_csv(f, dtype=str, encoding="utf-8")
-            if "202601" in f.name:
+            if "202501" in f.name:
                 df = df.rename(columns={"sale_amt": "매출"})
             df.to_csv(mixed / f.name, index=False, encoding="utf-8")
     (tmp / "empty").mkdir(exist_ok=True)

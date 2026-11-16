@@ -43,6 +43,19 @@ def test_골든_계획_문항은_33개():
     assert len(FORM_CASES) == 25  # 나머지 8개(P-21~25, 29, 30, 33)는 되묻기·안내라 LLM 경로에서만
 
 
+# 포스 계열은 센터 조회 화면에서 2025-10에 끝남 (2026-11-16 확인). P-16·P-31은 그에 맞춰 2025년 상반기로
+# 고쳤고(2026-11-17 사용자 결정), 끝 달 뒤를 묻는 계획이 막히는 것은 아래 시험이 봅니다.
+@pytest.mark.parametrize("case_id", ["P-16", "P-31"])
+def test_포스_끝_달_뒤를_묻는_계획은_자료_기간_밖으로_막힌다(case_id):
+    case = next(c for c in CASES if c["id"] == case_id)
+    assert all(s.startswith("2025") for _, s, _ in case["form"]["targets"])
+    late = [[n, s.replace("2025", "2026"), e.replace("2025", "2026")] for n, s, e in case["form"]["targets"]]
+    res = check({**case["form"], "targets": late})
+    out = [p for p in res.problems if p.code == "DATE_OUT_OF_RANGE"]
+    assert not res.ok and len(out) == 1
+    assert out[0].detail == "외식업 포스 이용 현황(읍면동)의 자료 기간(2018-11 ~ 2025-10-31) 밖입니다"
+
+
 @pytest.mark.golden_fast
 @pytest.mark.parametrize("case", FORM_CASES, ids=[c["id"] for c in FORM_CASES])
 def test_골든_폼_경로(case):
@@ -146,7 +159,7 @@ def test_센터_날씨를_쓰면_달마다_파일이_하나씩_늘어난다():
 
 def test_거르기는_센터_데이터의_범주_칸만():
     pos = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-           "targets": [["애월읍", "2026-01-01", "2026-06-30"]]}  # fmt: skip
+           "targets": [["애월읍", "2025-01-01", "2025-06-30"]]}  # fmt: skip
     ok = check({**pos, "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
     assert "FILTER_COLUMN" not in [p.code for p in ok.problems]
     bad = check({**pos, "filters": [{"column": "sale_amt", "contains": "1"}]})
@@ -155,6 +168,76 @@ def test_거르기는_센터_데이터의_범주_칸만():
     hub = check({**FORM_CASES[0]["form"], "filters": [{"column": "biz_mid_nm", "contains": "한식"}]})
     detail = next(p.detail for p in hub.problems if p.code == "FILTER_COLUMN")
     assert "허브 데이터는 거를 칸이 없습니다" in detail
+
+
+# ---------------------------------------------------------------- 업종 거르기 말 (2026-11-16)
+# 실제 AI가 «카페»를 중분류·소분류로, «치킨»을 중분류로 거르는 계획을 냈음. 업종 표(data/ref/pos_biz.csv)에
+# «카페»가 든 이름은 «빠/카페»(유흥주점)와 «보드게임카페»뿐이라 0행이거나 엉뚱한 업종이 잡힘.
+POS = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+       "targets": [["애월읍", "2025-01-01", "2025-06-30"]]}  # fmt: skip
+
+
+def _word(column: str, word: str, **kw):
+    res = check({**POS, "filters": [{"column": column, "contains": word}]}, **kw)
+    return res, [p for p in res.problems if p.code == "FILTER_WORD"]
+
+
+@pytest.mark.parametrize(
+    ("column", "word", "tells"),
+    [
+        ("biz_mid_nm", "카페", ["소분류", "«커피전문점»"]),  # 흔한 말 → 표의 이름
+        ("biz_small_nm", "카페", ["«빠/카페»", "«보드게임카페»", "«커피전문점»"]),  # 엉뚱한 업종만 잡힘
+        ("biz_small_nm", "커피숍", ["«커피전문점»"]),
+        ("biz_mid_nm", "치킨", ["소분류", "«후라이드/양념치킨»"]),  # 다른 칸에서 잡히는 이름
+        ("biz_small_nm", "빵집", ["«제과점»"]),
+        ("biz_mid_nm", "없는업종", ["업종 표에 없는 말"]),
+        ("biz_mid_nm", "커피전문점", ["소분류", "«커피전문점»"]),  # 소분류 이름을 중분류 칸에 넣음
+    ],
+)
+def test_업종_표에_없는_거르기_말은_AI에게_고칠_것으로_돌려준다(column, word, tells):
+    res, found = _word(column, word, filter_words="error")
+    assert not res.ok and len(found) == 1 and found[0].severity == "error"
+    assert "업종 표" in found[0].detail and all(t in found[0].detail for t in tells), found[0].detail
+
+
+@pytest.mark.parametrize(
+    ("column", "word"),
+    [("biz_mid_nm", "한식"), ("biz_mid_nm", "커피"), ("biz_small_nm", "커피전문점"), ("biz_small_nm", "치킨"),
+     ("biz_small_nm", "냉면"), ("biz_mid_nm", "분식")],
+)  # fmt: skip
+def test_업종_표에_있는_거르기_말은_그대로_통과한다(column, word):
+    res, found = _word(column, word, filter_words="error")
+    assert res.ok and not found
+
+
+def test_폼에서_넣은_거르기_말은_막지_않고_안내만_한다():
+    res, found = _word("biz_mid_nm", "카페")  # 화면(폼·확인 화면의 조건 상자)은 기본값
+    assert res.ok and len(found) == 1 and found[0].severity == "warn" and "«커피전문점»" in found[0].detail
+
+
+def test_업종_표가_없는_칸의_거르기_말은_보지_않는다():
+    card = _card(
+        "center:1-07", "2024-11-01", "2024-11-30", filters=[{"column": "biz_nm", "contains": "카페"}]
+    )
+    assert "FILTER_WORD" not in [p.code for p in check(card, filter_words="error").problems]
+
+
+def test_흔한_업종_말_표의_이름은_모두_업종_표에_있다():
+    table = refs.pos_biz()
+    words = refs.biz_words()
+    assert {"카페", "커피숍"} <= set(words) and words["카페"] == ("biz_small_nm", "커피전문점")
+    for word, (column, name) in words.items():
+        assert name in set(table[column]), (word, column, name)
+        assert word not in name  # 표의 이름에 이미 든 말은 풀 필요가 없음
+
+
+def test_거르기_말이_실제로_잡는_업종_이름():
+    from oreum.plan.check import biz_matches
+
+    assert biz_matches("biz_small_nm", "커피") == ["커피전문점"]
+    assert biz_matches("biz_small_nm", "카페") == ["빠/카페", "보드게임카페"]
+    assert biz_matches("biz_mid_nm", "카페") == [] and biz_matches("biz_nm", "카페") is None
+    assert len(biz_matches("biz_small_nm", "전문")) > 30
 
 
 def test_강수를_쓰면_내장_강수_기간을_본다():

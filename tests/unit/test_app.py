@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -415,6 +416,38 @@ def test_검사_목록에_참고가_없으면_참고_묶음_제목도_없다():
     assert msg.CHECK_GROUP_TESTS in html[0] and msg.CHECK_GROUP_NOTES not in html[0]
 
 
+def test_추천_예시의_센터_데이터_사례는_자료가_있는_기간이고_가상_묶음에_그_달이_다_있다():
+    """«애월 외식업 현황»이 2026년 상반기였는데 센터의 포스 데이터는 2025-10까지 (2026-11-17).
+    예시의 글과 폼에 채우는 날짜가 같은 해이고, 계획 점검을 통과하며, 내장 가상 묶음으로 끝까지 됨."""
+    import sys
+
+    if str(MAIN.parent) not in sys.path:
+        sys.path.insert(0, str(MAIN.parent))
+    from views.ask import PRESETS
+
+    from oreum.config import SYNTHETIC_DIR
+    from oreum.data.ingest import profile_csv
+    from oreum.plan.check import plan_check
+    from oreum.plan.form import draft_from_form
+    from oreum.rules import default_rules
+    from oreum.spec import get_spec
+
+    center = {k: v for k, v in PRESETS.items() if v[0].startswith("center:")}
+    assert set(center) == {"애월 외식업 현황"}
+    for name, (ds, metric, kind, regions, start, end) in center.items():
+        text = msg.FORM_EXAMPLES[name]
+        assert f"{start.year}년" in text and msg.ASK_EXAMPLES[name] == text
+        assert f"{end:%Y-%m}" <= get_spec(ds).available_to  # 명세의 끝 달 안
+        form = {"kind": kind, "metric_id": metric, "dataset_ids": [ds], "period": get_spec(ds).period,
+                "targets": [{"emd_nm": r, "start": str(start), "end": str(end)} for r in regions],
+                "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+        draft = draft_from_form(form, text)
+        check = plan_check(draft, default_rules())
+        assert check.ok and not check.problems, [p.detail for p in check.problems]
+        m = profile_csv(SYNTHETIC_DIR / "center" / ds.split(":")[1], draft, check)
+        assert not m.missing and check.files.manual == 12  # 필요한 열두 달이 폴더에 다 있음
+
+
 def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하면_막힌다(tmp_path, monkeypatch):
     from datetime import date
 
@@ -426,8 +459,8 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
@@ -453,7 +486,7 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
 
     for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*.csv"):
         df = pd.read_csv(f, dtype=str, encoding="utf-8")
-        if "202601" in f.name:  # 한 달만 헤더를 바꿔 알아보지 못하게
+        if "202501" in f.name:  # 한 달만 헤더를 바꿔 알아보지 못하게
             df = df.rename(columns={"sale_amt": "매출"})
         df.to_csv(tmp_path / f.name, index=False, encoding="utf-8")
     at = _app().run(timeout=30)
@@ -461,14 +494,14 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
     assert any("12개월 중 11개월 확인" in s.value for s in at.warning)
-    name = next(f.name for f in tmp_path.glob("*202601*.csv"))
+    name = next(f.name for f in tmp_path.glob("*202501*.csv"))
     at.selectbox(key=f"map_{name}_sale_amt").set_value("매출")
     at.button(key=f"map_go_{name}").click().run(timeout=30)
     assert not at.exception
@@ -485,7 +518,7 @@ def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_
     src.mkdir()
     for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*.csv"):
         df = pd.read_csv(f, dtype=str, encoding="utf-8")
-        if "202601" in f.name:
+        if "202501" in f.name:
             df = df.rename(columns={"sale_amt": "매출"})
         df.to_csv(src / f.name, index=False, encoding="utf-8")
     at = _app().run(timeout=30)
@@ -493,13 +526,13 @@ def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(src)).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    name = next(f.name for f in src.glob("*202601*.csv"))
+    name = next(f.name for f in src.glob("*202501*.csv"))
     # ① 확인 뒤 경로 칸만 다른 폴더로 고침 → 확인한 폴더에서 계속 엶
     at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
     assert not at.exception
@@ -563,8 +596,8 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     at.selectbox(key="filter_col").set_value("biz_mid_nm")
     at.text_input(key="filter_word").set_value("한식").run(timeout=30)
@@ -575,6 +608,49 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     # 넣은 뒤에도 펼쳐져 있고 칸은 비어 있음: 닫혀서 둘째 조건·빼기를 하려면 다시 펼쳐야 했음 (2026-11-16)
     box = next(e for e in at.expander if e.label == msg.FILTER_TITLE)
     assert box.proto.expanded and at.text_input(key="filter_word").value == ""
+
+
+@pytest.mark.parametrize(
+    ("column", "word", "caption", "warn"),
+    [
+        ("biz_mid_nm", "한식", "업종 표에서 이 말이 든 업종: 한식", None),
+        (
+            "biz_small_nm",
+            "전문",
+            "꼬치구이전문점, 곱창/양구이전문, 사철탕전문, 족발/보쌈전문, 불고기전문 등 ",
+            None,
+        ),
+        (
+            "biz_small_nm",
+            "카페",
+            "업종 표에서 이 말이 든 업종: 빠/카페, 보드게임카페",
+            "«커피전문점»에 해당합니다",
+        ),
+        ("biz_mid_nm", "카페", None, "«커피전문점»에 해당합니다"),
+    ],
+)
+def test_조건에_잡히는_업종_이름을_보이고_표에_없는_말은_막지_않고_알린다(column, word, caption, warn):
+    """사용자가 직접 넣은 말은 막지 않음 (업종 표가 센터 파일과 같은지 확인되지 않음). 2026-11-16."""
+    from datetime import date
+
+    at = _app().run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    at.selectbox(key="filter_col").set_value(column)
+    at.text_input(key="filter_word").set_value(word).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FILTER_ADD).click().run(timeout=30)
+    assert not at.exception and at.session_state.check.ok  # 막지 않음
+    captions = " ".join(c.value.replace("\\", "") for c in at.caption)
+    assert (caption in captions) if caption else ("업종 표에서 이 말이 든 업종" not in captions)
+    warns = " ".join(w.value for w in at.warning)
+    assert (warn in warns) if warn else ("업종 표" not in warns)
+    go = next(b for b in at.button if b.label in (msg.REVIEW_GO, msg.REVIEW_GO_RUN))
+    assert not go.disabled
 
 
 def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
@@ -588,8 +664,8 @@ def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     box, word = at.selectbox(key="filter_col"), at.text_input(key="filter_word")
     assert box.value == "biz_mid_nm"
@@ -676,7 +752,7 @@ def test_받기_화면이_센터_CSV가_없을_때_가상_데이터로_미리_�
 
     at = _form(
         _app().run(timeout=30), kind="status", regions=("애월읍",),
-        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동): 총매출액",
+        start=date(2025, 1, 1), end=date(2025, 6, 30), metric="외식업 포스 이용 현황(읍면동): 총매출액",
     )  # fmt: skip
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     assert msg.GET_CENTER_NO_FILES in [c.value for c in at.caption]
@@ -693,7 +769,7 @@ def test_빈_폴더는_한_줄로_알리고_센터_결과에_유동인구_한계
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path / "runs")
     at = _form(
         _app().run(timeout=30), kind="status", regions=("애월읍",),
-        start=date(2026, 1, 1), end=date(2026, 6, 30), metric="외식업 포스 이용 현황(읍면동): 총매출액",
+        start=date(2025, 1, 1), end=date(2025, 6, 30), metric="외식업 포스 이용 현황(읍면동): 총매출액",
     )  # fmt: skip
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     (tmp_path / "empty").mkdir()
@@ -1038,7 +1114,7 @@ def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monk
     plan = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
             "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
             "period_range": None, "direction": "two", "commercial": False, "rain_use": False,
-            "filters": [{"column": "biz_mid_nm", "contains": "카페"}]}  # fmt: skip
+            "filters": [{"column": "biz_small_nm", "contains": "커피전문점"}]}  # fmt: skip
 
     class Fake:
         def __init__(self):
@@ -1054,7 +1130,8 @@ def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monk
     at.text_area(key="question").set_value("카페를 창업하고 싶어")
     next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
     assert not at.exception and at.session_state.step == "review"
-    assert any("«카페»만 봐요" in m.value for m in at.markdown)
+    assert any("«커피전문점»만 봐요" in m.value for m in at.markdown)
+    assert any(msg.FILTER_MATCHES.format(names="커피전문점") in c.value for c in at.caption)
     assert any(msg.FILTER_BY_AI in c.value for c in at.caption)
     next(b for b in at.button if b.label == msg.FILTER_CLEAR).click().run(timeout=30)
     assert not at.session_state.draft.filters
@@ -1103,6 +1180,35 @@ def test_AI가_기간을_정한_현황_계획은_확인_화면에서_알린다(m
     assert msg.NOTE_TITLE in warn
     assert r"이렇게 잡았어요: 2024-01-01 \~ 2024-06-30." in warn  # «~»는 취소선 방지
     assert "«카페»만이 아니라 애월읍 전체의 방문인구를 봅니다" in warn
+
+
+def test_기간_없는_현황이_자료_밖이면_되묻지_않고_최근_12개월로_당겨_알린다(monkeypatch):
+    """프롬프트 기본값(지난달까지 12개월)이 내장 자료 밖이라 현황 질문마다 되물었음 (2026-11-16)."""
+    import pandas as pd
+
+    from oreum.data import bundle
+
+    end = bundle.coverage()[1]  # 내장 자료의 끝 (달의 말일)
+    late = pd.Period(end, "M") + 2  # AI가 잡은 기본 기간: 자료 끝보다 두 달 뒤까지 12개월
+    span = {"start": str((late - 11).start_time.date()), "end": str(late.end_time.date())}
+    _fake_submit(monkeypatch, {**STATUS_PLAN, "targets": [{"emd_nm": "애월읍", **span}]})
+    at = _ask_ai(_start(), "애월읍 방문객 요즘 어때")
+    assert not at.exception and at.session_state.step == "review"
+    t = at.session_state.draft.targets[0]
+    assert t.end == end and at.session_state.check.ok
+    assert t.start == (pd.Period(end, "M") - 11).start_time.date()
+    warn = " ".join(w.value.replace("\\", "") for w in at.warning)
+    assert f"기간을 말씀하지 않아 자료가 있는 최근 12개월({t.start} ~ {t.end})로 봤어요." in warn
+
+
+def test_계획_고치기를_눌러도_질문_칸에는_사용자가_쓴_글이_남는다(monkeypatch):
+    """전에는 칸의 글이 가린 글(«… [수치] 들여서 …»)로 바뀌었음 (2026-11-16)."""
+    _fake_submit(monkeypatch, STATUS_PLAN)
+    q = "우리 가게가 300만원 들여서 한 행사 뒤 애월읍 방문객 2024년 상반기 추이"
+    at = _ask_ai(_start(), q)
+    assert at.session_state.step == "review" and "[수치]" in at.session_state.draft.question
+    at = _fix_plan(at)
+    assert at.text_area(key="question").value == q
 
 
 def test_질문에_다_있으면_AI가_정한_것_안내가_없다(monkeypatch):
@@ -1289,6 +1395,22 @@ def test_계획_확인에_비_온_날_확인_설정이_보인다(kind, rain, wan
         assert msg.PLAN_RAIN.format(state=want) in text
 
 
+def test_AI가_비_확인을_빼고_낸_효과_계획도_확인_화면에_켬으로_나온다(monkeypatch):
+    """AI 계획 11건 중 6건이 rain_use=false로 와서 상한이 «약함»이었음 (2026-11-16). 코드가 켬."""
+    plan = {
+        "kind": "single", "metric_id": "pop_visit", "dataset_ids": ["hub:583"], "period": "D",
+        "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}], "period_range": None,
+        "direction": "two", "commercial": False, "rain_use": False, "filters": [],
+    }  # fmt: skip
+    _fake_submit(monkeypatch, plan)
+    at = _ask_ai(_start(), "2024.11.28~12.1 대정읍 방어축제 뒤 방문객이 늘었나")
+    assert not at.exception and at.session_state.step == "review"
+    text = " ".join(c.value.replace("\\", "") for c in at.caption)
+    assert msg.PLAN_RAIN.format(state=msg.PLAN_RAIN_ON) in text
+    assert msg.CAP_LABEL.format(cap=msg.CAP_TEXT["strong"]) in text
+    assert at.session_state.draft.rain.source == "kma_asos"
+
+
 def test_서버_꺼짐_안내는_보고서_파일이_남는_곳을_알린다():
     js = (MAIN.parents[1] / "packaging" / "server_closed.js").read_text(encoding="utf-8")
     # 다시 켜면 목록엔 이번 것만 보이므로(앞 기록은 첫 화면에서 물음) 안내는 runs 폴더를 가리킴
@@ -1362,15 +1484,15 @@ def test_만든_보고서_목록은_계획_다시_보기_단추_하나와_끊기
 
 
 def _center_plan_checked(at):
-    """센터 포스 데이터로 애월읍 2026-01~06 현황 계획을 세우고, 받기 화면에서 가상 폴더를 확인한 상태."""
+    """센터 포스 데이터로 애월읍 2025-01~06 현황 계획을 세우고, 받기 화면에서 가상 폴더를 확인한 상태."""
     from oreum.config import SYNTHETIC_DIR
 
     pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
@@ -1388,8 +1510,8 @@ def test_재방문_코드로_계획을_바꾸면_앞_계획의_센터_파일_확
 
     at = _center_plan_checked(_start())
     old = at.session_state.draft
-    # 같은 데이터·지역인데, 확인한 폴더에 없는 2024년 상반기가 필요한 계획
-    period = old.fetch_range.model_copy(update={"start": date(2024, 1, 1), "end": date(2024, 6, 30)})
+    # 같은 데이터·지역인데, 확인한 폴더에 없는 2023년 상반기가 필요한 계획
+    period = old.fetch_range.model_copy(update={"start": date(2023, 1, 1), "end": date(2023, 6, 30)})
     other = old.model_copy(update={"fetch_range": period})
     code = format_code(encode(revisit_plan(other, default_rules())))
     at.sidebar.text_input[0].set_value(code)
@@ -1423,8 +1545,8 @@ def test_필요한_달의_파일이_하나도_없으면_분석_단추가_잠긴�
     누르면 «예상하지 못한 문제»로 끝났음 (2026-11-11 A4를 화면에서 확인하다 발견)."""
     from oreum.config import SYNTHETIC_DIR
 
-    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023·2024년 상반기가 필요
-    at = _pos_status_plan(_start(), date(2024, 1, 1), date(2024, 6, 30), SYNTHETIC_DIR / "center" / "1-19")
+    # 가상 폴더에는 2024-01~2025-06만 있음. 2023년 상반기 현황은 2022·2023년 상반기가 필요
+    at = _pos_status_plan(_start(), date(2023, 1, 1), date(2023, 6, 30), SYNTHETIC_DIR / "center" / "1-19")
     assert any("12개월 중 0개월 확인" in w.value for w in at.warning)
     assert not any(b.label == msg.GET_RUN_PARTIAL for b in at.button)
     assert next(b for b in at.button if b.label == msg.GET_RUN).disabled
@@ -1438,15 +1560,15 @@ def test_보는_기간의_파일이_없으면_까닭을_알린다(tmp_path):
 
     from oreum.config import SYNTHETIC_DIR
 
-    for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*_2025*"):
+    for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*_2024*"):
         shutil.copy(f, tmp_path / f.name)
-    at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), tmp_path)
+    at = _pos_status_plan(_start(), date(2025, 1, 1), date(2025, 6, 30), tmp_path)
     assert any("12개월 중 6개월 확인" in w.value for w in at.warning)
     next(b for b in at.button if b.label == msg.GET_RUN_PARTIAL).click().run(timeout=60)
     assert not at.exception
     assert at.session_state.step == "get"
     errors = " ".join(e.value for e in at.error)
-    assert "보는 기간" in errors and "2026-01-01" in errors and "2026-06-30)의 자료가 없습니다" in errors
+    assert "보는 기간" in errors and "2025-01-01" in errors and "2025-06-30)의 자료가 없습니다" in errors
     assert "예상하지 못한" not in errors
 
 
@@ -1663,7 +1785,7 @@ def test_한글과_공백과_괄호가_든_경로에서도_읽고_보고서를_�
     shutil.copytree(SYNTHETIC_DIR / "center" / "1-19", folder)
     runs = tmp_path / "오름 결과 (1)" / "runs"
     monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
-    at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), folder)
+    at = _pos_status_plan(_start(), date(2025, 1, 1), date(2025, 6, 30), folder)
     assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
@@ -1847,8 +1969,8 @@ def _pos_form(at):
     at.selectbox[0].set_value(pos)
     at.radio(key="f_kind").set_value("status").run(timeout=30)
     at.multiselect[0].set_value(["애월읍"])
-    at.date_input[0].set_value(date(2026, 1, 1))
-    at.date_input[1].set_value(date(2026, 6, 30))
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
     return at
 
 
@@ -1889,7 +2011,7 @@ def test_영리를_체크하고_AI에_물으면_AI가_빠뜨려도_계획에_들
     from types import SimpleNamespace as NS
 
     plan = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-            "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+            "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],
             "period_range": None, "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
     heads = []
 
@@ -1904,7 +2026,7 @@ def test_영리를_체크하고_AI에_물으면_AI가_빠뜨려도_계획에_들
 
     monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: Fake())
     at = _start()
-    at.text_area(key="question").set_value("애월읍 외식업 매출 2026년 상반기 추이")
+    at.text_area(key="question").set_value("애월읍 외식업 매출 2025년 상반기 추이")
     at.checkbox(key="commercial").check()
     next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
     assert not at.exception and at.session_state.step == "review"
@@ -1914,7 +2036,7 @@ def test_영리를_체크하고_AI에_물으면_AI가_빠뜨려도_계획에_들
     # 체크하지 않으면 머리말에 활용 목적 줄이 없고, 계획도 AI가 낸 그대로
     heads.clear()
     at2 = _start()
-    at2.text_area(key="question").set_value("애월읍 외식업 매출 2026년 상반기 추이")
+    at2.text_area(key="question").set_value("애월읍 외식업 매출 2025년 상반기 추이")
     next(b for b in at2.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
     assert "활용 목적" not in heads[0] and not at2.session_state.draft.commercial
 
@@ -2223,10 +2345,32 @@ def test_AI_되묻기가_새로_뜨면_그_상자가_보이게_스크롤한다(m
     _ask_ai(at, "축제 효과 보여줘")
     assert any("어느 곳인가요?" in i.value for i in at.info)
     assert ui.SCROLL_TO in _html(at) and "st-key-or_ask_box" in _html(at)
+
+    def token() -> str:  # 브라우저가 «이 되묻기에는 이미 스크롤했다»를 가리는 표시
+        return re.search(r"var t=(\"[^;]*\");", _html(at)).group(1)
+
+    first = token()
     at.sidebar.toggle(key="allow_network").set_value(True).run(timeout=30)  # 다시 그릴 뿐: 되묻기는 그대로
-    assert any("어느 곳인가요?" in i.value for i in at.info) and ui.SCROLL_TO not in _html(at)
+    # 실제 화면에서는 새로 뜬 실행 바로 뒤에 다시 그리기가 이어져 스크립트가 돌기 전에 사라졌음 (2026-11-17).
+    # 그래서 상자가 보이는 동안은 실행마다 내고, 같은 되묻기면 같은 표시라 브라우저가 한 번만 돌림
+    assert any("어느 곳인가요?" in i.value for i in at.info) and token() == first
     next(b for b in at.button if b.label == "예").click().run(timeout=30)  # 답하면 다음 되묻기
-    assert any("언제인가요?" in i.value for i in at.info) and ui.SCROLL_TO in _html(at)
+    assert any("언제인가요?" in i.value for i in at.info) and token() != first
+    assert "behavior:'smooth'" not in _html(at)  # 부드럽게 내리면 다시 그리는 동안 끊김
+
+
+def test_화면에_넣는_스크립트에는_꺾쇠가_없다(monkeypatch):
+    """Streamlit은 st.html의 스크립트 글에 «<» 뒤 글자·숫자가 있으면 스크립트를 통째로 지웁니다.
+    «n++<30»이 든 되묻기 스크롤이 실제 화면에서 한 번도 돌지 않았음 (2026-11-17). 글이 나갔는지만 보는
+    시험으로는 못 잡아서, 나간 스크립트 글 자체를 봅니다."""
+    ui = _ui()
+    with pytest.raises(ValueError):
+        ui._script("if(n<3){}")
+    _fake_asks(monkeypatch, ["3<5 인가요? <b>굵게</b>"])  # AI가 쓴 글에 «<»가 있어도
+    at = _enter()
+    _ask_ai(at, "축제 효과 보여줘")
+    scripts = re.findall(r"<script>(.*?)</script>", _html(at), flags=re.S)
+    assert any(ui.SCROLL_TO in s for s in scripts) and all("<" not in s for s in scripts)
 
 
 def test_전에_만든_보고서_알림은_한_줄로_뜨고_자세히를_눌러야_펼쳐진다(tmp_path, monkeypatch):

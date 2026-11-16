@@ -49,7 +49,20 @@ def test_끝난_데이터는_마지막_달이_있다():
     assert ended["center:1-01"] == "2018-12" and ended["center:1-02"] == "2017-11"
     assert ended["center:1-07"] == "2025-06"  # v01은 2025-06까지, v02가 2025-05부터 이어 받음
     assert get_spec("center:1-08").available_to is None and get_spec("hub:583").available_to is None
-    assert len(ended) == 24
+    assert len(ended) == 24 + 12  # 명세 설명에서 읽은 24종 + 조회 화면에서 확인한 포스 계열 12종
+
+
+def test_포스_계열은_조회_화면에서_확인한_끝_달이_있다():
+    """명세 설명에는 끝이 없어 «2018-11~»(지금도 갱신)로 알았고, AI가 센터에 없는 2025-11~2026-10을
+    요구했음. 센터 조회 화면의 «외식업 포스 이용 현황» 검색기간은 201811~202510 (2026-11-16 캡처).
+    같은 원천인 포스 계열만 넣음. 다른 센터 데이터의 끝 달은 확인되지 않아 넣지 않음."""
+    pos = [d for d in load_spec() if "포스" in d.name_ko]
+    assert len(pos) == 12 and {d.available_to for d in pos} == {"2025-10"}
+    assert get_spec("center:1-08").available_to is None  # 카드 v02 등은 그대로 (모름)
+    # 끝 달을 넣어도 명세의 순번은 그대로 (재방문 코드가 순번을 씀)
+    ids = [d.id for d in load_spec()]
+    assert ids.index("center:1-19") == 21 and ids[:3] == ["hub:583", "hub:613", "hub:612"]
+    assert ids[-1] == "hub:589" and len(ids) == 75
 
 
 def test_제공처가_바뀐_유동인구_v01도_끝난_달이_있다():

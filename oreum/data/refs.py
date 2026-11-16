@@ -56,6 +56,21 @@ def synonyms() -> dict[str, list[str]]:
 
 
 @lru_cache(maxsize=1)
+def pos_biz() -> pd.DataFrame:
+    """외식업 포스 업종 표 (명세서 1-19 «(참고표1) 업종코드표»): biz_mid_cd, biz_mid_nm, biz_small_cd,
+    biz_small_nm. 센터 실제 파일의 값과 같은지는 확인하지 못했습니다 (2026-11-16)."""
+    return _read("pos_biz.csv")
+
+
+@lru_cache(maxsize=1)
+def biz_words() -> dict[str, tuple[str, str]]:
+    """흔히 쓰는 업종 말 → (업종 표의 칸, 그 칸의 이름). 예: 카페 → (biz_small_nm, 커피전문점).
+    업종 표의 이름에 들어 있지 않은 말만 둡니다 («치킨»은 «후라이드/양념치킨»에 들어 있어 넣지 않음)."""
+    df = _read("biz_words.csv")
+    return {w: (c, n) for w, c, n in zip(df["word"], df["column"], df["name"], strict=True)}
+
+
+@lru_cache(maxsize=1)
 def events() -> pd.DataFrame:
     """행사표. verified=1만 출처를 확인한 것. alias: 사용자가 부르는 이름 (띄어 여럿).
     AI 머리말(event_lines)과 «말한 행사의 날짜» 대조(plan.notes)가 씁니다. 예전엔 쓰는 곳이 없어

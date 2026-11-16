@@ -12,6 +12,18 @@ from oreum.data import refs
 from oreum.schema.plan import PlanDraft
 
 
+def rain_default(period: str) -> bool:
+    """«비 온 날을 빼고도 결과가 같은지 확인»을 기본으로 켤지: 일 단위 데이터이고 내장 강수 자료가 있을 때.
+
+    폼의 체크 칸 기본값과, AI가 세운 일 단위 효과 계획(oreum.plan.loop)이 같은 함수를 씁니다. 전에는 폼만
+    기본으로 켜고 AI 계획은 AI의 답(rain_use)에 맡겨, 11건 중 6건이 꺼진 채 와서 판정 상한이 «약함»으로
+    내려갔음 (2026-11-16). 폼에서는 사용자가 체크를 끌 수 있고, 그 선택은 그대로 둡니다.
+    """
+    from oreum.data import bundle
+
+    return period == "D" and bundle.rain_coverage() is not None
+
+
 class FormError(ValueError):
     """폼 값으로 계획을 만들 수 없음 (모르는 행정동 이름, 날짜 형식 등).
 

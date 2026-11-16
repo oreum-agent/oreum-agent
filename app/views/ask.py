@@ -21,8 +21,8 @@ from oreum.pipeline import (
     plan_summary,
     pre_event_days,
 )
-from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
-from oreum.plan.form import FormError, draft_from_form
+from oreum.plan.check import EFFECT_KINDS, analyzable, biz_matches, plan_check
+from oreum.plan.form import FormError, draft_from_form, rain_default
 from oreum.plan.loop import PlanSession
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import plan_notes
@@ -35,11 +35,14 @@ ss = st.session_state
 # AI가 꺼져 있을 때 «추천»을 누르면 폼에 채우는 사례 (이름은 msg.FORM_EXAMPLES·ASK_EXAMPLES와 같음)
 PRESETS = {
     "방어축제": ("hub:583", "pop_visit", "single", ["대정읍"], date(2024, 11, 28), date(2024, 12, 1)),
-    "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2026, 1, 1), date(2026, 6, 30)),
+    "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2025, 1, 1), date(2025, 6, 30)),
     "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
     "방어축제 2025": ("hub:583", "pop_visit", "single", ["대정읍"], date(2025, 11, 20), date(2025, 11, 23)),
     "성산읍 방문 현황": ("hub:583", "pop_visit", "status", ["성산읍"], date(2026, 1, 1), date(2026, 6, 30)),
 }
+
+
+FILTER_NAMES_SHOWN = 5  # 조건에 잡히는 업종 이름을 몇 개까지 보일지 (넘으면 «… 등 N개»)
 
 
 def _metric_labels() -> dict[str, tuple]:
@@ -91,7 +94,11 @@ def _fill_from_draft(draft, *, with_question: bool = True) -> None:
                starts, draft.rain.use)  # fmt: skip
     if with_question:  # 질문 칸·영리 체크가 이미 그려진 실행에서는 바꿀 수 없음
         if not draft.question.startswith("("):
-            ss.question = draft.question
+            # AI 계획의 질문은 숫자를 가린 글(AI에 보내는 것, 보고서 제목): 칸에는 사용자가 쓴 글을 그대로.
+            # 전에는 «계획 고치기»를 누르면 칸의 글이 «… [수치] 들여서 …»로 바뀌었음 (2026-11-16)
+            raw = ss.get("question_raw")
+            mine = bool(raw) and draft.question.startswith(mask_numbers(raw))
+            ss.question = raw if mine else draft.question
         # 계획의 값 그대로: 전에는 영리일 때만 맞추고 아닐 때는 그대로 두어, 영리 계획을 본 뒤 비영리 계획을
         # 불러와 «계획 고치기»를 하면 영리가 켜진 채 다시 나갔음
         ss.commercial = bool(draft.commercial)
@@ -106,7 +113,6 @@ def _use_example(label: str, text: str, fill: bool) -> None:
 
 def _after_loop(res) -> None:
     ss.loop = res
-    ss.ask_new = res.status == "ask_user"  # 되묻기가 새로 떴음: 다음에 그릴 때 그 상자로 스크롤
     if res.status == "submitted":
         state.set_plan(res.draft, res.check)
     elif res.status == "form_mode":
@@ -133,6 +139,7 @@ def _plan_job(job, box) -> None:
         )  # «AI가 정한 것»은 사용자가 쓴 글 전부로 찾음 (되묻기 답 포함)
         for k in ("ai_plan", "keep_filters"):
             ss.pop(k, None)
+        ss.question_raw = job["question"]  # 가리기 전 글: «계획 고치기»에서 질문 칸에 되돌려 넣음
         _after_loop(ss.session.start(job["question"], job["purpose"]))
     else:
         ss.said = [*ss.get("said", []), job["answer"]]
@@ -200,9 +207,9 @@ def ask_view(rules) -> None:
                 other = st.text_input(msg.ASK_OTHER, key="ask_other")
                 if st.button(msg.ASK_OTHER_SEND) and other.strip():
                     jobs.start("plan", answer=other)
-            # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 새로 뜬 실행에서만
-            if ss.pop("ask_new", False):
-                ui.scroll_to("or_ask_box")
+            # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 되묻기마다 한 번만
+            # 스크롤 (같은 되묻기를 보는 동안 다시 그려져도 사용자가 올려 둔 자리를 건드리지 않음)
+            ui.scroll_to("or_ask_box", once=f"{len(ss.get('said', []))}:{loop.ask.question}")
         jobs.run("plan", msg.JOB_PLAN, msg.JOB_PLAN_DONE, _plan_job)
         return
     if ss.get("plan_fail"):  # AI가 계획을 마치지 못한 까닭 (키, 인터넷, 한도 등)
@@ -292,7 +299,7 @@ def form_view(rules, question: str) -> None:
         end = c2.date_input(msg.FORM_END, key="f_end", min_value=lo, max_value=hi)
     rain = False
     if ds.period == "D":  # 강수는 하루 단위 데이터만
-        ss.setdefault("f_rain", bundle.rain_coverage() is not None)
+        ss.setdefault("f_rain", rain_default(ds.period))  # AI 계획도 같은 함수로 켬 (oreum.plan.loop)
         rain = st.checkbox(msg.FORM_RAIN, key="f_rain", help=msg.FORM_RAIN_HELP)
     if st.button(msg.FORM_SUBMIT, type="primary"):
         empty = [r for r in regions if kind == "staggered" and starts.get(r) is None]
@@ -352,6 +359,13 @@ def _filter_box(draft, rules) -> None:
         return
     for f in draft.filters:
         st.write(msg.FILTER_ON.format(col=dims.get(f.column, f.column), word=f.contains))
+        # 그 말로 실제로 잡히는 업종 이름 (업종 표가 있는 칸만): «카페»가 «빠/카페»를 잡는 것을 미리 알게
+        names = biz_matches(f.column, f.contains)
+        if names:
+            shown = ", ".join(names[:FILTER_NAMES_SHOWN])
+            if len(names) > FILTER_NAMES_SHOWN:
+                shown = msg.FILTER_MATCHES_MORE.format(names=shown, n=len(names))
+            st.caption(msg.md(msg.FILTER_MATCHES.format(names=shown)))  # 없으면 계획 점검의 안내가 알림
     # AI가 넣은 조건이면 알림: «카페 창업» 질문에 사용자가 넣지 않은 «카페»가 붙어 오해됐음 (2026-11-07)
     loop = ss.get("loop")
     by_ai = loop.draft.filters if loop is not None and loop.draft is not None else []
@@ -437,7 +451,8 @@ def _ai_notes(draft) -> None:
     """AI가 질문에 없어서 정한 것 (oreum/plan/notes.py). 지금 계획으로 매번 다시 계산합니다."""
     if not _from_ai(draft):
         return
-    notes = plan_notes(draft, " ".join(ss.get("said", [])), " ".join(ss.get("asked", [])))
+    moved = getattr(ss.get("loop"), "moved", None)  # 코드가 자료가 있는 최근 기간으로 당긴 현황 계획
+    notes = plan_notes(draft, " ".join(ss.get("said", [])), " ".join(ss.get("asked", [])), moved)
     warn = [n.text for n in notes if n.level == "warn"]
     info = [n.text for n in notes if n.level == "info"]
     if warn:

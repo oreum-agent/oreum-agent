@@ -55,7 +55,8 @@ LEVEL_NUMBER_KINDS = {"level", "count"}  # 문장 속 단순집계
 
 # LLM에 보내도 되는 필드 (스키마 설계 11장).
 # 결과 객체는 스칼라 필드만, 계열(level·index·yoy)은 보내지 않습니다.
-LLM_TOP_KEYS = {"question", "spec", "plan_check", "effect", "status", "anomaly"}
+# target: 실제로 분석한 대상 한 줄 (지역·데이터 이름·기간. 계획에 적힌 것이고 데이터 값이 아님, 2026-11-16)
+LLM_TOP_KEYS = {"question", "target", "spec", "plan_check", "effect", "status", "anomaly"}
 LLM_RESULT_KEYS = {
     "effect": {
         "route", "effect_pct", "sign", "z", "p", "n_placebo", "placebo_z_summary", "comparison", "excluded",
