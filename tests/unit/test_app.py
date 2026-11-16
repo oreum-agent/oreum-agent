@@ -1105,6 +1105,25 @@ def test_AI가_기간을_정한_현황_계획은_확인_화면에서_알린다(m
     assert "«카페»만이 아니라 애월읍 전체의 방문인구를 봅니다" in warn
 
 
+def test_기간_없는_현황이_자료_밖이면_되묻지_않고_최근_12개월로_당겨_알린다(monkeypatch):
+    """프롬프트 기본값(지난달까지 12개월)이 내장 자료 밖이라 현황 질문마다 되물었음 (2026-11-16)."""
+    import pandas as pd
+
+    from oreum.data import bundle
+
+    end = bundle.coverage()[1]  # 내장 자료의 끝 (달의 말일)
+    late = pd.Period(end, "M") + 2  # AI가 잡은 기본 기간: 자료 끝보다 두 달 뒤까지 12개월
+    span = {"start": str((late - 11).start_time.date()), "end": str(late.end_time.date())}
+    _fake_submit(monkeypatch, {**STATUS_PLAN, "targets": [{"emd_nm": "애월읍", **span}]})
+    at = _ask_ai(_start(), "애월읍 방문객 요즘 어때")
+    assert not at.exception and at.session_state.step == "review"
+    t = at.session_state.draft.targets[0]
+    assert t.end == end and at.session_state.check.ok
+    assert t.start == (pd.Period(end, "M") - 11).start_time.date()
+    warn = " ".join(w.value.replace("\\", "") for w in at.warning)
+    assert f"기간을 말씀하지 않아 자료가 있는 최근 12개월({t.start} ~ {t.end})로 봤어요." in warn
+
+
 def test_질문에_다_있으면_AI가_정한_것_안내가_없다(monkeypatch):
     _fake_submit(monkeypatch, STATUS_PLAN)
     at = _ask_ai(_start(), "애월읍 방문객 2024년 상반기 추이")

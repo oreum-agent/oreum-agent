@@ -104,7 +104,7 @@ def _josa(word: str, pair: str) -> str:
     return word + (pair[0] if jong else pair[1])
 
 
-def _says_time(text: str) -> bool:
+def says_time(text: str) -> bool:
     return any(re.search(p, text) for p in DATE_PATTERNS) or bool(_TIME_WORDS.search(text))
 
 
@@ -327,8 +327,11 @@ def said_problems(draft: PlanDraft, said: str, skip: set[str] = frozenset(), ask
     return out
 
 
-def plan_notes(draft: PlanDraft, said: str, asked: str = "") -> list[Note]:
-    """said: 사용자가 이번 계획에서 쓴 글 전부 (처음 질문 + 되묻기에 답한 글). warn을 앞에 둡니다."""
+def plan_notes(
+    draft: PlanDraft, said: str, asked: str = "", moved: tuple[date, date] | None = None
+) -> list[Note]:
+    """said: 사용자가 이번 계획에서 쓴 글 전부 (처음 질문 + 되묻기에 답한 글). warn을 앞에 둡니다.
+    moved: 계획 루프가 기간을 자료가 있는 최근 기간으로 당겼으면 그 (시작, 끝) (LoopResult.moved)."""
     from oreum.report import messages as msg
 
     notes: list[Note] = []
@@ -379,9 +382,16 @@ def plan_notes(draft: PlanDraft, said: str, asked: str = "") -> list[Note]:
         notes.append(Note("warn", msg.NOTE_EFFECT_ONLY))
 
     # 4. 현황인데 기간을 말하지 않아 AI가 정함 (규칙: 지난달까지 최근 12개월)
-    if draft.kind == "status" and draft.targets and not _says_time(said):
+    #    계획이 자료 끝을 넘어 코드가 자료가 있는 최근 기간으로 당겼으면(moved) 그렇게 알림 (2026-11-16)
+    if draft.kind == "status" and draft.targets and not says_time(said):
         a, b = min(t.start for t in draft.targets), max(t.end for t in draft.targets)
-        notes.append(Note("warn", msg.NOTE_NO_PERIOD.format(start=a, end=b)))
+        if moved == (a, b):
+            whole = a.day == 1 and (b + timedelta(days=1)).day == 1
+            months = (b.year - a.year) * 12 + b.month - a.month + 1
+            length = f"{months}개월" if whole else f"{(b - a).days + 1}일"
+            notes.append(Note("warn", msg.NOTE_PERIOD_RECENT.format(length=length, start=a, end=b)))
+        else:
+            notes.append(Note("warn", msg.NOTE_NO_PERIOD.format(start=a, end=b)))
 
     # 5. 계절을 정해진 달로 봄 (현황·제주 전체·계절 내내 이어진 사업에만 쓰는 규칙)
     if draft.kind in ("status", "islandwide") and not _MONTH.search(said):  # 달을 말했으면 그 달 (H-08)

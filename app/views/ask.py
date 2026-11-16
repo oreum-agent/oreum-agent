@@ -437,7 +437,8 @@ def _ai_notes(draft) -> None:
     """AI가 질문에 없어서 정한 것 (oreum/plan/notes.py). 지금 계획으로 매번 다시 계산합니다."""
     if not _from_ai(draft):
         return
-    notes = plan_notes(draft, " ".join(ss.get("said", [])), " ".join(ss.get("asked", [])))
+    moved = getattr(ss.get("loop"), "moved", None)  # 코드가 자료가 있는 최근 기간으로 당긴 현황 계획
+    notes = plan_notes(draft, " ".join(ss.get("said", [])), " ".join(ss.get("asked", [])), moved)
     warn = [n.text for n in notes if n.level == "warn"]
     info = [n.text for n in notes if n.level == "info"]
     if warn:

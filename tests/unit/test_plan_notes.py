@@ -33,6 +33,26 @@ def test_기간_없는_현황은_잡은_기간을_알린다():
     assert len(got) == 1 and "기간을 말씀하지 않으셔서 이렇게 잡았어요: 2025-11-01 ~ 2026-10-31." in got[0]
 
 
+def test_코드가_자료가_있는_최근_기간으로_당겼으면_그렇게_알린다():
+    """기간을 말하지 않은 현황 계획이 자료 끝을 넘어 코드가 당긴 경우 (oreum.plan.loop, 2026-11-16)."""
+    from datetime import date
+
+    d = _draft(targets=(("대륜동", "2025-09-01", "2026-08-31"),))
+    moved = (date(2025, 9, 1), date(2026, 8, 31))
+    got = [n.text for n in plan_notes(d, "대륜동 방문객 요즘 어때요", moved=moved) if n.level == "warn"]
+    want = "기간을 말씀하지 않아 자료가 있는 최근 12개월(2025-09-01 ~ 2026-08-31)로 봤어요."
+    assert len(got) == 1 and got[0].startswith(want)
+    # 확인 화면에서 기간을 바꿨으면(당긴 기간과 다르면) 전처럼 «이렇게 잡았어요»
+    other = _draft(targets=(("대륜동", "2025-01-01", "2025-06-30"),))
+    got = [n.text for n in plan_notes(other, "대륜동 방문객 요즘 어때요", moved=moved)]
+    assert any("이렇게 잡았어요: 2025-01-01 ~ 2025-06-30." in t for t in got)
+    # 달로 떨어지지 않는 기간은 날 수로
+    days = (date(2026, 8, 1), date(2026, 8, 20))
+    d = _draft(targets=(("대륜동", "2026-08-01", "2026-08-20"),))
+    got = [n.text for n in plan_notes(d, "대륜동 방문객 요즘 어때요", moved=days)]
+    assert any("자료가 있는 최근 20일(2026-08-01 ~ 2026-08-20)로 봤어요." in t for t in got)
+
+
 @pytest.mark.parametrize(
     "said",
     ["애월읍 방문객 2024년 추이", "애월읍 방문객 작년 하반기", "애월 방문객 최근 6개월",

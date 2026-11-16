@@ -40,7 +40,7 @@ def _month_end(d: date) -> date:
     return pd.Period(d, "M").end_time.date()
 
 
-def _data_end(ds: SpecDataset, today: date) -> date:
+def data_end(ds: SpecDataset, today: date) -> date:
     """받을 수 있는 마지막 날. 끝난 데이터(available_to)는 그달 말일, 아니면 월 자료는 지난달까지,
     일 자료는 어제까지 (허브 실제 끝날은 수집 뒤 확인)."""
     if ds.available_to:
@@ -128,7 +128,7 @@ def _hub_calls(
     자료 기간 밖 날짜는 받을 수 없으니 세지 않습니다. windows가 있으면 그 구간 안의 날만 셉니다.
     """
     first = date.fromisoformat(f"{ds.available_from}-01") if ds.available_from else rng.start
-    lo, hi = max(rng.start, first), min(rng.end, _data_end(ds, today))
+    lo, hi = max(rng.start, first), min(rng.end, data_end(ds, today))
     if lo > hi:
         return 0
     days = pd.date_range(lo, hi, freq="D")
@@ -183,7 +183,7 @@ def center_alternatives(metric_id: str, start: date, end: date, today: date, per
         if members[-1].id in out:
             continue
         starts = [m.available_from for m in members if m.available_from]
-        last = max(_data_end(m, today) for m in members)
+        last = max(data_end(m, today) for m in members)
         if starts and date.fromisoformat(f"{min(starts)}-01") <= start and end <= last:
             out.append(members[-1].id)
     return out
@@ -294,7 +294,7 @@ def plan_check(
         name = series_name(d)
         starts = [m.available_from for m in members if m.available_from]
         first = date.fromisoformat(f"{min(starts)}-01") if starts else None
-        last = max(_data_end(m, today) for m in members)
+        last = max(data_end(m, today) for m in members)
         if a_end > last or (first and a_start < first):
             span = f"{min(starts) if starts else '?'} ~ {last}"
             add("DATE_OUT_OF_RANGE", "error", "targets", f"{name}의 자료 기간({span}) 밖입니다")

@@ -260,7 +260,9 @@ MONTHLY = {
     "targets": [{"emd_nm": "대정읍", "start": "2024-11-01", "end": "2024-11-30"}],
 }  # fmt: skip
 STATUS_D = {
-    **NO_RAIN, "kind": "status", "targets": [{"emd_nm": "대정읍", "start": "2024-01-01", "end": "2024-06-30"}]
+    **NO_RAIN,
+    "kind": "status",
+    "targets": [{"emd_nm": "대정읍", "start": "2024-01-01", "end": "2024-06-30"}],
 }
 MULTI = {
     **NO_RAIN, "kind": "multi",
@@ -302,6 +304,97 @@ def test_폼과_AI_계획이_같은_함수로_비_확인_기본값을_정한다(
     assert rain_default("D") and not rain_default("M")
     monkeypatch.setattr(bundle, "rain_coverage", lambda: None)
     assert not rain_default("D")
+
+
+# ---------------------------------------------------------------- 기간 없는 현황은 자료가 있는 최근 기간으로
+# 프롬프트의 기본값(오늘 기준 지난달까지 최근 12개월)이 내장 자료(2026-08-31까지) 밖이라, 기간을 말하지
+# 않은 현황 질문마다 «자료가 8월까지라 볼 수 없습니다. 어떻게 할까요?»라고 되물었음 (2026-11-16).
+def _status(ds, metric, period, start, end, kind="status"):
+    return {
+        "kind": kind, "metric_id": metric, "dataset_ids": [ds], "period": period,
+        "targets": [{"emd_nm": "애월읍", "start": start, "end": end}], "period_range": None,
+        "direction": "two", "commercial": False, "rain_use": False, "filters": [],
+    }  # fmt: skip
+
+
+RECENT = _status("hub:583", "pop_visit", "D", "2025-11-01", "2026-10-31")
+BUILTIN = (date(2023, 7, 1), date(2026, 8, 31))
+ASK_AGAIN = reply(use("ask_user", {"question": "?", "options": []}))  # 고칠 것을 본 가짜 AI가 되묻는 답
+
+
+def _offline_session(client, **kw):
+    from oreum.pipeline import offline_check
+
+    kw.setdefault("hub_coverage", BUILTIN)
+    return PlanSession(client, R, today=date(2026, 11, 16), extra_check=offline_check(R), offline=True, **kw)
+
+
+def test_기간을_말하지_않은_현황은_자료가_있는_최근_12개월로_당겨_통과한다():
+    client = FakeClient(reply(use("plan_check", RECENT)), reply(use("submit_plan", RECENT, 1)))
+    res = _offline_session(client).start("애월읍 방문객 요즘 어때")
+    assert res.status == "submitted" and res.check.ok and not res.revisions
+    t = res.draft.targets[0]
+    assert (t.start, t.end) == (date(2025, 9, 1), date(2026, 8, 31)) == res.moved
+    # 점검만 할 때는 AI에게도 옮겼다고 알림 (같은 계획을 그대로 제출하면 됨)
+    told = client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "2025-09-01" in told and "period_moved" in told
+    assert any("2025-09-01" in line for line in res.log)
+
+
+@pytest.mark.parametrize(
+    "question", ["애월읍 방문객 2025년 11월부터 2026년 10월까지", "애월읍 방문객 최근 12개월"]
+)
+def test_기간을_말했으면_당기지_않고_전처럼_고칠_것으로_돌려준다(question):
+    client = FakeClient(reply(use("submit_plan", RECENT)), ASK_AGAIN)
+    res = _offline_session(client).start(question)
+    assert res.status == "ask_user" and res.moved is None
+    assert "HUB_OFFLINE" in {p.code for p in res.check.problems}
+
+
+def test_되묻기에서_기간을_확인받았으면_당기지_않는다():
+    ask = {"question": "2025년 11월~2026년 10월로 볼까요?", "options": ["네"]}
+    client = FakeClient(
+        reply(use("ask_user", ask)),
+        reply(use("submit_plan", RECENT)),
+        reply(use("ask_user", {"question": "?", "options": []}, 1)),
+    )
+    s = _offline_session(client)
+    s.start("애월읍 방문객 요즘 어때")
+    res = s.answer("네")
+    assert res.moved is None and not res.check.ok
+
+
+def test_센터_데이터는_명세의_끝_달까지로_당긴다():
+    plan = _status("center:1-01", "card_amt", "M", "2025-11-01", "2026-10-31")  # 명세의 끝 달 2018-12
+    res = _offline_session(FakeClient(reply(use("submit_plan", plan)))).start("애월읍 카드 매출 어때")
+    t = res.draft.targets[0]
+    assert res.status == "submitted" and (t.start, t.end) == (date(2018, 1, 1), date(2018, 12, 31))
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        _status("hub:583", "pop_visit", "D", "2026-10-01", "2026-10-04", kind="single"),  # 효과 계획
+        {**RECENT, "kind": "islandwide", "targets": [],
+         "period_range": {"start": "2026-09-01", "end": "2026-10-31"}},  # 제주 전체
+        _status("center:1-08", "card_amt", "M", "2025-11-01", "2026-10-31"),  # 끝 달을 모르는 센터 데이터
+        _status("hub:583", "pop_visit", "D", "2025-01-01", "2025-06-30"),  # 자료 안의 기간
+    ],
+)  # fmt: skip
+def test_효과_제주_전체_끝을_모르는_데이터_자료_안의_기간은_당기지_않는다(plan):
+    client = FakeClient(reply(use("submit_plan", plan)), ASK_AGAIN)
+    res = _offline_session(client).start("애월읍 어때")
+    assert res.moved is None
+    got = res.draft.targets[0] if res.draft.targets else res.draft.fetch_range
+    want = plan["targets"][0] if plan["targets"] else plan["period_range"]
+    assert (got.start.isoformat(), got.end.isoformat()) == (want["start"], want["end"])
+
+
+def test_인터넷_보충을_켠_허브_계획은_당기지_않는다():
+    """보충을 켜면 내장 기간 밖도 허브에서 받으므로 자료 끝을 내장 기간으로 보지 않음."""
+    client = FakeClient(reply(use("submit_plan", RECENT)))
+    res = PlanSession(client, R, today=date(2026, 11, 16), hub_coverage=BUILTIN).start("애월읍 방문객 어때")
+    assert res.moved is None and res.draft.targets[0].end == date(2026, 10, 31)
 
 
 KEEP = [  # 날짜라 그대로 남아야 하는 글 (가려진 곳이 없어야 함)

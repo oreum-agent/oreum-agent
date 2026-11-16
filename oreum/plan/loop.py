@@ -18,21 +18,23 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Literal
+
+import pandas as pd
 
 from oreum.data import bundle, refs
 from oreum.llm import load_prompt, provider_of, tool_descriptions
 from oreum.llm.providers import AnthropicConversation, Provider, Step, conversation, failure_code
-from oreum.plan.check import EFFECT_KINDS, plan_check
+from oreum.plan.check import EFFECT_KINDS, data_end, plan_check
 from oreum.plan.form import draft_from_form, rain_default
 from oreum.plan.mask import mask_numbers
-from oreum.plan.notes import said_problems
+from oreum.plan.notes import said_problems, says_time
 from oreum.report import messages as msg
 from oreum.rules import Rules
 from oreum.schema.plan import PlanCheck, PlanDraft, Revision
 from oreum.schema.run import LlmCall
-from oreum.spec import load_spec, search_spec
+from oreum.spec import get_spec, load_spec, search_spec, series
 
 DATE_HINT = "YYYY-MM-DD"
 
@@ -171,6 +173,12 @@ FormReason = Literal[
     "LIMIT_TOOLS", "LIMIT_TIME", "LIMIT_REVISIONS", "LIMIT_ASKS", "NO_SUBMIT",
 ]  # fmt: skip
 MAX_ASKS = 8  # 되묻기 상한 (질문 하나에). 판정 규칙이 아니라 대화가 끝없이 이어지지 않게 하는 안전장치
+# 기간을 말하지 않은 현황 계획을 코드가 옮겼을 때 점검 결과에 붙이는 말 (AI에게, 사용자에게 보이지 않음)
+PERIOD_MOVED = (
+    "사용자가 기간을 말하지 않았고 계획의 기간이 자료 끝을 넘어, 자료가 있는 최근 기간({start} ~ {end})으로 "
+    "옮겨 점검했습니다. 같은 계획을 제출하면 이 기간으로 들어가고, 화면이 사용자에게 알립니다. "
+    "기간 때문에 되묻지 않아도 됩니다."
+)
 
 
 def tool_defs(version: str = "v1") -> list[dict]:
@@ -201,6 +209,8 @@ class LoopResult:
     tool_calls: int = 0
     llm_calls: list[LlmCall] = field(default_factory=list)
     log: list[str] = field(default_factory=list)  # 화면의 «Agent 기록»: 어떤 도구를 불러 무엇을 확인했는지
+    # 기간을 말하지 않은 현황 계획을 코드가 자료가 있는 최근 기간으로 당겼으면 그 (시작, 끝). 계획 메모가 알림
+    moved: tuple[date, date] | None = None
 
 
 def center_periods() -> list[str]:
@@ -299,6 +309,8 @@ class PlanSession:
         self.said: list[str] = []  # 사용자가 쓴 글 (가린 질문 + 되묻기 답)
         self.asked: list[str] = []  # 사용자가 답한 AI 되묻기 질문 (그 속 지역·날짜는 확인된 것)
         self._said_raised: set[str] = set()
+        # 가리기 전 글. «최근 12개월»은 숫자가 가려지면 기간을 말했는지 알 수 없어 그 판단에만 씀 (AI로 안 감)
+        self._wrote: list[str] = []
         self.provider = provider or provider_of(rules.llm.model)
         self.today = today or date.today()
         self.coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
@@ -320,7 +332,7 @@ class PlanSession:
     def start(self, question: str, purpose: str | None = None) -> LoopResult:
         """purpose: 첫 메시지 머리말의 «활용 목적» (화면에서 영리를 체크했을 때만 줌)."""
         self.question = mask_numbers(question)
-        self.said, self.asked = [self.question], []
+        self.said, self.asked, self._wrote = [self.question], [], [question]
         self._new_round()
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
@@ -349,6 +361,7 @@ class PlanSession:
         if self.result.ask is not None:
             self.asked.append(self.result.ask.question)
         self.said.append(mask_numbers(text))
+        self._wrote.append(text)
         self.result.log.append(f"답: {mask_numbers(text)}")
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
         self.conv.add_results([*results, (ask_id, answer, False)])
@@ -427,6 +440,52 @@ class PlanSession:
                 return self.result
             self.conv.add_results(results)
 
+    def _data_end(self, draft: PlanDraft) -> date | None:
+        """그 계획의 데이터에 자료가 있는 마지막 날. 모르면(지금도 갱신되는 데이터) None.
+
+        허브 데이터는 내장 기간의 끝: 인터넷 보충이 꺼져 있거나 보충하지 않는 데이터(중국인 방문인구)일 때만.
+        보충을 켠 내국인 유동인구는 내장 밖도 허브에서 받으므로 끝을 모르는 것으로 봅니다.
+        센터 데이터는 명세의 끝 달(available_to)이 있을 때 그 달 말일.
+        """
+        try:
+            ds = get_spec(draft.dataset_ids[0])
+        except KeyError:
+            return None
+        if ds.source == "hub":
+            try:
+                name = bundle.bundle_name(draft.metric_id)
+            except KeyError:
+                name = "pop"
+            builtin = self.coverage if self.offline else None
+            cov = builtin if name == "pop" else bundle.coverage(name=name)
+            return cov[1] if cov else None
+        last = series(ds.id)[-1]  # 판이 나뉜 데이터는 가장 새 판의 끝
+        return data_end(last, self.today) if last.available_to else None
+
+    def _recent_period(self, draft: PlanDraft) -> tuple[date, date] | None:
+        """기간을 말하지 않은 현황 계획이 자료 끝을 넘으면, 자료가 있는 최근 같은 길이의 기간 (시작, 끝).
+
+        프롬프트의 기본값은 «오늘 기준 지난달까지 최근 12개월»인데 내장 자료는 그보다 일찍 끝나서,
+        기간을 말하지 않은 현황 질문마다 오류(HUB_OFFLINE 등)가 돌아가 AI가 되물었음 (2026-11-16).
+        사용자가 기간을 말했거나(질문·답), 되묻기에서 확인받은 기간이면 건드리지 않습니다 (전처럼 되묻기).
+        효과·제주 전체 계획, 지역마다 기간이 다른 계획도 건드리지 않습니다.
+        """
+        if draft.kind != "status" or says_time(" ".join([*self._wrote, *self.asked])):
+            return None
+        spans = {(t.start, t.end) for t in draft.targets}
+        last = self._data_end(draft)
+        if len(spans) != 1 or last is None:
+            return None
+        start, end = next(iter(spans))
+        if end <= last:
+            return None
+        day = timedelta(days=1)
+        if start.day == 1 and (end + day).day == 1:  # 달로 정한 기간: 자료가 다 있는 달까지, 같은 달 수
+            month = pd.Period(last, "M") if (last + day).day == 1 else pd.Period(last, "M") - 1
+            n = (pd.Period(end, "M") - pd.Period(start, "M")).n
+            return (month - n).start_time.date(), month.end_time.date()
+        return last - (end - start), last
+
     def _tool(self, name: str, args: dict) -> tuple[str, bool, bool]:
         """도구 실행 → (돌려줄 내용, 오류 여부, 계획 제출 완료 여부)."""
         if name == "search_spec":
@@ -444,6 +503,15 @@ class PlanSession:
             if args.get("kind") in EFFECT_KINDS and rain_default(args.get("period", "")):
                 args = {**args, "rain_use": True}
             draft = draft_from_form(args, self.question)
+            moved = self._recent_period(draft)
+            if moved is not None:
+                span = {"start": moved[0].isoformat(), "end": moved[1].isoformat()}
+                args = {**args, "targets": [{**t, **span} for t in args["targets"]]}
+                draft = draft_from_form(args, self.question)
+                self.result.log.append(
+                    f"기간을 말하지 않아 자료가 있는 최근 기간으로 봄: {moved[0]} ~ {moved[1]}"
+                )
+            self.result.moved = moved
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False
@@ -463,6 +531,9 @@ class PlanSession:
             n = len(self.result.revisions) + 1
             self.result.revisions.append(Revision(n=n, problem=codes, change="계획을 고쳐 다시 점검"))
         body = check.model_dump_json()
+        if moved is not None:  # 점검만 한 AI가 같은 계획을 그대로 제출하면 되게, 옮긴 것을 알림
+            note = PERIOD_MOVED.format(start=moved[0], end=moved[1])
+            body = json.dumps({**json.loads(body), "period_moved": note}, ensure_ascii=False)
         if name == "submit_plan":
             if check.ok:
                 return body, False, True
