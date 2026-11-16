@@ -5,6 +5,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `pop_daily.csv.gz` | 읍면동 단위 내국인 유동인구(data/583) 행정동·일 합계. 칼럼: date, emd_cd, visit(방문), resident(거주), worker(근무) |
+| `pop_cn_daily.csv.gz` | 읍면동 단위 외국인 단기체류 유동인구(data/589) 가운데 **중국** 방문인구. 칼럼: date, emd_cd, visit. 2025-04-01~05-31은 비어 있음 (아래) |
 | `rain_daily.csv.gz` | 기상청 ASOS 일강수, 관측소 4곳(제주 184·고산 185·성산 188·서귀포 189). 칼럼: date, stn_id, rain_mm (빈 값 = 강수 없음 0mm) |
 | `manifest.json` | 기간, 빠진 날, 검사에서 뺀 날(`rejected`), 그날만 뺀 행정동(`partial`), 행 수 (`pop`·`rain`) |
 
@@ -38,6 +39,21 @@ uv run python scripts/build_hub_bundle.py
   (2026 여름)이 견줄 2023년 여름을 허브에서 받느라 40분쯤 걸려서 넣음. 7~8월만 넣으면 기간 중간이 비어 9~10월도 받음.
   이날 묶는 규칙을 «첫날부터 이어지는 기간»에서 «가장 긴 이어진 기간»으로 바꿈: 앱이 제주 전체에서 예년 같은 기간만
   받게 되어 캐시 앞쪽에 떨어진 조각(2021·2022년 여름)이 생기는데, 전 규칙으로는 내장이 그 62일로 줄었음.
+
+중국인 방문인구 (2026-11-16, 원본 캐시 `data/cache/hub/pop_cn/`):
+
+```powershell
+uv run python scripts/hub_fetch.py pop_cn --start 2023-07-01 --end 2026-08-31 --skip-errors
+uv run python scripts/build_hub_bundle.py
+```
+
+- 589번은 국가 10종 × 행정동 43곳이라 하루 약 400행(5회)인데, `nationality=중국`으로 고르면 하루 43행(1회)입니다.
+  한도가 하루 1,000회라 전체 국가는 받지 못했고(증량 신청 중), 방문 합의 약 72%인 중국만 넣었습니다. 그래서 이름도 «외국인»이 아니라 «중국인»입니다.
+- **2025-04-01~05-31(61일)은 허브가 내주지 않습니다** (응답 500, 국가를 고르지 않아도 같음, 같은 날 583은 정상).
+  허브 쪽 자료 문제라 신고해 두었고, 고쳐지면 위 명령을 다시 돌리면 그 날만 받아 채웁니다. `--skip-errors`는 못 받은 날을 건너뜁니다.
+- 내국인과 달리 «가장 긴 이어진 기간»으로 자르지 않습니다(자르면 구멍 뒤 15개월이 빠짐). 기간은 내국인 묶음과 같게 두고,
+  빈 구간은 manifest의 `pop_cn.holes`에 적습니다. `oreum.data.bundle.load_pop("pop_visit_cn")`, `coverage(name="pop_cn")`, `holes()`.
+- 캐시가 없는 PC에서 `build_hub_bundle.py`를 돌리면 전에 묶은 `pop_cn`은 그대로 둡니다.
 
 강수 다시 만들기 (`.env`에 `DATA_GO_KR_KEY`, 호출 약 32회):
 
