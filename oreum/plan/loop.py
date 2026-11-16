@@ -298,6 +298,8 @@ class PlanSession:
         self._new_round()
         if self.client is None:
             return self._form("LLM_UNAVAILABLE")
+        # 기록은 사용자가 물은 말부터: 도구 기록만 있으면 무엇의 기록인지 알 수 없었음 (2026-11-16)
+        self.result.log.append(f"질문: {self.question}")
         llm = self.rules.llm
         self.conv = conversation(
             self.provider,
@@ -321,6 +323,7 @@ class PlanSession:
         if self.result.ask is not None:
             self.asked.append(self.result.ask.question)
         self.said.append(mask_numbers(text))
+        self.result.log.append(f"답: {mask_numbers(text)}")
         answer = json.dumps({"answer": mask_numbers(text)}, ensure_ascii=False)
         self.conv.add_results([*results, (ask_id, answer, False)])
         self._new_round()  # 사용자가 답하는 데 쓴 시간·앞 차례의 도구 호출은 한도에 넣지 않음

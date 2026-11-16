@@ -143,6 +143,22 @@ class PlanCheck(Model):
         """그날 자료가 분석에 필요한가."""
         return not self.fetch_windows or any(w.start <= day <= w.end for w in self.fetch_windows)
 
+    def months(self) -> list[str]:
+        """받아야 하는 달 (YYYY-MM). 센터 CSV 조회표·받기 확인·읽기가 모두 이 목록을 씁니다."""
+        return months_of(self.fetch_range, self.fetch_windows)
+
+
+def months_of(rng: DateRange, windows: list[DateRange]) -> list[str]:
+    """받을 기간의 달 목록 (YYYY-MM). 쓰는 구간(windows)이 있으면 그 구간에 걸친 달만."""
+    out: list[str] = []
+    for w in windows or [rng]:
+        first, last = (date(d.year, d.month, 1) for d in (w.start, w.end))
+        while first <= last:
+            if (ym := f"{first:%Y-%m}") not in out:
+                out.append(ym)
+            first = date(first.year + first.month // 12, first.month % 12 + 1, 1)
+    return out
+
 
 class AutoItem(Model):
     dataset_id: str

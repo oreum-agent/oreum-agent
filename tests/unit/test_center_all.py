@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import pytest
 
-from oreum.data.ingest import profile_csv
+from oreum.data.ingest import expected_months, profile_csv
 from oreum.pipeline import analyze
+from oreum.report import messages as msg
 from oreum.spec import get_spec, series_ids
-from tests.center_fixture import TARGET, R, center_ids, status_plan, write_plan_files
+from tests.center_fixture import TARGET, R, center_ids, islandwide_plan, status_plan, write_plan_files
 
 
 def test_고를_수_있는_센터_데이터는_21종이다():
@@ -37,6 +38,26 @@ def test_센터_데이터마다_CSV를_읽어_현황까지_낸다(ds_id, tmp_pat
     assert a.status.yoy or one_point or d.available_from > "2025-01"
     # 깨끗한 파일은 뺄 행이 없음
     assert not any("뺐습니다" in n or "빼고 셌습니다" in n for n in a.notes), a.notes
+
+
+@pytest.mark.parametrize("ds_id", center_ids())
+def test_센터_데이터마다_제주_전체도_멈추지_않고_끝까지_간다(ds_id, tmp_path):
+    """제주 전체는 43곳을 모두 더하려다, 41곳뿐인 법정동 데이터와 제주시만 있는 데이터에서 KeyError로
+    멈췄음: 21종 가운데 9종 (2026-11-16 전수 검사). 현황 시험만 21종을 돌고 제주 전체는 돌지 않았음."""
+    plan, check = islandwide_plan(ds_id)
+    if not check.ok:  # 자료 기간이 3년이 안 되는 데이터: 계획 확인에서 까닭과 함께 막힘 (분석까지 가지 않음)
+        assert any(p.severity == "error" and p.detail for p in check.problems)
+        return
+    write_plan_files(tmp_path, ds_id, plan, check)
+    a = analyze(plan, check, R, manifest=profile_csv(tmp_path, plan, check))
+    assert not a.errors and a.status is not None and a.status.index_series
+    absent = any(msg.ISLAND_ABSENT.split("{")[0] in x for x in a.notes)
+    if get_spec(ds_id).region_level == "bjd":  # 정방동·천지동은 법정동 안내로
+        assert any("정방동" in x for x in a.notes)
+    if ds_id == "center:5-04":  # 제주시만 있는 데이터: 무엇의 합계인지 알림
+        assert absent and "제주 전체가 아니라" in " ".join(a.notes)
+    if ds_id == "center:1-32":  # 43곳이 다 있는 데이터
+        assert not absent
 
 
 @pytest.mark.parametrize("ds_id", ["center:1-12", "center:1-14", "center:1-16"])
@@ -147,3 +168,48 @@ def test_올린_파일_보관함을_바꾸면_다른_보관함은_건드리지_�
     t.join()
     assert not mine and list(yours) == [keys[1]]
     assert not ingest._UPLOADS  # 보관함을 정한 화면은 공용 자리를 쓰지 않음
+
+
+# ---------------------------------------------------------------- 쓰는 달만 요구 (2026-11-16)
+
+USED_ONLY = [
+    ("center:1-32", "islandwide", 3, 12, 39),  # 탐나는전(일): 석 달 × 4년. 전에는 39개월치를 요구
+    ("center:1-19", "islandwide", 3, 12, 39),  # 포스(월, 법정동)
+    ("center:1-19", "status", 6, 12, 18),  # 여섯 달 현황: 그 달들과 전년 같은 달들
+    ("center:1-32", "status", 1, 2, 13),  # 일 단위 한 달 현황: 그달과 전년 그달
+    (
+        "center:1-19",
+        "status",
+        3,
+        15,
+        15,
+    ),  # 월 단위 석 달: 점이 4개 미만이라 추이 그림이 앞 달까지 그림 → 다 받음
+]
+
+
+@pytest.mark.parametrize(("ds_id", "kind", "view", "asked", "before"), USED_ONLY)
+def test_결과에_쓰지_않는_달의_CSV는_요구하지_않는다(ds_id, kind, view, asked, before, tmp_path):
+    """제주 전체와 현황은 보는 기간과 예년(전년) 같은 기간만 쓰는데, 그 사이 달까지 통째로 요구했음.
+    탐나는전 석 달을 보는 데 39개월치 (2026-11-16 사용자 제보). 그 사이 달을 빼도 결과가 같은지 봄."""
+    import json
+
+    plan, check = islandwide_plan(ds_id, view) if kind == "islandwide" else status_plan(ds_id, view)
+    months = [m for ms in expected_months(plan, check).values() for m in ms]
+    assert len(months) == asked == check.files.manual
+    whole = check.model_copy(update={"fetch_windows": []})  # 전처럼 받을 기간을 통째로
+    every = [m for ms in expected_months(plan, whole).values() for m in ms]
+    assert len(every) == before and set(months) <= set(every)
+
+    def result(c):
+        a = analyze(plan, c, R, manifest=profile_csv(tmp_path, plan, c))
+        parts = [a.status, a.anomaly]
+        return json.dumps([p.model_dump(mode="json") if p else None for p in parts], sort_keys=True)
+
+    files = write_plan_files(tmp_path, ds_id, plan, whole)
+    full = result(whole)
+    for f in files:  # 요구하지 않는 달의 파일을 지움
+        if not any(m.replace("-", "") in f.name for m in months):
+            f.unlink()
+    m = profile_csv(tmp_path, plan, check)
+    assert not m.missing  # 남은 파일만으로 «빠진 달 없음»
+    assert result(check) == full

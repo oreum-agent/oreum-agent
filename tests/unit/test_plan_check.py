@@ -116,8 +116,8 @@ def test_끝난_v01을_골라도_뒤_기간은_이어지는_판으로_받는다(
             "targets": [], "fetch_range": ["2026-06-01", "2026-06-30"]}  # fmt: skip
     res = check(form)
     assert res.ok, res.problems
-    need = expected_months(draft(form), res)  # 이례성은 앞 해들도 받음: 2025-04까지 v01, 그 뒤 v02
-    assert need["center:1-08"][-1] == "2026-06" and need["center:1-07"][-1] == "2025-04"
+    need = expected_months(draft(form), res)  # 이례성은 앞 3년의 같은 달도 받음: 2025-04까지 v01, 그 뒤 v02
+    assert need == {"center:1-07": ["2023-06", "2024-06"], "center:1-08": ["2025-06", "2026-06"]}
 
 
 def test_없는_데이터와_맞지_않는_지역():

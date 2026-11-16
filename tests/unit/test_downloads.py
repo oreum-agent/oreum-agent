@@ -26,7 +26,7 @@ def planned(form):
 def test_조회표는_계획_점검의_파일_수와_같다():
     d, c = planned(POS)
     t = download_table(d, c)
-    assert t.total_files == c.files.manual == 18  # 전년 대비용 앞 12개월 + 상반기 6개월
+    assert t.total_files == c.files.manual == 12  # 상반기 6개월 + 전년 상반기 6개월 (그 사이 달은 쓰지 않음)
     assert [m.month for m in t.manual][:2] == ["2025-01", "2025-02"] and t.manual[-1].month == "2026-06"
     row = table_rows(t)[0]
     # 데이콘 답변(2026-11-05): 읍면동을 고르지 않으면 전체 읍면동이 한 파일 → 지역 조건 없이 달마다 한 줄
@@ -57,4 +57,4 @@ def test_허브만_쓰는_계획은_받을_파일이_없다():
 def test_센터_날씨를_강수로_쓰면_달마다_한_줄_더():
     d, c = planned({**POS, "rain_use": True, "rain_source": "center_5_02"})
     t = download_table(d, c)
-    assert t.total_files == c.files.manual == 36 and t.manual[-1].dataset_id == "center:5-02"
+    assert t.total_files == c.files.manual == 24 and t.manual[-1].dataset_id == "center:5-02"
