@@ -198,7 +198,7 @@ def ask_view(rules) -> None:
                     if st.button(msg.plain(opt), key=f"opt_{i}"):
                         jobs.start("plan", answer=opt)
                 other = st.text_input(msg.ASK_OTHER, key="ask_other")
-                if st.button("보내기") and other.strip():
+                if st.button(msg.ASK_OTHER_SEND) and other.strip():
                     jobs.start("plan", answer=other)
             # 되묻기는 «계획 세우기» 단추 아래에 생겨 화면 밖이라 못 봤음 (2026-11-16). 새로 뜬 실행에서만
             if ss.pop("ask_new", False):
@@ -512,7 +512,7 @@ def review_view(rules) -> None:
         st.caption(msg.md(n))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
-        st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤고, 도구를 {ss.loop.tool_calls}번 썼어요.")
+        st.caption(msg.ASK_LOOP_STATS.format(revisions=len(ss.loop.revisions), tools=ss.loop.tool_calls))
     # 단추 둘이 화면 양쪽에 떨어져 있었음. 나란히 붙임 (2026-11-15 사용자 제보)
     c1 = c2 = st.container(horizontal=True)
     if c1.button(msg.REVIEW_AGAIN):  # 지금 계획 값을 폼에 채워 돌아감 (예전엔 처음부터 다시 입력)

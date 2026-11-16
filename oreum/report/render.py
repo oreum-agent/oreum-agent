@@ -44,7 +44,7 @@ REASON_KO = {
     "ALL_COHORTS_DROPPED": "모든 시행 묶음에 비교 지역이 모자랍니다",
 }
 DOWNGRADE_KO = {
-    "PRETREND_BORDER": "행사 전부터 비교 지역과 흐름이 약간 달랐습니다 (한 단계 낮춤)",
+    "PRETREND_BORDER": "사건 전부터 비교 지역과 흐름이 약간 달랐습니다 (한 단계 낮춤)",
     "RAIN_SHRINK": "비 온 날을 빼면 효과가 크게 줄었습니다 (한 단계 낮춤)",
     "RAIN_SIGN_FLIP": "비 온 날을 빼면 효과의 방향이 바뀌었습니다 (한 단계 낮춤)",
     "RAIN_MISSING": "강수 자료가 없어 비 온 날 민감도를 확인하지 못했습니다 (상한: 약함)",
@@ -400,7 +400,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     e = inp.effect
     if e is not None and e.placebo_z and e.z is not None:
         pngs["fig_placebo"] = figures.placebo_figure(
-            e.placebo_z, e.z, "가짜 사건과 견주기", src, synthetic=inp.synthetic
+            e.placebo_z, e.z, "가짜 사건과 비교", src, synthetic=inp.synthetic
         )
         arts.append(
             FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)

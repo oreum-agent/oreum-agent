@@ -176,6 +176,46 @@ def test_화면에만_쓰는_문구는_해요체로_쓴다():
     assert bad == []
 
 
+# «견주다» 꼴이지만 이용자에게 보이지 않는 글: AI에게만 보내는 빈칸 뜻풀이 (oreum/llm/explain.py SLOT_MEANING)
+COMPARE_WORD_AI_ONLY = {"견준 가짜 사건 수", "예년과 견준 두드러짐 (z)", "견준 예년 수"}
+
+
+def test_이용자에게_보이는_글에_견주다_꼴이_없다():
+    """«견주다, 견주어 보니»는 잘 안 쓰는 말이라 어색하다고 해 «비교하다»로 바꿈 (2026-11-16 사용자).
+    코드의 글자(주석·docstring은 빼고)와 이용자용 문서·패키지의 글을 봄. AI 프롬프트(oreum/llm/prompts)와
+    홀드아웃·골든 사례는 보지 않음."""
+    import ast
+
+    word = re.compile(r"견[주준줌줘줄]")
+    found = []
+    for p in APP_CODE:
+        tree = ast.parse(_read(p))
+        docs = {
+            id(n.body[0].value)
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.body
+            and isinstance(n.body[0], ast.Expr)
+            and isinstance(n.body[0].value, ast.Constant)
+        }
+        found += [
+            (p.relative_to(ROOT).as_posix(), n.value)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
+            if word.search(n.value)
+        ]
+    assert {text for _, text in found} >= COMPARE_WORD_AI_ONLY, found  # 안 쓰는 예외는 지움
+    bad = [(name, text) for name, text in found if text not in COMPARE_WORD_AI_ONLY]
+    kinds = (".md", ".bat", ".txt", ".html", ".js", ".css")
+    papers = [ROOT / "사용설명서.md", ROOT / "README.md", ROOT / "docs" / "패키지_점검표.md"]
+    papers += [p for p in (ROOT / "packaging").rglob("*") if p.suffix in kinds]
+    assert len(papers) >= 5, papers  # 찾는 식이 깨져 빈 목록으로 통과하지 않게
+    for p in papers:
+        name = p.relative_to(ROOT).as_posix()
+        bad += [(f"{name}:{i}", x.strip()) for i, x in enumerate(_read(p).splitlines(), 1) if word.search(x)]
+    assert not bad, bad
+
+
 def test_설정_칸을_부르는_안내는_칸_이름_상수를_쓴다():
     """«허브 하루 호출 한도»로 불렀는데 칸 이름은 «허브 하루 호출 한도 (유동인구)»였음 (2026-11-12)."""
     from oreum.report import messages as msg
