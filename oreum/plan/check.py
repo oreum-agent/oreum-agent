@@ -16,7 +16,7 @@ from oreum.data import bundle, refs
 from oreum.data.hub import daily_quota, dataset_name, quota_stop
 from oreum.report.messages import SETTING_HUB_QUOTA
 from oreum.rules import Rules
-from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem
+from oreum.schema.plan import DateRange, Expected, FileCount, PlanCheck, PlanDraft, Problem, months_of
 from oreum.schema.spec import SpecDataset
 from oreum.spec import filter_columns, get_spec, load_spec, series, series_ids, series_name, version_months
 
@@ -83,20 +83,36 @@ def _fetch_range(draft: PlanDraft, rules: Rules) -> DateRange:
     return DateRange(start=start, end=end)
 
 
-def _fetch_windows(draft: PlanDraft, rules: Rules, datasets: list[SpecDataset]) -> list[DateRange]:
+FEW_POINTS = 4  # 현황의 점(일·월)이 이보다 적으면 추이 그림에 앞 자료까지 그림 → 그 사이도 받음
+
+
+def _fetch_windows(draft: PlanDraft, rules: Rules) -> list[DateRange]:
     """받을 기간 가운데 실제로 쓰는 구간들. 비어 있으면 받을 기간 전체를 씁니다.
 
-    제주 전체 이례성(일 단위 허브 데이터)은 보는 기간과 직전 anomaly.years년의 같은 기간만 계산에 씁니다
-    (oreum.analysis.status.compute_anomaly, 전년 대비도 그 안). 전에는 그 사이를 통째로 받으려 해
-    두 달을 보는 데 853일(5,971회)을 받아야 했음. 쓰는 날은 186일(1,302회) (2026-11-13 사용자 제보).
+    - 제주 전체 이례성: 보는 기간과 직전 anomaly.years년의 같은 기간 (compute_anomaly, 전년 대비도 그 안).
+      전에는 그 사이를 통째로 받으려 해 두 달을 보는 데 허브 853일(5,971회)을 받아야 했음. 쓰는 날은
+      186일 (2026-11-13). 센터 CSV는 그때 고치지 않아 석 달을 보는 데 39개월치를 요구했음. 쓰는 것은
+      12개월치 (2026-11-16 탐나는전).
+    - 현황: 보는 달들과 전년 같은 달들 (전년 대비는 달을 다 덮어야 내므로 달 단위로 맞춤). 여섯 달을
+      보는 데 18개월치를 요구했음. 쓰는 것은 12개월치. 점이 FEW_POINTS보다 적은 짧은 현황은 추이 그림이
+      앞 자료까지 그리므로 그대로 다 받음.
+    구간이 겹치면(1년 가까이 보면) 나눌 것이 없어 빈 목록.
+    2026-11-16에 센터 21종을 돌려, 구간 밖 달을 빼도 결과가 같은 것을 확인하고 넓힘.
     """
-    hub_only = bool(datasets) and all(d.source == "hub" for d in datasets)
-    if draft.kind != "islandwide" or draft.period != "D" or not hub_only:
+    if draft.kind == "islandwide":
+        start, end = draft.fetch_range.start, draft.fetch_range.end
+        back = [pd.DateOffset(years=y) for y in range(rules.anomaly.years, -1, -1)]
+        spans = [((pd.Timestamp(start) - b).date(), (pd.Timestamp(end) - b).date()) for b in back]
+    elif draft.kind == "status":
+        start, end = _analysis_range(draft)
+        points = _months(start, end) if draft.period == "M" else (end - start).days + 1
+        if points < FEW_POINTS:
+            return []
+        prev_end = _month_end((pd.Timestamp(end) - pd.DateOffset(years=1)).date())
+        spans = [(_month_start(start, 12), prev_end), (_month_start(start), end)]
+    else:
         return []
-    start, end = draft.fetch_range.start, draft.fetch_range.end
-    back = [pd.DateOffset(years=y) for y in range(rules.anomaly.years, -1, -1)]
-    spans = [((pd.Timestamp(start) - b).date(), (pd.Timestamp(end) - b).date()) for b in back]
-    if any(a[1] >= b[0] for a, b in pairwise(spans)):  # 1년 넘게 보면 구간이 겹침
+    if any(a[1] >= b[0] for a, b in pairwise(spans)):  # 1년 가까이 보면 구간이 겹침
         return []
     return [DateRange(start=a, end=b) for a, b in spans]
 
@@ -316,7 +332,7 @@ def plan_check(
         )
 
     # 데이터마다 그 데이터의 하루 한도(설정 «허브 하루 호출 한도», 기본 1,000회)와 비교 (2026-11-10)
-    windows = _fetch_windows(draft, rules, datasets)
+    windows = _fetch_windows(draft, rules)
     need = {d.id: _hub_calls(d, rng, coverage, today, windows) for d in datasets if d.source == "hub"}
     calls = sum(need.values())
     over = [(n, name) for d_id, n in need.items() if (name := dataset_name(d_id)) and n > quota_stop(name)]
@@ -359,7 +375,7 @@ def plan_check(
             )
         add("HUB_QUOTA", "warn", "fetch_range", msg)
 
-    months = _months(rng.start, rng.end)
+    months = len(months_of(rng, windows))  # 받을 달 수: 쓰는 구간의 달만
     manual = 0
     for d in datasets:
         if d.source == "center":

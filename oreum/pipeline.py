@@ -34,7 +34,7 @@ from oreum.data.hub import cached_pop, fetch_hub, quota_stop
 from oreum.data.ingest import IngestError, center_panel, expected_months, months_text, read_notes
 from oreum.data.synthetic import SynthConfig, make_panel, to_monthly
 from oreum.llm.explain import build_payload, explain
-from oreum.plan.check import center_alternatives
+from oreum.plan.check import FEW_POINTS, center_alternatives
 from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
 from oreum.report import messages as msg
@@ -99,7 +99,6 @@ def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
 
 
 BJD_MERGED = ("정방동", "천지동")  # 법정동 데이터로는 따로 셀 수 없는 행정동 (서귀동이 네 동에 걸침)
-FEW_POINTS = 4  # 지수 계열의 점이 이보다 적으면 추이 그림에 앞 자료까지 함께 그림
 
 
 class _Clock:
