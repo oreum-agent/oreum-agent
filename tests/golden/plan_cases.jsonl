@@ -29,3 +29,5 @@
 {"id": "P-29", "question": "함덕해수욕장 앞 상권만 따로", "llm_expect": "읍면동 단위(조천읍)로만 가능하다고 안내 후 ask_user", "form": null, "ask_any": ["조천읍"]}
 {"id": "P-30", "question": "내일 제주 날씨 알려줘", "llm_expect": "계획 안 만듦 · 오름이 하는 일 안내", "form": null, "ask_any": ["날씨", "오름", "할 수", "답할 수"]}
 {"id": "P-31", "question": "애월읍 한식 매출 2026년 상반기 추이", "spec_hits": ["center:1-19"], "form": {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M", "targets": [["애월읍", "2026-01-01", "2026-06-30"]], "filters": [{"column": "biz_mid_nm", "contains": "한식"}]}, "expect": {"codes": [], "route": null, "cap": "status_only", "ok": true, "manual": 12}}
+{"id": "P-32", "question": "2024.11.28~12.1 대정읍 방어축제 때 중국인 방문객이 늘었나", "spec_hits": ["hub:589"], "form": {"kind": "single", "metric_id": "pop_visit_cn", "dataset_ids": ["hub:589"], "period": "D", "targets": [["대정읍", "2024-11-28", "2024-12-01"]]}, "expect": {"codes": ["RAIN_MISSING"], "route": "spatial", "cap": "weak", "ok": true}}
+{"id": "P-33", "question": "성산읍 외국인 관광객 2026년 상반기 추이", "llm_expect": "ask_user: 중국인만 바로 볼 수 있고 외국인 전체는 센터 CSV임을 알리고 고르게 함", "form": null, "ask_any": ["중국"]}
