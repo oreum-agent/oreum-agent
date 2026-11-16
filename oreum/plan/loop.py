@@ -338,7 +338,7 @@ class PlanSession:
         try:
             step = self.conv.send()
         except Exception as e:  # 키·연결·한도·서버 오류 등 → 폼 모드 (판정에는 영향 없음). 까닭은 화면에 알림
-            return failure_code(e)
+            return failure_code(e, f"계획 세우기, 모델 {self.rules.llm.model}")
         self.result.llm_calls.append(
             LlmCall(
                 stage="plan", model=self.rules.llm.model, prompt_version=self.prompt_version,

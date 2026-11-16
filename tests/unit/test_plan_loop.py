@@ -451,6 +451,23 @@ def test_AI_호출이_실패하면_까닭을_가른다(name, code):
     assert res.status == "form_mode" and res.reason == code
 
 
+def test_AI_호출이_실패하면_서버_창에_원문을_남긴다(caplog):
+    """까닭 코드만 남기고 원문을 버려서, «이 키로는 고른 AI 모델을 쓸 수 없습니다»가 떴을 때 서버가 무엇이라
+    답했는지 알 길이 없었음 (2026-11-16 사용자 제보). 화면 문장은 그대로, 원문은 기록으로만."""
+    import logging
+
+    body = {"error": {"type": "not_found_error", "message": "model: claude-x (key sk-ant-abcdef123456)"}}
+    err = type("NotFoundError", (Exception,), {"status_code": 404, "body": body, "request_id": "req_1"})("x")
+    with caplog.at_level(logging.WARNING, logger="oreum"):
+        res = session(FakeClient(err)).start("시험")
+    assert res.reason == "LLM_MODEL"
+    line = "\n".join(r.getMessage() for r in caplog.records)
+    for part in ("LLM_MODEL", "NotFoundError", "상태 404", "not_found_error", "model: claude-x", "req_1"):
+        assert part in line, part
+    assert "계획 세우기" in line and "모델" in line  # 어느 단계, 어느 모델이었는지
+    assert "abcdef123456" not in line and "sk-…" in line  # 키처럼 보이는 글자는 가림
+
+
 def test_실제_SDK의_오류_이름으로도_가른다():
     """가짜 이름이 아니라 설치된 SDK의 오류 클래스로 (하위 클래스 포함: 시간 초과는 연결 오류의 하위)."""
     import anthropic

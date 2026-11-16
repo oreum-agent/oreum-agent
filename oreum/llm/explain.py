@@ -273,7 +273,7 @@ def explain(
         try:
             got = _ask(client, rules, payload, allowed, feedback, provider)
         except Exception as e:  # 연결·한도·인증 등 → 템플릿 (판정에는 영향 없음). 까닭은 남김
-            return _fallback(template, failure_code(e), calls)
+            return _fallback(template, failure_code(e, f"설명 쓰기, 모델 {rules.llm.model}"), calls)
         calls.append(
             LlmCall(
                 stage="explain", model=rules.llm.model, prompt_version=rules.llm.explain_prompt,

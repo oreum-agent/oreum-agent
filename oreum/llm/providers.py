@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -36,6 +38,9 @@ class Step:
     output_tokens: int = 0
 
 
+log = logging.getLogger("oreum")  # 오류 원문은 «오름 서버» 창에 (화면에는 한국어 까닭만)
+
+
 class AuthError(Exception):
     """키가 틀림 (설정 화면으로 안내)."""
 
@@ -57,12 +62,38 @@ _FAILURES = {
 }
 
 
-def failure_code(e: Exception) -> str:
-    """오류 → 까닭 코드. 모르는 오류는 LLM_ERROR (AI를 켜지 않은 LLM_UNAVAILABLE과 구분)."""
-    for cls in type(e).__mro__:
-        if cls.__name__ in _FAILURES:
-            return _FAILURES[cls.__name__]
-    return "LLM_ERROR"
+_KEY_LIKE = re.compile(r"sk-[A-Za-z0-9_\-]{4,}")
+
+
+def failure_detail(e: Exception) -> str:
+    """오류 원문 한 줄 (서버 창 기록용): 오류 이름, 응답 상태 번호, 서버가 준 종류·문장, 요청 번호.
+
+    화면에는 내지 않습니다 (영어 원문). 키처럼 보이는 글자는 가립니다.
+    """
+    parts = [type(e).__name__]
+    if status := getattr(e, "status_code", None):
+        parts.append(f"상태 {status}")
+    body = getattr(e, "body", None)
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        parts += [str(err[k]) for k in ("type", "code", "message") if err.get(k)]
+    elif str(e):
+        parts.append(str(e)[:300])
+    if rid := getattr(e, "request_id", None):
+        parts.append(f"request {rid}")
+    return _KEY_LIKE.sub("sk-…", " | ".join(parts))
+
+
+def failure_code(e: Exception, where: str = "") -> str:
+    """오류 → 까닭 코드. 모르는 오류는 LLM_ERROR (AI를 켜지 않은 LLM_UNAVAILABLE과 구분).
+
+    원문은 «오름 서버» 창에 한 줄 남깁니다. 전에는 코드만 남기고 버려서, «이 키로는 고른 AI 모델을 쓸 수
+    없습니다»가 떴을 때 서버가 무엇이라 답했는지 알 길이 없었음 (2026-11-16 사용자 제보: 키도 모델도 맞는데
+    한 번 뜨고, «새 질문» 뒤에는 됨).
+    """
+    code = next((_FAILURES[c.__name__] for c in type(e).__mro__ if c.__name__ in _FAILURES), "LLM_ERROR")
+    log.warning("AI 호출 실패 [%s] %s: %s", code, where, failure_detail(e))
+    return code
 
 
 class AnthropicConversation:
@@ -104,7 +135,7 @@ class AnthropicConversation:
             )
         except Exception as e:
             if _is_auth(e):
-                raise AuthError(type(e).__name__) from None
+                raise AuthError(failure_detail(e)) from None
             raise
         self.messages.append(
             {"role": "assistant", "content": r.content}
@@ -158,7 +189,7 @@ class OpenAIConversation:
             )
         except Exception as e:
             if _is_auth(e):
-                raise AuthError(type(e).__name__) from None
+                raise AuthError(failure_detail(e)) from None
             raise
         self.input += list(r.output)  # 함수 호출과 추론 항목을 그대로 돌려줘야 함
         usage = getattr(r, "usage", None)
