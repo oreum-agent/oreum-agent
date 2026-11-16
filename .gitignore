@@ -1,5 +1,6 @@
-# env
+# env (keys.lock: 담당자 암호로 잠근 키, oreum.keylock)
 .env
+keys.lock
 .env.*
 !.env.example
 
