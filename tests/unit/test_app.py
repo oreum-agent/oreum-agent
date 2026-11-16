@@ -1081,6 +1081,8 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     folder = str(SYNTHETIC_DIR / "center" / "1-19")
     at = _center_plan_checked(_start())
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    # 가상 CSV를 실제로 읽었는데 «가상 데이터로 미리 보는 중»이라고 나왔음 (2026-11-16)
+    assert [i.value for i in at.info if "가상" in i.value] == [msg.SYNTHETIC_CSV]
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
     at.run(timeout=30)  # 다시 그려져도 남음

@@ -150,6 +150,7 @@ def test_법정동을_행정동으로_합친_패널(plan):
 def test_시연_S02_애월_외식업_현황(plan, tmp_path):
     a = analyze(*plan, R, manifest=profile_csv(POS_DIR, *plan))
     assert a.grade == "R" and a.synthetic and a.status.rank is not None
+    assert a.synthetic_csv  # 미리 보기가 아니라 가상 CSV를 읽은 것
     assert any("정방동" in n for n in a.notes)
     ok, _ = finish(a, R, runs_dir=tmp_path, run_id="a", bundle_choice="A")
     assert ok.gate.passed

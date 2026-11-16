@@ -32,6 +32,7 @@ def test_가상_미리_보기로_효과_판정과_현황이_나온다():
     assert a.effect is not None and a.effect.verdict in {"strong", "weak", "none", "undecidable"}
     assert a.status is not None and a.event == (date(2024, 11, 28), date(2024, 12, 1))
     assert a.synthetic and a.grade == "O" and a.data_start == date(2023, 11, 1)
+    assert not a.synthetic_csv  # 가상 미리 보기
     assert a.compare_index and len(a.compare_index) == len(a.status.index_series)  # 지수 그림의 비교 지역 선
 
 
