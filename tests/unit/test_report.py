@@ -318,3 +318,18 @@ def test_PDF는_긴_글을_줄_너비에_맞춰_끊고_쪽을_넘긴다():
         ys = [t.get_position()[1] * pdf.PAGE_H for t in fig.texts]
         assert min(ys) >= 30 and max(ys) <= pdf.PAGE_H - pdf.MARGIN_TOP + 1
     assert figs[0].texts[-1].get_text() == f"1 / {len(figs)}"
+
+
+def test_그림은_글꼴_힌팅을_끄고_그린다():
+    """맑은 고딕의 작은 글자용 보정이 matplotlib과 맞지 않아 «같»의 ㅏ 세로 획이 떨어져 보였음
+    (2026-11-16 «전년 같은 달 대비»). 그림을 만드는 곳이 모두 같은 글자 설정(_style)을 거치는지도 봄."""
+    import inspect
+
+    import matplotlib.pyplot as plt
+
+    plt.rcParams["text.hinting"] = "default"
+    figures.growth_table([], "전년 같은 달 대비", "출처")
+    assert plt.rcParams["text.hinting"] == "none"
+    src = inspect.getsource(figures)
+    makers = [f for f in src.split("\ndef ")[1:] if "plt.subplots(" in f]
+    assert makers and all("_style()" in f for f in makers)  # 새 그림 함수가 설정을 빠뜨리지 않게

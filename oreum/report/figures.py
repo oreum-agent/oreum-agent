@@ -48,9 +48,18 @@ def _finish(fig, source: str, synthetic: bool) -> bytes:
     return buf.getvalue()
 
 
-def _new(title: str):
+def _style() -> None:
+    """그림 글자 설정 (그림을 만드는 곳이 모두 거침)."""
     plt.rcParams["font.family"] = _font()
     plt.rcParams["axes.unicode_minus"] = False
+    # 글꼴에 든 작은 글자용 보정(힌팅)을 끔: 맑은 고딕의 보정이 matplotlib의 그리기와 맞지 않아
+    # «같»에서 ㅏ의 세로 획이 떨어지거나 사라졌음 (2026-11-16 사용자 제보: «전년 같은 달 대비»).
+    # 해상도만 올려서는 10pt 아래 글자가 여전히 깨짐
+    plt.rcParams["text.hinting"] = "none"
+
+
+def _new(title: str):
+    _style()
     fig, ax = plt.subplots(figsize=SIZE)
     fig.subplots_adjust(bottom=0.18)
     ax.set_title(title, fontsize=12, loc="left", pad=22)
@@ -127,8 +136,7 @@ def event_figure(
     전에는 조회 기간 전체 평균을 100으로 놓고 넉 달을 그려, 명절 같은 다른 봉우리가 더 크게 보이고
     결론의 숫자가 그림 어디에도 없었음 (2026-11-13 사용자 제보).
     """
-    plt.rcParams["font.family"] = _font()
-    plt.rcParams["axes.unicode_minus"] = False
+    _style()
     fig, (top, low) = plt.subplots(
         2, 1, figsize=(SIZE[0], 5.2), sharex=True, gridspec_kw={"height_ratios": [3, 2], "hspace": 0.12}
     )
