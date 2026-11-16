@@ -26,8 +26,30 @@ DATE_PATTERNS = [
     r"(?<=~)\s*\d{1,2}(?:\s*[.\-/]\s*\d{1,2})?",
     r"(?<!\d)(?:19|20)\d{2}(?!\d)",
 ]
+# 연도 없는 «월.일» 범위: «10.5~10.9», «5.3-5.5», «10.5.~10.9.», «10. 5 ~ 10. 9», «10.5일~10.9일»,
+# «10.5(토)~10.9(수)», «10.5부터 10.9까지», «9.14~18». 전에는 금액처럼 가려 AI가 «시작일이 가려져 있어»라고
+# 되묻고, 가린 글이 보고서 제목(«탐라문화제([수치]~10.9)»)으로도 쓰였음 (2026-11-16 실제 AI 20명분).
+# 날짜가 아닌 소수는 계속 가립니다: 홀로 선 «10.5», 단위가 붙은 «3.5~4.5%»·«1.5~2.5억», 13월·32일.
+_MD = r"(?:1[0-2]|0?[1-9])\s*\.\s*(?:3[01]|[12]\d|0?[1-9])(?!\d)"
+_MD_TAIL = r"(?:\s*\.(?!\s*\d))?(?:\s*일)?(?:\s*\([월화수목금토일]\))?"
+_MD_SEP = r"\s*(?:[~∼〜–—-]|부터)\s*"
+_NOT_UNIT = r"(?!\s*(?:[억%배]|[만천백]+\s*[원명]|[만천백원명](?![가-힣])|퍼센트))"
+MD_RANGE = rf"(?<![\d.,]){_MD}{_MD_TAIL}{_MD_SEP}{_MD}{_NOT_UNIT}{_MD_TAIL}"
+# «월.일~일» («9.14~18»): 뒤 날이 앞 날보다 클 때만 날짜로 봅니다 («3.5~4»는 소수 범위)
+_MD_SHORT = re.compile(
+    rf"(?<![\d.,])(?:1[0-2]|0?[1-9])\s*\.\s*(3[01]|[12]\d|0?[1-9]){_MD_TAIL}\s*[~∼〜]\s*"
+    rf"(3[01]|[12]\d|0?[1-9])(?![\d.]){_NOT_UNIT}"
+)
+DATE_PATTERNS.append(MD_RANGE)  # «날짜를 말했는가»(plan.notes)도 같은 목록을 씀
 # 금액 단위(억·만·천·원)는 숫자와 함께 가립니다. 단위만 남아도 규모가 드러나기 때문입니다.
-NUMBER = re.compile(r"\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*[억만천백]+(?:\s*원)?|\s*원)?")
+NUMBER = re.compile(r"(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s*[억만천백]+(?:\s*원)?|\s*원)?")
+
+
+def md_spans(text: str) -> list[tuple[int, int]]:
+    """연도 없는 «월.일» 범위가 차지한 자리."""
+    spans = [m.span() for m in re.finditer(MD_RANGE, text)]
+    spans += [m.span() for m in _MD_SHORT.finditer(text) if int(m.group(2)) > int(m.group(1))]
+    return spans
 
 
 def mask_numbers(text: str) -> str:
@@ -37,13 +59,15 @@ def mask_numbers(text: str) -> str:
             keep += [m.span() for m in re.finditer(re.escape(name), text)]
     for pattern in DATE_PATTERNS:
         keep += [m.span() for m in re.finditer(pattern, text)]
+    # «월.일» 범위는 단위가 아닌 것을 이미 확인했으므로 숫자 자리만 봅니다 («10.9 만에»의 «만»은 단위가 아님)
+    dates = md_spans(text)
 
-    def kept(span: tuple[int, int]) -> bool:
-        return any(a <= span[0] and span[1] <= b for a, b in keep)
+    def kept(span: tuple[int, int], spans: list[tuple[int, int]] = keep) -> bool:
+        return any(a <= span[0] and span[1] <= b for a, b in spans)
 
     out, last = [], 0
     for m in NUMBER.finditer(text):
-        if kept(m.span()):
+        if kept(m.span()) or kept(m.span(1), dates):
             continue
         out += [text[last : m.start()], MASK]
         last = m.end()
