@@ -80,6 +80,8 @@ class ReportInput:
     add_level_figure: bool = False  # 시연(S-02): 묶음 A에 수준 그림을 더하면 G3로 막히는 장면
     explanation: Explanation | None = None  # LLM 설명 (없으면 템플릿 문장)
     compare_index: list[IndexPoint] | None = None  # 비교 지역 평균 지수 (효과 판정일 때)
+    wide_index: list[IndexPoint] | None = None  # 보는 기간이 짧은 현황: 앞 자료까지의 지수 (그림 전용)
+    view: tuple[date, date] | None = None  # wide_index 그림에 띠로 표시할 보는 기간
     summary: str = ""  # 무엇을·어디서·언제 한 줄 (질문이 폼·재방문 자리 표시일 때도 보고서가 읽히게)
     limits: list[str] = field(default_factory=list)  # 화면 «알아 둘 한계»와 같은 줄 (limits_for + 실행 안내)
     robust_line: str = ""  # 다르게 해 봐도 같은가 (민감도) 한 줄
@@ -195,12 +197,13 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     want_level = inp.bundle == "B" or inp.add_level_figure or inp.grade == "O"
     if s is not None and (inp.bundle == "A" or inp.grade == "O"):
         pngs["fig_index"] = figures.index_figure(
-            s.index_series,
+            inp.wide_index or s.index_series,
             "추이 (지수)",
             src,
             event=inp.event,
             synthetic=inp.synthetic,
             compare=inp.compare_index,
+            view=inp.view if inp.wide_index else None,
         )
         arts.append(
             FigureArtifact(id="fig_index", path="figures/fig_index.png", y_axis="index", source_label=src)

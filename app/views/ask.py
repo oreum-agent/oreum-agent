@@ -138,6 +138,8 @@ def _plan_job(job, box) -> None:
 
 
 def ask_view(rules) -> None:
+    if (n := ss.pop("leave_done", None)) is not None:  # 결과 화면 «이번 결과 지우기»를 마치고 옴
+        st.toast(msg.LEAVE_DONE.format(n=n))
     client = ss.get("client")
     if "question" not in ss:
         ss.question = ""

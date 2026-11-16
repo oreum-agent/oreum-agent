@@ -291,12 +291,15 @@ def _trend_png(a) -> bytes | None:
         )
         ss._trend = (a, png)
         return png
-    points, compare = s.index_series, a.compare_index
+    points, compare = a.wide_index or s.index_series, a.compare_index
     if a.event is not None and a.plan.period == "D":
         lo, hi = a.event[0] - timedelta(days=90), a.event[1] + timedelta(days=30)
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
-    png = figures.index_figure(points, title, src, event=a.event, synthetic=a.synthetic, compare=compare)
+    view = a.view if a.wide_index else None
+    png = figures.index_figure(
+        points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view
+    )
     ss._trend = (a, png)
     return png
 
@@ -366,9 +369,12 @@ def _leave_card(run_dir: Path) -> None:
         ok = st.checkbox(msg.LEAVE_CONFIRM, key="leave_ok")
         if st.button(msg.LEAVE_GO, disabled=not ok):
             n = remove_run(run_dir)
-            for k in ("render", "render_key", "code", "leave_ok"):
-                ss.pop(k, None)
-            st.toast(msg.LEAVE_DONE.format(n=n))
+            # 지운 뒤 첫 화면으로: 파일만 지우고 결과 화면이 그대로라, 떠나기 전인데 수치가 화면에 남았음
+            # (2026-11-16). 남기는 값은 사이드바 «새 질문»과 같음 (같은 사람이 이어서 쓸 수 있게)
+            for k in list(ss.keys()):
+                if k not in ("synthetic", "my_runs", "old_runs_kept"):
+                    del ss[k]
+            ss.leave_done = n  # 첫 화면이 한 번 알림 (여기서 띄우면 화면이 바뀌며 사라짐)
             st.rerun()
 
 
@@ -404,6 +410,9 @@ def _trend_note(a) -> str:
         lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
     if a.event is not None:
         lines += msg.TREND_NOTE_EVENT.format(start=a.event[0], end=a.event[1])
+    if a.wide_index:
+        lines += msg.TREND_NOTE_VIEW.format(start=a.view[0], end=a.view[1])
+        return f"{lines}  \n{msg.TREND_NOTE_INDEX_WIDE}"
     return f"{lines}  \n{msg.TREND_NOTE_INDEX}{msg.TREND_NOTE_INDEX_BOTH if both else ''}"
 
 
