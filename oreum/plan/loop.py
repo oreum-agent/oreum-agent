@@ -29,7 +29,7 @@ from oreum.llm.providers import AnthropicConversation, Provider, Step, conversat
 from oreum.plan.check import EFFECT_KINDS, data_end, plan_check
 from oreum.plan.form import draft_from_form, rain_default
 from oreum.plan.mask import mask_numbers
-from oreum.plan.notes import changed_question, said_problems, says_time, topic_changed
+from oreum.plan.notes import changed_question, said_problems, says_time, topic_answer, topic_changed
 from oreum.report import messages as msg
 from oreum.rules import Rules
 from oreum.schema.plan import PlanCheck, PlanDraft, Revision
@@ -516,7 +516,8 @@ class PlanSession:
             # 보고서 제목과 AI 설명이 처음 질문의 이름을 실제 분석 대상처럼 쓰지 않게 (2026-11-16)
             later = " / ".join(self.said[1:])
             if topic_changed(draft, self.said[0], later):
-                draft = draft.model_copy(update={"question": changed_question(self.said[0], later)})
+                shown = topic_answer(self.said[1:])
+                draft = draft.model_copy(update={"question": changed_question(self.said[0], shown)})
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False

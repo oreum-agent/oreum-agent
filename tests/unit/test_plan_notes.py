@@ -61,6 +61,7 @@ def test_되묻기에서_주제가_바뀐_계획은_처음_질문과_다른_것�
     assert split_changed(q) == (first, answer) and split_changed(first) == (first, None)
     assert stale_words(q) == ["들불축제"] and stale_words(first) == []
     assert stale_words(changed_question("애월읍 축제 효과", "대정읍으로")) == ["애월읍"]
+
     targets = (("대정읍", "2025-11-20", "2025-11-23"),)
     d = _draft(kind="single", targets=targets, question=q)
     said = f"{first} {answer}"
@@ -68,6 +69,16 @@ def test_되묻기에서_주제가_바뀐_계획은_처음_질문과_다른_것�
     assert "처음 질문과 다른 것을 분석해요: 대정읍, 2025-11-20 ~ 2025-11-23. 맞는지 확인해 주세요." in got
     same = _draft(kind="single", targets=targets, question=first)
     assert not any("처음 질문과 다른" in n.text for n in plan_notes(same, said))
+
+
+def test_바뀐_질문_글에는_주제를_말한_답_하나만_붙인다():
+    """되묻기 답을 모두 붙여 보고서 제목이 «… (되묻기에서 바꿈: 2025년이요 / 잘 모르겠어요 / …)»였음."""
+    from oreum.plan.notes import topic_answer
+
+    answers = ["2025년이요", "잘 모르겠어요", "그럼 2025년 방어축제(대정읍) 때 방문객으로 바꿔서 봐 주세요",
+               "2025.11.20~2025.11.23 (행사표에 있는 날짜)"]  # fmt: skip
+    assert topic_answer(answers) == answers[2]
+    assert topic_answer(["2025년이요", "네"]) == "2025년이요 / 네"  # 주제를 말한 답이 없으면 모두
 
 
 @pytest.mark.parametrize(

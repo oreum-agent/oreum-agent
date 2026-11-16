@@ -336,6 +336,14 @@ def topic_changed(draft: PlanDraft, first: str, later: str) -> bool:
     return False
 
 
+def topic_answer(answers: list[str]) -> str:
+    """바뀐 주제를 말한 답 하나. 되묻기 답을 모두 붙이면 «2025년이요 / 잘 모르겠어요 / …»까지 보고서
+    제목에 찍혀서(2026-11-17 실제 AI로 돌려 확인), 지역이나 행사를 말한 마지막 답만 씁니다.
+    그런 답이 없으면 모두 이어 붙입니다."""
+    named = [a for a in answers if _regions_in(a) or _EVENT_WORD.findall(a)]
+    return named[-1].strip() if named else " / ".join(answers)
+
+
 def changed_question(first: str, later: str) -> str:
     """바뀐 계획의 질문 글: «처음 질문 (되묻기에서 바꿈: 답)»."""
     from oreum.report import messages as msg
