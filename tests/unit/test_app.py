@@ -214,7 +214,7 @@ def test_시연_S02_센터_폴더를_넣고_묶음_A에_수준_그림을_더하�
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
     assert not at.exception
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
@@ -249,12 +249,12 @@ def test_모르는_센터_파일을_화면에서_칼럼_연결한다(tmp_path):
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(tmp_path)).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 17개월 확인" in s.value for s in at.warning)
+    assert any("12개월 중 11개월 확인" in s.value for s in at.warning)
     name = next(f.name for f in tmp_path.glob("*202601*.csv"))
     at.selectbox(key=f"map_{name}_sale_amt").set_value("매출")
     at.button(key=f"map_go_{name}").click().run(timeout=30)
     assert not at.exception
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
 
 
 def test_폴더_확인_뒤_경로를_고치거나_파일을_지워도_멈추지_않는다(tmp_path):
@@ -985,7 +985,7 @@ def _center_plan_checked(at):
     next(b for b in at.button if b.label == msg.REVIEW_GO).click().run(timeout=30)
     at.text_input(key="center_dir").set_value(str(SYNTHETIC_DIR / "center" / "1-19")).run(timeout=30)
     next(b for b in at.button if b.label == msg.GET_FOLDER_CHECK).click().run(timeout=30)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     return at
 
 
@@ -1033,9 +1033,9 @@ def test_필요한_달의_파일이_하나도_없으면_분석_단추가_잠긴�
     누르면 «예상하지 못한 문제»로 끝났음 (2026-11-11 A4를 화면에서 확인하다 발견)."""
     from oreum.config import SYNTHETIC_DIR
 
-    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023-01~2024-06이 필요
+    # 가상 폴더에는 2025-01~2026-06만 있음. 2024년 상반기 현황은 2023·2024년 상반기가 필요
     at = _pos_status_plan(_start(), date(2024, 1, 1), date(2024, 6, 30), SYNTHETIC_DIR / "center" / "1-19")
-    assert any("18개월 중 0개월 확인" in w.value for w in at.warning)
+    assert any("12개월 중 0개월 확인" in w.value for w in at.warning)
     assert not any(b.label == msg.GET_RUN_PARTIAL for b in at.button)
     assert next(b for b in at.button if b.label == msg.GET_RUN).disabled
     assert any(msg.GET_NO_MONTHS in c.value for c in at.caption)
@@ -1051,7 +1051,7 @@ def test_보는_기간의_파일이_없으면_까닭을_알린다(tmp_path):
     for f in (SYNTHETIC_DIR / "center" / "1-19").glob("*_2025*"):
         shutil.copy(f, tmp_path / f.name)
     at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), tmp_path)
-    assert any("18개월 중 12개월 확인" in w.value for w in at.warning)
+    assert any("12개월 중 6개월 확인" in w.value for w in at.warning)
     next(b for b in at.button if b.label == msg.GET_RUN_PARTIAL).click().run(timeout=60)
     assert not at.exception
     assert at.session_state.step == "get"
@@ -1275,7 +1275,7 @@ def test_한글과_공백과_괄호가_든_경로에서도_읽고_보고서를_�
     runs = tmp_path / "오름 결과 (1)" / "runs"
     monkeypatch.setattr(pipeline, "RUNS_DIR", runs)
     at = _pos_status_plan(_start(), date(2026, 1, 1), date(2026, 6, 30), folder)
-    assert any("18개월 중 18개월 확인" in s.value for s in at.success)
+    assert any("12개월 중 12개월 확인" in s.value for s in at.success)
     next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
     next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
     assert not at.exception
