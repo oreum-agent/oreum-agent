@@ -62,7 +62,8 @@ LLM_RESULT_KEYS = {
         "pretrend", "rain", "verdict", "downgrades", "undecidable_reasons", "route_changed_from_plan",
         "limitations", "seed",
     },
-    "status": {"total_growth_pct", "rank", "base"},
+    # by_region: 지역이 여럿인 현황의 지역별 스칼라 (지역 이름·전년 대비·순위. 계열 없음, 2026-11-16)
+    "status": {"total_growth_pct", "rank", "base", "by_region"},
     "anomaly": {"years", "island_z", "by_emd", "wording", "causal_blocked"},
 }  # fmt: skip
 

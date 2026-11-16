@@ -58,6 +58,21 @@ SLOT_MEANING = {
     "anomaly_direction": "anomaly_z의 방향 (높았/낮았)",
     "years": "견준 예년 수",
 }
+# 지역이 여럿인 현황: 지역마다 빈칸 한 벌 (첫째 지역 _a, 둘째 _b …).
+# 빈칸 이름에는 숫자를 쓸 수 없어 글자로 (SLOT).
+# 이때 {growth}·{growth_direction}은 지역을 모두 더한 값이라, 그 뜻을 바꿔 알림 (SLOT_MEANING_SUM)
+REGION_SUFFIXES = "abcd"  # 계획의 지역 수 상한 (MAX_TARGETS = 4)
+for _i, _s in enumerate(REGION_SUFFIXES, 1):
+    SLOT_MEANING |= {
+        f"region_{_s}": f"{_i}번째 지역 이름",
+        f"growth_{_s}": f"{_i}번째 지역이 전년 같은 기간보다 달라진 정도 (부호 없는 %)",
+        f"growth_direction_{_s}": f"growth_{_s}의 방향 (늘었/줄었)",
+        f"rank_{_s}": f"{_i}번째 지역의 조회 기간 합계 순위 (N곳 가운데 k위)",
+    }
+SLOT_MEANING_SUM = {
+    "growth": "지역을 모두 더한 값이 전년 같은 기간보다 달라진 정도 (부호 없는 %)",
+    "growth_direction": "growth(지역을 모두 더한 값)의 방향 (늘었/줄었)",
+}
 KIND_OF_KEY = {
     "effect_pct": "pct", "effect_pct_no_rain": "pct", "total_growth_pct": "growth", "p": "p", "z": "z",
     "island_z": "z", "max_abs": "z", "rank": "rank", "value": "rank", "of": "scalar", "n_placebo": "scalar",
@@ -170,6 +185,16 @@ def slots(payload: dict) -> dict[str, tuple[str, list[Number]]]:
             r = s["rank"]
             nums = [Number(value=r["value"], kind="rank"), Number(value=r["of"], kind="scalar")]
             out["rank"] = (f"{r['of']}곳 가운데 {r['value']}위", nums)
+        for suffix, region in zip(REGION_SUFFIXES, s.get("by_region") or [], strict=False):
+            out[f"region_{suffix}"] = (region["emd_nm"], [])
+            if region.get("total_growth_pct") is not None:
+                g = region["total_growth_pct"]
+                out[f"growth_{suffix}"] = (f"{abs(g):.1f}%", [Number(value=round(abs(g), 1), kind="growth")])
+                out[f"growth_direction_{suffix}"] = ("늘었" if g >= 0 else "줄었", [])
+            if region.get("rank"):
+                r = region["rank"]
+                nums = [Number(value=r["value"], kind="rank"), Number(value=r["of"], kind="scalar")]
+                out[f"rank_{suffix}"] = (f"{r['of']}곳 가운데 {r['value']}위", nums)
     a = payload.get("anomaly")
     if isinstance(a, dict):
         z = a["island_z"]
@@ -224,17 +249,31 @@ def fill(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> tuple[str, l
     return SLOT.sub(lambda m: allowed[m.group(1)][0], raw), nums
 
 
-def build_payload(question: str, effect=None, status=None, anomaly=None) -> dict:
-    """설명 단계에 보낼 값 (화이트리스트로 떼어냄). 결과 객체의 계열은 여기서 빠집니다."""
+def build_payload(question: str, effect=None, status=None, anomaly=None, regions=()) -> dict:
+    """설명 단계에 보낼 값 (화이트리스트로 떼어냄). 결과 객체의 계열은 여기서 빠집니다.
+
+    regions: 지역이 여럿인 현황의 지역별 결과. status.by_region에 지역 이름·전년 대비·순위만 담습니다
+    (계열은 담지 않음). 없으면 보내는 값은 예전과 같습니다.
+    """
     raw = {"question": question}
     for name, obj in (("effect", effect), ("status", status), ("anomaly", anomaly)):
         if obj is not None:
             raw[name] = obj.model_dump(mode="json")
+    if regions and status is not None:
+        raw["status"]["by_region"] = [
+            {
+                "emd_nm": r.emd_nm,
+                "total_growth_pct": r.status.total_growth_pct,
+                "rank": r.status.rank.model_dump(mode="json") if r.status.rank else None,
+            }
+            for r in regions
+        ]
     return strip_for_llm(raw)
 
 
 def _slot_list(allowed: dict[str, tuple[str, list[Number]]]) -> str:
-    return "\n".join(f"- {{{k}}}: {SLOT_MEANING[k]} → «{v}»" for k, (v, _) in allowed.items())
+    meaning = {**SLOT_MEANING, **SLOT_MEANING_SUM} if "region_a" in allowed else SLOT_MEANING
+    return "\n".join(f"- {{{k}}}: {meaning[k]} → «{v}»" for k, (v, _) in allowed.items())
 
 
 def _ask(

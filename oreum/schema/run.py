@@ -14,7 +14,7 @@ from oreum.schema.artifacts import ArtifactBundle, GateReport
 from oreum.schema.common import Model
 from oreum.schema.ingest import IngestManifest
 from oreum.schema.plan import AnalysisPlan, DownloadTable
-from oreum.schema.results import AnomalyResult, EffectResult, StatusResult
+from oreum.schema.results import AnomalyResult, EffectResult, RegionStatus, StatusResult
 
 
 class LlmCall(Model):
@@ -41,6 +41,8 @@ class RunRecord(Model):
     ingest: IngestManifest | None = None
     effect: EffectResult | None = None
     status: StatusResult | None = None
+    # 지역이 여럿인 현황의 지역별 결과. 지역이 하나면 run.json에 이 칸을 쓰지 않습니다 (oreum.pipeline.finish)
+    status_by_region: list[RegionStatus] = []
     anomaly: AnomalyResult | None = None
     bundle: ArtifactBundle | None = None
     gate: GateReport | None = None

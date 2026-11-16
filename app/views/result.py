@@ -36,6 +36,7 @@ from oreum.pipeline import (
     limit_lines,
     no_yoy_reason,
     plan_summary,
+    region_no_yoy,
     remove_run,
     revisit_plan,
     robust_text,
@@ -307,9 +308,12 @@ def _trend_png(a) -> bytes | None:
         points = [p for p in points if lo <= p.date <= hi]
         compare = [p for p in compare if lo <= p.date <= hi] if compare else None
     view = a.view if a.wide_index else None
+    # 지역이 여럿인 현황: 지역마다 선 하나 (보고서의 추이 그림과 같은 선)
+    regions = [(r.emd_nm, r.wide_index if a.wide_index else r.status.index_series) for r in a.regions]
     png = figures.index_figure(
-        points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view
-    )
+        points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view,
+        **({"regions": regions} if regions else {}),
+    )  # fmt: skip
     ss._trend = (a, png)
     return png
 
@@ -408,6 +412,13 @@ def _robust_card(a) -> None:
 def _trend_note(a) -> str:
     """추이 그림 읽는 법: 선이 무엇인지(이번 대상·비교 지역 수·사건 날짜)와 지수가 무엇인지."""
     target = ", ".join(t.emd_nm for t in a.plan.targets) or msg.FORM_ISLAND
+    if a.regions:  # 지역마다 선 하나: 선의 높낮이는 지역의 크기가 아님을 함께 알림
+        lines = msg.TREND_NOTE_REGIONS.format(target=", ".join(r.emd_nm for r in a.regions))
+        index = msg.TREND_NOTE_REGIONS_INDEX
+        if a.wide_index:
+            lines += msg.TREND_NOTE_VIEW.format(start=a.view[0], end=a.view[1])
+            index = msg.TREND_NOTE_REGIONS_INDEX_WIDE
+        return "  \n".join([lines, index, msg.TREND_REGIONS_SIZE])
     lines = msg.TREND_NOTE_TARGET.format(target=target)
     if a.event_path:
         lines += msg.TREND_NOTE_COMPARE.format(n=len(a.effect.comparison))
@@ -545,9 +556,9 @@ def _verdict_card(effect, rules, a, nos: dict[str, int]) -> None:
             st.write(f"판정 조정: {DOWNGRADE_KO[code]}")
 
 
-def _rank_note(a) -> str:
+def _rank_note(a, rank=None) -> str:
     """순위가 무엇을 언제부터 언제까지 견준 것인지, 왜 43곳이 아닌지."""
-    rank = a.status.rank
+    rank = rank or a.status.rank
     start, end = status_range(a.plan, a.check)
     metric = metric_label(a.plan.dataset_ids[0], a.plan.metric_id)
     note = msg.STATUS_RANK_NOTE.format(start=start, end=end, metric=metric, of=rank.of)
@@ -557,8 +568,36 @@ def _rank_note(a) -> str:
     return note + (msg.STATUS_RANK_NOT_EFFECT if a.effect is not None else "")
 
 
+def _regions_card(a) -> None:
+    """지역이 여럿인 현황: 지역마다 한 칸에 전년 대비와 순위를 나란히. 이름 옆 점은 추이 그림의 선 색.
+
+    전에는 지역을 더한 값 하나(«전년 같은 기간 대비 +1.3%»)만 나오고 순위가 없어, 지역을 비교하려고 물은
+    질문에 답이 되지 않았음 (2026-11-16). 더한 값은 아래 한 줄로 남깁니다.
+    """
+    with ui.card(msg.CARD_STATUS):
+        for i, (col, r) in enumerate(zip(st.columns(len(a.regions)), a.regions, strict=True)):
+            s = r.status
+            color = figures.REGION_COLORS[i % len(figures.REGION_COLORS)]
+            col.markdown(
+                f'<span style="color:{color}">●</span> <b>{escape(r.emd_nm)}</b>', unsafe_allow_html=True
+            )
+            growth = s.total_growth_pct
+            col.metric(msg.STATUS_GROWTH, msg.STATUS_REGION_NONE if growth is None else f"{growth:+.1f}%")
+            if s.rank is not None:
+                col.metric(msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위")
+            if growth is None:
+                col.caption(region_no_yoy(a, r))
+        if rank := next((r.status.rank for r in a.regions if r.status.rank), None):
+            st.caption(msg.md(_rank_note(a, rank)))
+        if a.status.total_growth_pct is not None:
+            st.caption(msg.STATUS_REGIONS_SUM.format(n=len(a.regions), pct=a.status.total_growth_pct))
+
+
 def _status_card(a) -> list[str]:
     """«전년·다른 지역과 견주면?» 보여 줄 숫자가 없으면 카드 대신 그 까닭을 돌려줘 한계에 넣습니다 (C26)."""
+    if a.regions:
+        _regions_card(a)
+        return []
     s = a.status
     tiles = []
     if s is not None:
@@ -604,6 +643,7 @@ def glance_rows(a) -> list[tuple[str, str, str | None]]:
         errors=a.errors,
         synthetic=a.synthetic,
         limits=bool(limit_lines(a)),
+        regions=a.regions,
     )
 
 
