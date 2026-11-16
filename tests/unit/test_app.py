@@ -1060,6 +1060,23 @@ def test_결과_화면이_지우지_않는_센터_폴더를_알린다():
     assert any(msg.LEAVE_CSV.format(path=folder) in c.value for c in at.caption)
 
 
+def test_만든_파일_가운데_보고서에만_열기_단추가_있다(monkeypatch):
+    """그림·표·실행 기록까지 줄마다 «열기»가 있었는데 «폴더 열기»와 겹쳤음 (2026-11-16)."""
+    import os
+
+    opened = []
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)  # Linux(CI)에는 없는 함수
+    at = _center_plan_checked(_start())
+    next(b for b in at.button if b.label == msg.GET_RUN).click().run(timeout=60)
+    next(b for b in at.button if b.label == msg.MAKE_REPORT).click().run(timeout=60)
+    files = at.session_state.render.files
+    assert len(files) > 2  # 보고서 말고도 그림·기록이 있음
+    opens = [b for b in at.button if b.label == msg.FILE_OPEN]
+    assert len(opens) == 1 and any(b.label == msg.FOLDER_OPEN for b in at.button)
+    opens[0].click().run(timeout=30)
+    assert [p.name for p in opened] == ["report.docx"]
+
+
 def test_올린_파일은_화면마다_따로_보관한다():
     """올린 파일을 프로세스 한 곳에 두어, 다른 브라우저 화면이 계획을 세우면 내가 올린 파일이 지워졌음
     (2026-11-11 «이용 마치기»를 만들기 전에 두 화면으로 돌려 보다 발견). 화면(session)마다 따로 둠."""
