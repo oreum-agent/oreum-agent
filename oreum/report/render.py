@@ -103,7 +103,9 @@ def limits_for(dataset_id: str, kind: str) -> list[str]:
     from oreum.plan.check import EFFECT_KINDS
     from oreum.report import messages as msg
 
-    out = [msg.LIMIT_POP_ESTIMATE] if dataset_id == "hub:583" else []
+    out = [msg.LIMIT_POP_ESTIMATE] if dataset_id in ("hub:583", "hub:589") else []
+    if dataset_id == "hub:589":
+        out.append(msg.LIMIT_CN_ONLY)
     if kind in EFFECT_KINDS:
         out += [msg.LIMIT_OTHER_EVENTS, msg.LIMIT_SPILLOVER]
     return out

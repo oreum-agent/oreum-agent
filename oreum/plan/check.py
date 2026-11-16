@@ -21,8 +21,10 @@ from oreum.schema.spec import SpecDataset
 from oreum.spec import filter_columns, get_spec, load_spec, series, series_ids, series_name, version_months
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
-HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:613": 64, "hub:612": 0}  # 허브 API 실측 (데이터 설계 3장)
+# 허브 API 실측 (데이터 설계 3장). 589(중국인 방문)는 내장만 쓰고 허브에서 보충하지 않아 0
+HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:589": 0, "hub:613": 64, "hub:612": 0}
 HUB_ALT = "hub:583"  # 읍면동별로만 받는 센터 데이터의 대안 지표 (방문인구)
+HUB_READABLE = {"hub:583", "hub:589"}  # 내장 묶음이 있어 오름이 읽는 허브 데이터
 ROUTE_OF = {"single": "spatial", "multi": "multi", "staggered": "staggered"}
 
 
@@ -52,10 +54,10 @@ LEVEL_KO = {"station": "정류소", "grid": "격자", "observatory": "관측소"
 
 
 def analyzable(ds: SpecDataset) -> bool:
-    """오름이 읍면동끼리 견줄 수 있는 데이터인가. 허브는 내장 유동인구만 읽고(버스 등은 아직 못 읽음),
-    센터는 읍면동·법정동 단위만 행정동으로 합칩니다 (center_panel)."""
+    """오름이 읍면동끼리 견줄 수 있는 데이터인가. 허브는 내장 유동인구(내국인·중국인 방문)만 읽고
+    (버스 등은 아직 못 읽음), 센터는 읍면동·법정동 단위만 행정동으로 합칩니다 (center_panel)."""
     if ds.source == "hub":
-        return ds.id == HUB_ALT
+        return ds.id in HUB_READABLE
     return ds.region_level in ("emd", "bjd")
 
 
@@ -138,6 +140,33 @@ def _hub_calls(
 
 
 SHORT_EVENT_SHARE = 0.5  # 사건 일수가 묶이는 달 일수의 이 비율보다 적으면 «효과가 묻힐 수 있음» 주의
+
+
+def _holes(datasets: list[SpecDataset], draft: PlanDraft, rng: DateRange, windows, add) -> None:
+    """허브가 통째로 내주지 않는 구간(bundle.holes, 중국인 방문인구 2025-04-01~05-31)에 걸린 계획.
+
+    보는 기간이 모두 그 안이면 분석할 자료가 없어 막고, 일부만 걸리거나 견줄 앞 기간이 걸리면 알립니다.
+    엔진은 빈 날을 빼고 계산합니다: 효과 판정은 되고, 그 달의 전년 대비·예년 비교만 빠짐 (2026-11-16 실측).
+    """
+    a_start, a_end = _analysis_range(draft)
+    why = "허브가 자료를 내주지 않아(허브 쪽 오류)"
+    for d in datasets:
+        name = dataset_name(d.id) if d.source == "hub" else None
+        for lo, hi in bundle.holes(name=name) if name else []:
+            span = f"{lo} ~ {hi}"
+            before = pd.date_range(max(lo, rng.start), min(hi, rng.end), freq="D")
+            if lo <= a_start and a_end <= hi:
+                detail = f"{span}은 {why} 분석할 수 없습니다. 그 밖의 기간으로 바꿔 주세요"
+                add("DATA_HOLE", "error", "targets", detail)
+            elif a_start <= hi and lo <= a_end:
+                detail = f"{span}은 {why} 보는 기간 가운데 그 날들은 빼고 계산합니다"
+                add("DATA_HOLE", "warn", "targets", detail)
+            elif any(not windows or any(w.start <= x.date() <= w.end for w in windows) for x in before):
+                if draft.kind in EFFECT_KINDS:
+                    detail = f"사건 전 견줄 기간 가운데 {span}은 {why} 빼고, 남은 날로 판정합니다"
+                else:
+                    detail = f"전년 같은 기간 가운데 {span}은 {why} 전년 대비·예년 비교에서 빠집니다"
+                add("DATA_HOLE", "warn", "fetch_range", detail)
 
 
 def center_alternatives(metric_id: str, start: date, end: date, today: date, period: str = "D") -> list[str]:
@@ -333,6 +362,7 @@ def plan_check(
 
     # 데이터마다 그 데이터의 하루 한도(설정 «허브 하루 호출 한도», 기본 1,000회)와 비교 (2026-11-10)
     windows = _fetch_windows(draft, rules)
+    _holes(datasets, draft, rng, windows, add)
     need = {d.id: _hub_calls(d, rng, coverage, today, windows) for d in datasets if d.source == "hub"}
     calls = sum(need.values())
     over = [(n, name) for d_id, n in need.items() if (name := dataset_name(d_id)) and n > quota_stop(name)]

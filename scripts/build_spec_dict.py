@@ -131,6 +131,39 @@ HUB = [
     },
 ]
 
+# 나중에 더한 허브 데이터. 재방문 코드가 명세 사전의 순번으로 데이터를 적으므로(oreum.report.revisit),
+# 앞에 끼우면 이미 나간 코드가 다른 데이터로 풀립니다. 새 데이터는 늘 맨 뒤에 붙입니다 (2026-11-16)
+HUB_LATER = [
+    {
+        # 국가 10종 가운데 중국만 내장 (oreum.data.bundle.CN_FILE). 그래서 지표 이름도 «중국인 방문인구»
+        "id": "hub:589",
+        "name_ko": "읍면동 단위 외국인 단기체류 유동인구 (중국)",
+        "provider": "제주데이터허브",
+        "period": "D",
+        "available_from": "2018-01",
+        "region_level": "emd",
+        "keywords": [
+            "중국인",
+            "중국",
+            "외국인",
+            "관광객",
+            "유커",
+            "단기체류",
+            "유동인구",
+            "방문인구",
+            "내장",
+        ],
+        "columns": [
+            ("baseDate", "기준일자", "STRING", "date", "YYYYMMDD"),
+            ("nationality", "국가", "STRING", "dim", None),
+            ("city", "시군구", "STRING", "region_attr", None),
+            ("emd", "행정동", "STRING", "region", None),
+            ("visitPop", "중국인 방문인구", "DOUBLE", "value", None),
+        ],
+        "metrics": ["pop_visit_cn"],
+    },
+]
+
 
 def _cells(row: list[str]) -> list[str]:
     return [c.strip() for c in row]
@@ -325,6 +358,7 @@ def build(src: Path) -> list[dict]:
         raise SystemExit(f"명세 시트가 없습니다: {missing}")
     out = [hub_dataset(h) for h in HUB]
     out += [center_dataset(ids[s], parse_sheet(found[s])) for s in sorted(ids)]
+    out += [hub_dataset(h) for h in HUB_LATER]
     for d in out:
         SpecDataset.model_validate(d)
     return out

@@ -101,6 +101,11 @@ def aggregate_pop_day(rows: Iterable[dict]) -> PopDay:
     return PopDay(out, dropped)
 
 
+def bundle_name(metric_id: str) -> str:
+    """지표 → 내장 묶음 이름 (pop: 내국인 583, pop_cn: 중국인 방문 589). 모르는 지표는 KeyError."""
+    return _METRIC_SOURCE[metric_id][0]
+
+
 def aggregate_cn_day(rows: Iterable[dict]) -> PopDay:
     """허브 외국인 단기체류 유동인구(중국) 하루치 원본 행 → 행정동별 방문인구 (date, emd_cd, visit).
 
@@ -258,10 +263,10 @@ def load_rain(start: date, end: date, bundle_dir: Path = HUB_BUNDLE_DIR) -> pd.D
     return df[(df["date"] >= start) & (df["date"] <= end)].reset_index(drop=True)
 
 
-def rejected_days(bundle_dir: Path = HUB_BUNDLE_DIR) -> set[date]:
+def rejected_days(bundle_dir: Path = HUB_BUNDLE_DIR, name: str = "pop") -> set[date]:
     """묶을 때 검사에 걸려 뺀 날 (manifest의 rejected, 예: 행 수 687 — 허브 표에 한 칸이 빠짐)."""
     out = set()
-    for r in manifest(bundle_dir).get("pop", {}).get("rejected", []):
+    for r in manifest(bundle_dir).get(name, {}).get("rejected", []):
         stem = Path(r["file"]).stem
         out.add(date(int(stem[:4]), int(stem[4:6]), int(stem[6:8])))
     return out

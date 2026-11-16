@@ -17,11 +17,11 @@ PLAN_CASES = [
 ]
 
 
-def test_명세_사전은_허브_3종과_센터_71종():
+def test_명세_사전은_허브_4종과_센터_71종():
     specs = load_spec()
     ids = [d.id for d in specs]
-    assert len(ids) == len(set(ids)) == 74
-    assert sum(i.startswith("hub:") for i in ids) == 3
+    assert len(ids) == len(set(ids)) == 75
+    assert sum(i.startswith("hub:") for i in ids) == 4
     assert sum(i.startswith("center:") for i in ids) == 71  # 데이터 목록 v12
 
 
