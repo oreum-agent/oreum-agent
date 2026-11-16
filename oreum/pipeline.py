@@ -82,6 +82,10 @@ class Analysis:
     no_yoy_gap: list[str] = field(default_factory=list)  # 빈 날 때문에 전년 대비를 못 낸 대상 지역 이름
     # 실제 사건의 경로 (날짜, 대상 지수, 비교 지역 평균 지수, 요일을 맞춘 격차 %). 화면 그림 전용
     event_path: list[tuple[date, float, float, float]] | None = None
+    # 보는 기간이 짧은 현황의 추이 그림용: 받은 자료 처음부터의 지수(그린 기간 평균 = 100)와 보는 기간.
+    # 월 단위 한 달 현황은 지수 계열이 점 하나라 추이가 보이지 않았음 (2026-11-16)
+    wide_index: list[IndexPoint] | None = None
+    view: tuple[date, date] | None = None
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -91,6 +95,9 @@ def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
     """
     r = plan.fetch_range if plan.kind in ("status", "islandwide") else check.fetch_range
     return r.start, r.end
+
+
+FEW_POINTS = 4  # 지수 계열의 점이 이보다 적으면 추이 그림에 앞 자료까지 함께 그림
 
 
 class _Clock:
@@ -507,6 +514,11 @@ def analyze(
             compare = [c.emd_cd for c in out.effect.comparison]
             out.compare_index = compute_status(panel, compare, start, end).index_series
             out.notes += gap_compare_notes(gaps, compare)
+        if plan.kind == "status" and len(out.status.index_series) < FEW_POINTS:
+            # 계획이 받는 기간(전년 같은 기간부터)만: 폴더에 더 오래된 달이 있어도 그림은 늘 같은 길이
+            wide = compute_status(panel, codes, check.fetch_range.start, end).index_series
+            if len(wide) > len(out.status.index_series):  # 앞 자료가 있을 때만 (전년 대비용으로 받은 것)
+                out.wide_index, out.view = wide, (start, end)
         if out.status.total_growth_pct is None:  # 전년 대비를 못 낸 까닭이 빈 날이면 그 지역을 적어 둠
             back = [
                 (pd.Timestamp(d) - pd.DateOffset(years=1)).date() for d in (start, end)
@@ -636,6 +648,8 @@ def finish(
         event=analysis.event,
         add_level_figure=add_level_figure,
         compare_index=analysis.compare_index,
+        wide_index=analysis.wide_index,
+        view=analysis.view,
         summary=plan_summary(analysis.plan),
         robust_line=robust_text(analysis),
         limits=[*limits_for(analysis.plan.dataset_ids[0], analysis.plan.kind), *analysis.notes],
