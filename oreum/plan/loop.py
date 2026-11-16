@@ -520,7 +520,9 @@ class PlanSession:
         except (ValueError, KeyError) as e:  # FormError, 날짜 형식 오류
             self.result.log.append(f"계획 형식 오류: {e}")
             return str(e), True, False
-        check = plan_check(draft, self.rules, today=self.today, hub_coverage=self.coverage)
+        check = plan_check(
+            draft, self.rules, today=self.today, hub_coverage=self.coverage, filter_words="error"
+        )
         if self.extra_check is not None:
             check = self.extra_check(draft, check)
         if self.said_check:

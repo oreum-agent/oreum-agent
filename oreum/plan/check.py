@@ -7,8 +7,10 @@ estimate_effect가 경로를 확정합니다 (다르면 route_changed_from_plan)
 
 from __future__ import annotations
 
+import difflib
 from datetime import date, timedelta
 from itertools import pairwise
+from typing import Literal
 
 import pandas as pd
 
@@ -220,6 +222,57 @@ def _monthly(draft: PlanDraft, effect: bool, specs: dict, coverage, today: date,
         add("MONTHLY_ROUNDED", "warn", "targets", f"월 단위 데이터라 날짜는 달로 묶어 {span} 전체로 봅니다")
 
 
+def biz_matches(column: str, word: str) -> list[str] | None:
+    """업종 표(data/ref/pos_biz.csv)에서 그 칸의 이름 가운데 word가 든 것 (표 순서, 겹침 없이).
+    업종 표가 없는 칸(카드의 biz_nm, 메뉴 칸 등)이면 None. 계획 점검과 계획 확인 화면이 함께 씁니다."""
+    table = refs.pos_biz()
+    if column not in table.columns or not column.endswith("_nm"):
+        return None
+    return [n for n in dict.fromkeys(table[column]) if word in n]
+
+
+def _filter_word(column: str, word: str, dims: dict[str, str]) -> tuple[str, list[str]] | None:
+    """업종 거르기 말이 업종 표의 이름과 맞지 않으면 (알릴 글, 고칠 방법). 맞거나 표가 없는 칸이면 None.
+
+    전에는 거르는 «칸»만 확인해, AI가 «카페»를 중분류·소분류로, «치킨»을 중분류로 거르는 계획을 냈음.
+    업종 표에 «카페»가 든 이름은 «빠/카페»(유흥주점)·«보드게임카페»뿐이라 0행이거나 엉뚱한 업종이 잡힘
+    (2026-11-16). 업종 표가 센터 실제 파일과 같은지는 확인하지 못해 «업종 표에 없는 말»이라고만 말합니다.
+    """
+    hits = biz_matches(column, word)
+    if hits is None:
+        return None
+    table = refs.pos_biz()
+
+    def ko(col: str) -> str:
+        return dims.get(col, col)
+
+    def use(col: str, name: str) -> str:
+        return f"filters의 column을 {col}, contains를 «{name}»으로"
+
+    common = refs.biz_words().get(word)
+    if common and common[1] not in hits:  # 흔한 말: 표의 이름으로 풀어 줌 (카페 → 소분류 커피전문점)
+        col, name = common
+        got = (
+            f"{ko(column)}에서 «{word}»가 든 이름은 {', '.join(f'«{h}»' for h in hits)}뿐입니다"
+            if hits
+            else f"{ko(column)}에 «{word}»가 든 이름이 없습니다"
+        )
+        text = f"업종 표에서 {got}. «{word}»는 업종 표의 {ko(col)} «{name}»에 해당합니다"
+        return text, [use(col, name)]
+    if hits:
+        return None
+    others = [c for c in table.columns if c.endswith("_nm") and c != column]
+    found = [(c, n) for c in others for n in (biz_matches(c, word) or [])]
+    names = list(dict.fromkeys(n for c in table.columns if c.endswith("_nm") for n in table[c]))
+    close = difflib.get_close_matches(word, names, n=3, cutoff=0.5)
+    text = f"업종 표에 없는 말입니다: {ko(column)}에 «{word}»가 든 이름이 없습니다"
+    if found:
+        text += ". 다른 칸에는 있습니다: " + ", ".join(f"{ko(c)} «{n}»" for c, n in found[:5])
+    elif close:
+        text += ". 가까운 이름: " + ", ".join(f"«{n}»" for n in close)
+    return text, [use(c, n) for c, n in found[:3]]
+
+
 def plan_check(
     draft: PlanDraft,
     rules: Rules,
@@ -227,8 +280,13 @@ def plan_check(
     today: date | None = None,
     hub_coverage: tuple[date, date] | None = None,
     rain_coverage: tuple[date, date] | None = None,
+    filter_words: Literal["error", "warn"] = "warn",
 ) -> PlanCheck:
-    """계획 초안 점검. hub_coverage·rain_coverage를 주지 않으면 내장 허브·강수 묶음의 기간을 씁니다."""
+    """계획 초안 점검. hub_coverage·rain_coverage를 주지 않으면 내장 허브·강수 묶음의 기간을 씁니다.
+
+    filter_words: 업종 표에 없는 거르기 말(FILTER_WORD)의 심각도. AI 계획 루프는 error로 돌려 AI가 고치게
+    하고, 화면(폼·확인 화면의 조건 상자)은 사용자가 직접 넣은 말이라 막지 않고 알리기만 합니다 (warn).
+    """
     today = today or date.today()
     coverage = hub_coverage if hub_coverage is not None else bundle.coverage()
     rain_cov = rain_coverage if rain_coverage is not None else bundle.rain_coverage()
@@ -266,6 +324,8 @@ def plan_check(
             )
             msg = f"거를 수 없는 칸입니다: {f.column}. 고를 수 있는 칸: {choices}"
             add("FILTER_COLUMN", "error", f"filters[{i}]", msg)
+        elif word := _filter_word(f.column, f.contains, dims):
+            add("FILTER_WORD", filter_words, f"filters[{i}]", word[0], word[1])
 
     emd = refs.emd().set_index("emd_cd")["emd_nm"]
     for i, t in enumerate(draft.targets):

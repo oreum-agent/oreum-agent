@@ -21,7 +21,7 @@ from oreum.pipeline import (
     plan_summary,
     pre_event_days,
 )
-from oreum.plan.check import EFFECT_KINDS, analyzable, plan_check
+from oreum.plan.check import EFFECT_KINDS, analyzable, biz_matches, plan_check
 from oreum.plan.form import FormError, draft_from_form, rain_default
 from oreum.plan.loop import PlanSession
 from oreum.plan.mask import mask_numbers
@@ -40,6 +40,9 @@ PRESETS = {
     "방어축제 2025": ("hub:583", "pop_visit", "single", ["대정읍"], date(2025, 11, 20), date(2025, 11, 23)),
     "성산읍 방문 현황": ("hub:583", "pop_visit", "status", ["성산읍"], date(2026, 1, 1), date(2026, 6, 30)),
 }
+
+
+FILTER_NAMES_SHOWN = 5  # 조건에 잡히는 업종 이름을 몇 개까지 보일지 (넘으면 «외 N개»)
 
 
 def _metric_labels() -> dict[str, tuple]:
@@ -357,6 +360,13 @@ def _filter_box(draft, rules) -> None:
         return
     for f in draft.filters:
         st.write(msg.FILTER_ON.format(col=dims.get(f.column, f.column), word=f.contains))
+        # 그 말로 실제로 잡히는 업종 이름 (업종 표가 있는 칸만): «카페»가 «빠/카페»를 잡는 것을 미리 알게
+        names = biz_matches(f.column, f.contains)
+        if names:
+            shown = ", ".join(names[:FILTER_NAMES_SHOWN])
+            if len(names) > FILTER_NAMES_SHOWN:
+                shown = msg.FILTER_MATCHES_MORE.format(names=shown, n=len(names))
+            st.caption(msg.md(msg.FILTER_MATCHES.format(names=shown)))  # 없으면 계획 점검의 안내가 알림
     # AI가 넣은 조건이면 알림: «카페 창업» 질문에 사용자가 넣지 않은 «카페»가 붙어 오해됐음 (2026-11-07)
     loop = ss.get("loop")
     by_ai = loop.draft.filters if loop is not None and loop.draft is not None else []

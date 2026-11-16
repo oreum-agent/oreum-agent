@@ -124,6 +124,22 @@ def test_되묻기에서_주제가_바뀌면_계획의_질문에_답을_붙인�
     assert res.draft.question == want
 
 
+def test_업종_표에_없는_거르기_말은_AI가_고쳐서_다시_낸다():
+    """«카페»를 중분류로 거르면 0행. 점검이 소분류 «커피전문점»을 알려 AI가 고침 (2026-11-16)."""
+    pos = {
+        **PLAN, "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
+        "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],
+        "filters": [{"column": "biz_mid_nm", "contains": "카페"}],
+    }  # fmt: skip
+    good = {**pos, "filters": [{"column": "biz_small_nm", "contains": "커피전문점"}]}
+    client = FakeClient(reply(use("submit_plan", pos)), reply(use("submit_plan", good, 1)))
+    res = session(client).start("애월읍 카페 매출 2025년 상반기")
+    assert res.status == "submitted" and len(res.revisions) == 1 and res.revisions[0].problem == "FILTER_WORD"
+    told = client.requests[1]["messages"][-1]["content"][0]["content"]
+    assert "«커피전문점»" in told and "biz_small_nm" in told
+    assert res.draft.filters[0].contains == "커피전문점"
+
+
 def test_점검에_걸리면_고쳐서_다시_낸다():
     client = FakeClient(
         reply(use("plan_check", BAD)),

@@ -877,6 +877,9 @@ GET_UNKNOWN_HINT = (
 )
 FILTER_DROPPED = "데이터를 바꿔서 «일부만 보기» 조건({items})은 뺐어요. 필요하면 아래에서 다시 넣어 주세요."
 FILTER_MAX = "조건은 3개까지예요. 뺀 뒤 다시 넣어 주세요."
+# 조건에 실제로 잡히는 업종 이름 (업종 표 data/ref/pos_biz.csv 기준. 센터 파일의 값과 같은지는 확인하지 못함)
+FILTER_MATCHES = "업종 표에서 이 말이 든 업종: {names}"
+FILTER_MATCHES_MORE = "{names} 등 {n}개"
 HUB_GAP_CENTER = "센터 «{name}» CSV로는 이 기간을 볼 수 있어요. «계획 고치기»에서 데이터를 바꿔 주세요."
 HUB_GAP_NETWORK = (
     "설정에서 «인터넷으로 허브 데이터 보충»을 켜면 허브에서 받아 분석할 수 있어요 (허브 키·하루 한도 필요)."
@@ -1064,6 +1067,7 @@ PROBLEM_LABEL = {
     "COMMERCIAL_R": "영리 목적 반출 제한",
     "FILTER_COLUMN": "조건으로 쓸 수 없는 칸",
     "FILTER_REGION": "지역 칸으로 좁힘",
+    "FILTER_WORD": "업종 표에 없는 말",
     "NOT_REGIONAL": "읍면동끼리 비교할 수 없는 데이터",
     "HUB_OFFLINE": "인터넷 보충 꺼짐",
     "VERSION_JOIN": "판을 이어 붙임",

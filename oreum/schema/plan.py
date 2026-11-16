@@ -108,6 +108,7 @@ ProblemCode = Literal[
     "MONTHLY_ROUNDED", "MONTHLY_SHORT_EVENT",  # 달 단위 데이터에 묻히는 짧은 행사 (2026-11-09)
     # 사용자가 말한 것과 어긋남 (plan.notes.said_problems)
     "SAID_DATE", "SAID_REGION", "SAID_DAYS", "SAID_EVENT",
+    "FILTER_WORD",  # 업종 표에 없는 거르기 말 (2026-11-16)
     "DATA_HOLE",  # 허브가 통째로 내주지 않는 구간에 걸림 (중국인 방문인구 2025-04~05, 2026-11-16)
 ]  # fmt: skip
 

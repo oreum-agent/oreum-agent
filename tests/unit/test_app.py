@@ -577,6 +577,49 @@ def test_계획_확인에서_업종_거르기를_넣는다():
     assert box.proto.expanded and at.text_input(key="filter_word").value == ""
 
 
+@pytest.mark.parametrize(
+    ("column", "word", "caption", "warn"),
+    [
+        ("biz_mid_nm", "한식", "업종 표에서 이 말이 든 업종: 한식", None),
+        (
+            "biz_small_nm",
+            "전문",
+            "꼬치구이전문점, 곱창/양구이전문, 사철탕전문, 족발/보쌈전문, 불고기전문 등 ",
+            None,
+        ),
+        (
+            "biz_small_nm",
+            "카페",
+            "업종 표에서 이 말이 든 업종: 빠/카페, 보드게임카페",
+            "«커피전문점»에 해당합니다",
+        ),
+        ("biz_mid_nm", "카페", None, "«커피전문점»에 해당합니다"),
+    ],
+)
+def test_조건에_잡히는_업종_이름을_보이고_표에_없는_말은_막지_않고_알린다(column, word, caption, warn):
+    """사용자가 직접 넣은 말은 막지 않음 (업종 표가 센터 파일과 같은지 확인되지 않음). 2026-11-16."""
+    from datetime import date
+
+    at = _app().run(timeout=30)
+    pos = next(o for o in at.selectbox[0].options if "외식업 포스 이용 현황(읍면동): 총매출액" in o)
+    at.selectbox[0].set_value(pos)
+    at.radio(key="f_kind").set_value("status").run(timeout=30)
+    at.multiselect[0].set_value(["애월읍"])
+    at.date_input[0].set_value(date(2025, 1, 1))
+    at.date_input[1].set_value(date(2025, 6, 30))
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    at.selectbox(key="filter_col").set_value(column)
+    at.text_input(key="filter_word").set_value(word).run(timeout=30)
+    next(b for b in at.button if b.label == msg.FILTER_ADD).click().run(timeout=30)
+    assert not at.exception and at.session_state.check.ok  # 막지 않음
+    captions = " ".join(c.value.replace("\\", "") for c in at.caption)
+    assert (caption in captions) if caption else ("업종 표에서 이 말이 든 업종" not in captions)
+    warns = " ".join(w.value for w in at.warning)
+    assert (warn in warns) if warn else ("업종 표" not in warns)
+    go = next(b for b in at.button if b.label in (msg.REVIEW_GO, msg.REVIEW_GO_RUN))
+    assert not go.disabled
+
+
 def test_좁히기_기본_칸의_예시를_그대로_넣어도_그_업종이_다_남는다():
     """기본 칸이 소분류인데 예시가 중분류 이름 «한식»이라 한식 18개 중 16개가 빠졌음 (2026-11-16)."""
     from datetime import date
@@ -1038,7 +1081,7 @@ def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monk
     plan = {"kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
             "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
             "period_range": None, "direction": "two", "commercial": False, "rain_use": False,
-            "filters": [{"column": "biz_mid_nm", "contains": "카페"}]}  # fmt: skip
+            "filters": [{"column": "biz_small_nm", "contains": "커피전문점"}]}  # fmt: skip
 
     class Fake:
         def __init__(self):
@@ -1054,7 +1097,8 @@ def test_AI가_넣은_업종_좁히기는_알리고_빼면_전체를_본다(monk
     at.text_area(key="question").set_value("카페를 창업하고 싶어")
     next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
     assert not at.exception and at.session_state.step == "review"
-    assert any("«카페»만 봐요" in m.value for m in at.markdown)
+    assert any("«커피전문점»만 봐요" in m.value for m in at.markdown)
+    assert any(msg.FILTER_MATCHES.format(names="커피전문점") in c.value for c in at.caption)
     assert any(msg.FILTER_BY_AI in c.value for c in at.caption)
     next(b for b in at.button if b.label == msg.FILTER_CLEAR).click().run(timeout=30)
     assert not at.session_state.draft.filters
