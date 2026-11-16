@@ -152,6 +152,9 @@ def layout(blocks: list[Block], footer: str = "") -> list[Figure]:
     for kind, value in blocks:
         if kind == "img":
             pages.image(value)  # type: ignore[arg-type]
+        elif kind == "rows":  # «한눈에 보기»: docx는 표, PDF는 «라벨: 글» 줄
+            for label, text in value:  # type: ignore[union-attr]
+                pages.text("p", f"{label}: {text}")
         else:
             pages.text(kind, str(value))
     pages.footers(footer)

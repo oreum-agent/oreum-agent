@@ -137,6 +137,27 @@ def chance_k(e) -> int | None:
     return e.placebo_z_summary.rank if e.placebo_z_summary else None
 
 
+def cautions(effect) -> list[str]:
+    """«한눈에 보기»의 주의 줄에 올릴 것 (화면·보고서 공통): 비 때문에 판정을 낮춘 까닭과 이번 분석의 한계.
+    화면 «믿어도 되나?»의 ⚠ 줄과 같은 것. 사전 추세 경계·상한은 limitations에 이미 문장으로 있음."""
+    if effect is None:
+        return []
+    return [DOWNGRADE_KO[c] for c in effect.downgrades if c in ("RAIN_SHRINK", "RAIN_SIGN_FLIP")] + list(
+        effect.limitations
+    )
+
+
+def caution_line(effect, doc: bool = False) -> str:
+    """주의 줄 한 문장: 첫째 것과 «이 밖에 n건», 없으면 «따로 걸린 것은 없습니다».
+    doc=True는 보고서 문서용 (합니다체). 화면은 해요체."""
+    from oreum.report import messages as msg
+
+    found = cautions(effect)
+    if not found:
+        return msg.GLANCE_NO_CAUTION_DOC if doc else msg.GLANCE_NO_CAUTION
+    return found[0] + (msg.GLANCE_CAUTION_MORE.format(n=len(found) - 1) if len(found) > 1 else "")
+
+
 def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     """결과 → 문장과 그 안의 숫자(종류 포함). 인과 표현은 효과 판정에서만, 그것도 판정 단계와 함께."""
     out: list[tuple[str, list[Number]]] = []
@@ -268,7 +289,8 @@ def _korean_fonts(doc) -> None:
 def report_blocks(
     inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
 ) -> list[tuple[str, object]]:
-    """보고서 내용을 차례대로: ("h1"|"h2"|"p"|"bullet", 글) 또는 ("img", png).
+    """보고서 내용을 차례대로: ("h1"|"h2"|"p"|"bullet", 글), ("img", png), ("rows", [(라벨, 글)]).
+    rows는 «한눈에 보기»: docx는 2열 표로, PDF는 «라벨: 글» 줄로 그립니다.
 
     docx와 PDF가 같은 블록을 써서 두 파일의 내용이 어긋나지 않습니다 (2026-11-16 PDF를 더하며 나눔).
     """
@@ -277,15 +299,29 @@ def report_blocks(
     out: list[tuple[str, object]] = [("h1", "오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""))]
     if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
         out.append(("p", f"질문: {inp.question}"))
-    if inp.summary:
-        out.append(("p", f"분석: {inp.summary}"))
+    # 화면과 같은 순서로: 한눈에 보기 → 결과 → 근거(그림) → 한계 → 출처 (2026-11-15)
+    rows = [(msg.GLANCE_TARGET, inp.summary)] if inp.summary else []
+    if inp.effect is not None:
+        rows.append((msg.GLANCE_HOW, msg.CHECK_LINE_ROUTE_DOC[inp.effect.route]))
+    if texts:
+        rows.append((msg.GLANCE_RESULT, texts[0]))
+    rows.append((msg.GLANCE_CAUTION, caution_line(inp.effect, doc=True)))
+    out += [("h2", msg.GLANCE_TITLE), ("rows", rows)]
+    figs = [key for key in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if key in pngs]
+    names = [msg.SECTION_RESULT, *([msg.SECTION_EVIDENCE] if figs else [])]
+    names += [*([msg.SECTION_LIMITS] if limitations else []), msg.SECTION_TAKE_DOC]
+    head = {name: msg.SECTION_LABEL.format(no=i, name=name) for i, name in enumerate(names, 1)}
+    out.append(("h2", head[msg.SECTION_RESULT]))
     out += [("p", t) for t in texts]
     if inp.robust_line:
         out.append(("p", inp.robust_line))
-    out += [("img", pngs[k]) for k in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if k in pngs]
+    if figs:
+        out.append(("h2", head[msg.SECTION_EVIDENCE]))
+        out += [("img", pngs[k]) for k in figs]
     if limitations:
-        out.append(("h2", "한계"))
+        out.append(("h2", head[msg.SECTION_LIMITS]))
         out += [("bullet", line) for line in limitations]
+    out.append(("h2", head[msg.SECTION_TAKE_DOC]))
     out.append(("p", explain_source_text(inp.explanation)))
     out.append(("p", msg.JUDGE_NO_AI))
     out.append(("p", f"출처: {src}"))
@@ -304,6 +340,12 @@ def _docx(
             doc.add_picture(io.BytesIO(value), width=Inches(6))
         elif kind in ("h1", "h2"):
             doc.add_heading(value, level=int(kind[1]))
+        elif kind == "rows":
+            table = doc.add_table(rows=len(value), cols=2, style="Table Grid")
+            for cells, (label, text) in zip(table.rows, value, strict=True):
+                cells.cells[0].width, cells.cells[1].width = Inches(0.8), Inches(5.2)
+                cells.cells[0].text, cells.cells[1].text = label, text
+                cells.cells[0].paragraphs[0].runs[0].bold = True
         else:
             doc.add_paragraph(value, style="List Bullet" if kind == "bullet" else None)
     buf = io.BytesIO()

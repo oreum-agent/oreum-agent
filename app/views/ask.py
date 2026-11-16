@@ -35,6 +35,8 @@ PRESETS = {
     "방어축제": ("hub:583", "pop_visit", "single", ["대정읍"], date(2024, 11, 28), date(2024, 12, 1)),
     "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2026, 1, 1), date(2026, 6, 30)),
     "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
+    "방어축제 2025": ("hub:583", "pop_visit", "single", ["대정읍"], date(2025, 11, 20), date(2025, 11, 23)),
+    "성산읍 방문 현황": ("hub:583", "pop_visit", "status", ["성산읍"], date(2026, 1, 1), date(2026, 6, 30)),
 }
 
 
@@ -145,25 +147,29 @@ def ask_view(rules) -> None:
     if "question" not in ss:
         ss.question = ""
     ai = client is not None and not ss.get("form_mode")
-    with ui.card(msg.CARD_ASK):
-        question = st.text_area(
-            "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
-        )
-        # 추천 질문은 입력창 아래 한 줄. AI가 없으면 폼을 그 사례로 채움 (예전엔 질문 칸만 바뀌어 헷갈렸음)
+    with ui.card():
+        # 큰 제목 → 예시 단추 → 입력창 순서 (2026-11-15: 예시가 입력창 아래에 있어 눈에 늦게 들어왔음).
+        # AI가 없으면 예시가 폼을 그 사례로 채움 (예전엔 질문 칸만 바뀌어 헷갈렸음)
+        ui.ask_title(msg.CARD_ASK, msg.ASK_LEAD)
         examples = msg.ASK_EXAMPLES if ai else msg.FORM_EXAMPLES
         with st.container(horizontal=True, gap="small", vertical_alignment="center"):
             st.markdown(f'<span class="or-hint">{msg.ASK_EXAMPLES_LABEL}</span>', unsafe_allow_html=True)
             for label, text in examples.items():
                 st.button(label, key=f"ex_{label}", type="tertiary", on_click=_use_example,
                           args=(label, text, not ai))  # fmt: skip
+        question = st.text_area(
+            "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
+        )
         st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_EDIT_NOTE if client else msg.ASK_FORM_NOTE)
         # 영리 여부(R등급 반출 안내)는 AI 질문·입력 폼 어느 길에서도 여기서 정함
         st.checkbox(msg.ASK_COMMERCIAL, key="commercial", help=msg.ASK_COMMERCIAL_HELP)
+        # 단추는 질문 카드 안에 (카드 밖 아래에 따로 있어 한 묶음으로 보이지 않았음, 2026-11-15 사용자 제보).
+        # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
+        go = ai and st.button(msg.ASK_BUTTON, type="primary", disabled=jobs.busy())
 
     if ai:
         busy = jobs.busy()
-        # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
-        if st.button(msg.ASK_BUTTON, type="primary", disabled=busy):
+        if go:
             if not question.strip():
                 st.warning(msg.ASK_EMPTY)
             else:
@@ -313,8 +319,8 @@ def agent_log() -> None:
     loop = ss.get("loop")
     if loop is not None and loop.log:
         with st.expander(msg.AGENT_LOG):
-            for line in loop.log:
-                st.caption(msg.plain(line))  # AI가 넣은 검색어가 섞임
+            # AI가 넣은 검색어가 섞임. 줄마다 따로 그리면 사이가 벌어져 한 덩어리로 (2026-11-15)
+            st.caption(msg.LINE_BREAK.join(msg.plain(line) for line in loop.log))
 
 
 def _filter_box(draft, rules) -> None:
@@ -428,15 +434,22 @@ def review_view(rules) -> None:
     with ui.card(msg.CARD_PLAN):
         # 질문을 적지 않았으면 «(폼 입력)» 대신 계획 한 줄
         shown = plan_summary(draft) if draft.question.startswith("(") else draft.question
-        st.caption(msg.md(f"«{shown}»  \n{msg.KIND_TEXT[draft.kind]}"))
+        st.markdown(f"**«{msg.plain(shown)}»**")
         names = ", ".join(series_name(get_spec(d)) for d in draft.dataset_ids)  # 판은 «판을 이어 붙임» 주의로
         where = ", ".join(t.emd_nm for t in draft.targets) or msg.FORM_ISLAND
-        c1, c2, c3 = st.columns(3)
         metric = metric_label(draft.dataset_ids[0], draft.metric_id)
         when = msg.CARD_PLAN_WHEN_EFFECT if draft.kind in EFFECT_KINDS else msg.CARD_PLAN_WHEN_STATUS
-        c1.markdown(f"**{msg.CARD_PLAN_WHAT}**  \n{names}  \n지표 {metric}")
-        c2.markdown(msg.md(f"**{msg.CARD_PLAN_WHERE}**  \n{where}"))
-        c3.markdown(msg.md(f"**{when}**  \n{_when(draft)}"))
+        # 세 칸으로 나누면 칸마다 한두 낱말뿐이라 눈이 좌우로 멀리 오갔음. 라벨 붙은 줄로 (2026-11-15)
+        ui.glance(
+            "",
+            [
+                (msg.GLANCE_HOW, msg.KIND_TEXT[draft.kind], None),
+                (msg.CARD_PLAN_WHAT, msg.CARD_PLAN_WHAT_LINE.format(names=names, metric=metric), None),
+                (msg.CARD_PLAN_WHERE, where, None),
+                (when, _when(draft), None),
+            ],
+            label_width="4.6rem",
+        )
         if check.files.manual:
             data = msg.DATA_CENTER.format(n=check.files.manual)
         elif check.hub_calls_needed:
@@ -479,8 +492,9 @@ def review_view(rules) -> None:
         st.caption(msg.md(n))
     agent_log()
     if ss.get("loop") is not None and ss.loop.revisions:
-        st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤고, 도구를 {ss.loop.tool_calls}번 썼습니다.")
-    c1, c2 = st.columns([1, 1])
+        st.caption(f"AI가 계획을 {len(ss.loop.revisions)}번 고쳤고, 도구를 {ss.loop.tool_calls}번 썼어요.")
+    # 단추 둘이 화면 양쪽에 떨어져 있었음. 나란히 붙임 (2026-11-15 사용자 제보)
+    c1 = c2 = st.container(horizontal=True)
     if c1.button(msg.REVIEW_AGAIN):  # 지금 계획 값을 폼에 채워 돌아감 (예전엔 처음부터 다시 입력)
         if _from_ai(draft):
             ss.ai_plan = draft
