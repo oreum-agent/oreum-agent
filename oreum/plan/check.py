@@ -23,10 +23,10 @@ from oreum.schema.spec import SpecDataset
 from oreum.spec import filter_columns, get_spec, load_spec, series, series_ids, series_name, version_months
 
 EFFECT_KINDS = {"single", "multi", "staggered"}
-# 허브 API 실측 (데이터 설계 3장). 589(중국인 방문)는 내장만 쓰고 허브에서 보충하지 않아 0
-HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:589": 0, "hub:613": 64, "hub:612": 0}
+# 허브 API 실측 (데이터 설계 3장). 외국인 묶음(589 중국인, 589-all)은 내장만 쓰고 허브에서 보충하지 않아 0
+HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:589": 0, "hub:589-all": 0, "hub:613": 64, "hub:612": 0}
 HUB_ALT = "hub:583"  # 읍면동별로만 받는 센터 데이터의 대안 지표 (방문인구)
-HUB_READABLE = {"hub:583", "hub:589"}  # 내장 묶음이 있어 오름이 읽는 허브 데이터
+HUB_READABLE = {"hub:583", "hub:589", "hub:589-all"}  # 내장 묶음이 있어 오름이 읽는 허브 데이터
 ROUTE_OF = {"single": "spatial", "multi": "multi", "staggered": "staggered"}
 
 
@@ -56,7 +56,7 @@ LEVEL_KO = {"station": "정류소", "grid": "격자", "observatory": "관측소"
 
 
 def analyzable(ds: SpecDataset) -> bool:
-    """오름이 읍면동끼리 견줄 수 있는 데이터인가. 허브는 내장 유동인구(내국인·중국인 방문)만 읽고
+    """오름이 읍면동끼리 견줄 수 있는 데이터인가. 허브는 내장 유동인구(내국인·외국인)만 읽고
     (버스 등은 아직 못 읽음), 센터는 읍면동·법정동 단위만 행정동으로 합칩니다 (center_panel)."""
     if ds.source == "hub":
         return ds.id in HUB_READABLE

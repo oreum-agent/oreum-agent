@@ -145,6 +145,7 @@ HUB = [
 HUB_LATER = [
     {
         # 국가 10종 가운데 중국만 내장 (oreum.data.bundle.CN_FILE). 그래서 지표 이름도 «중국인 방문인구»
+        # 찾는 말에서 «외국인»은 뺌: hub:589-all이 생긴 뒤로 «외국인 관광객»은 그쪽이 먼저 (2026-11-17)
         "id": "hub:589",
         "name_ko": "읍면동 단위 외국인 단기체류 유동인구 (중국)",
         "provider": "제주데이터허브",
@@ -154,7 +155,6 @@ HUB_LATER = [
         "keywords": [
             "중국인",
             "중국",
-            "외국인",
             "관광객",
             "유커",
             "단기체류",
@@ -170,6 +170,35 @@ HUB_LATER = [
             ("visitPop", "중국인 방문인구", "DOUBLE", "value", None),
         ],
         "metrics": ["pop_visit_cn"],
+    },
+    {
+        # 같은 589를 국가를 고르지 않고 받아 국가 10종을 더한 것 (oreum.data.bundle.FOREIGN, 2026-11-17).
+        # 한 데이터의 한 칼럼이 두 지표가 될 수 없어 id를 따로 둠. 중국만 받은 hub:589는 그대로
+        "id": "hub:589-all",
+        "name_ko": "읍면동 단위 외국인 단기체류 유동인구",
+        "provider": "제주데이터허브",
+        "period": "D",
+        "available_from": "2018-01",
+        "region_level": "emd",
+        "keywords": [
+            "외국인",
+            "외국인 관광객",
+            "해외",
+            "인바운드",
+            "관광객",
+            "단기체류",
+            "유동인구",
+            "방문인구",
+            "내장",
+        ],
+        "columns": [
+            ("baseDate", "기준일자", "STRING", "date", "YYYYMMDD"),
+            ("nationality", "국가", "STRING", "dim", None),
+            ("city", "시군구", "STRING", "region_attr", None),
+            ("emd", "행정동", "STRING", "region", None),
+            ("visitPop", "단기체류 외국인 방문인구", "DOUBLE", "value", None),
+        ],
+        "metrics": ["pop_visit_fs"],
     },
 ]
 

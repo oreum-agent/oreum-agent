@@ -54,6 +54,14 @@ DATASETS = {
         "params": {"nationality": "중국"},
         "fields": ["baseDate", "nationality", "city", "emd", "visitPop"],
     },
+    # 같은 589를 국가를 고르지 않고 받은 것 (국가 10종, 하루 약 410행 = 5회). 한도가 하루 10,000회로
+    # 늘어 전체 기간을 받음 (2026-11-17). 명세 id는 중국만 받은 것과 겹치지 않게 따로 둠
+    "pop_fs": {
+        "id": "hub:589-all",
+        "api": "t18b1bttt8abaDt51b8aat85ttaa8t5b",
+        "params": {},
+        "fields": ["baseDate", "nationality", "city", "emd", "visitPop"],
+    },
 }
 
 

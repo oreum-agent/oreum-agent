@@ -2270,7 +2270,7 @@
    "available_to": null,
    "region_level": "emd",
    "whole_region_one_file": true,
-   "keywords": ["중국인", "중국", "외국인", "관광객", "유커", "단기체류", "유동인구", "방문인구", "내장"],
+   "keywords": ["중국인", "중국", "관광객", "유커", "단기체류", "유동인구", "방문인구", "내장"],
    "description": "",
    "columns": [
     {"en": "baseDate", "ko": "기준일자", "type": "STRING", "role": "date", "format": "YYYYMMDD"},
@@ -2280,6 +2280,29 @@
     {"en": "visitPop", "ko": "중국인 방문인구", "type": "DOUBLE", "role": "value"}
    ],
    "metrics": ["pop_visit_cn"],
+   "fingerprint": ["baseDate", "nationality", "city", "emd", "visitPop"]
+  },
+  {
+   "id": "hub:589-all",
+   "name_ko": "읍면동 단위 외국인 단기체류 유동인구",
+   "source": "hub",
+   "grade": "O",
+   "provider": "제주데이터허브",
+   "period": "D",
+   "available_from": "2018-01",
+   "available_to": null,
+   "region_level": "emd",
+   "whole_region_one_file": true,
+   "keywords": ["외국인", "외국인 관광객", "해외", "인바운드", "관광객", "단기체류", "유동인구", "방문인구", "내장"],
+   "description": "",
+   "columns": [
+    {"en": "baseDate", "ko": "기준일자", "type": "STRING", "role": "date", "format": "YYYYMMDD"},
+    {"en": "nationality", "ko": "국가", "type": "STRING", "role": "dim"},
+    {"en": "city", "ko": "시군구", "type": "STRING", "role": "region_attr"},
+    {"en": "emd", "ko": "행정동", "type": "STRING", "role": "region"},
+    {"en": "visitPop", "ko": "단기체류 외국인 방문인구", "type": "DOUBLE", "role": "value"}
+   ],
+   "metrics": ["pop_visit_fs"],
    "fingerprint": ["baseDate", "nationality", "city", "emd", "visitPop"]
   }
  ]

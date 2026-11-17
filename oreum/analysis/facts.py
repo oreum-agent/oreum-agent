@@ -110,7 +110,8 @@ def fmt_level(v: float) -> str:
 # 값을 말할 수 있는 지표와 그 단위. 이름으로 짐작하지 않고 명단으로 둡니다: «bus_»로 시작한다고 노선 거리에
 # «명»을 붙이거나, 천원 단위 금액에 «원»을 붙이는 일이 없게 (2026-11-17 검토). 명단에 없으면 값을 말하지 않음
 UNITS = {
-    "pop_visit": "명", "pop_visit_cn": "명", "pop_resident": "명", "pop_worker": "명", "bus_users": "명",
+    "pop_visit": "명", "pop_visit_cn": "명", "pop_visit_fs": "명",
+    "pop_resident": "명", "pop_worker": "명", "bus_users": "명",
     "card_amt": "원", "pos_amt": "원", "amount": "원",
     "card_cnt": "건", "pos_cnt": "건", "cnt": "건",
     "card_user": "명", "pos_user": "명",

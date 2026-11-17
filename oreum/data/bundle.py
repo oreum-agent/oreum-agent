@@ -32,11 +32,38 @@ POP_METRICS = {"pop_visit": "visit", "pop_resident": "resident", "pop_worker": "
 CN_FILE = "pop_cn_daily.csv.gz"
 CN_METRICS = {"pop_visit_cn": "visit"}
 CN_NATIONALITY = "중국"
+
+
+@dataclass(frozen=True)
+class ForeignBundle:
+    """국가를 고르지 않고 받은 외국인 유동인구 묶음. 국가별 행을 행정동·일로 더해 한 칼럼만 내장합니다."""
+
+    name: str  # manifest 이름이자 캐시 폴더 이름 (data/cache/hub/<name>/)
+    file: str
+    src: str  # 허브 원본 칼럼
+    col: str  # 내장 파일 칼럼
+    metric: str
+    dataset_id: str
+    name_ko: str
+    hub_no: int  # 허브 데이터 번호 (출처 주소)
+
+
+# 한도가 늘어(589 하루 10,000회) 국가 10종을 다 받음 (2026-11-17). 중국만 받은 묶음(pop_cn)은 그대로 둠:
+# 이미 나간 재방문 코드와 «중국인» 질문이 그 지표를 씀
+FOREIGN = {
+    "pop_fs": ForeignBundle(
+        "pop_fs", "pop_fs_daily.csv.gz", "visitPop", "visit", "pop_visit_fs", "hub:589-all",
+        "읍면동 단위 외국인 단기체류 유동인구", 589,
+    ),
+}  # fmt: skip
 # 지표 → (manifest 이름, 칼럼, 출처)
 _METRIC_SOURCE = {
     **{m: ("pop", col, "hub:583") for m, col in POP_METRICS.items()},
     **{m: ("pop_cn", col, "hub:589") for m, col in CN_METRICS.items()},
+    **{f.metric: (f.name, f.col, f.dataset_id) for f in FOREIGN.values()},
 }
+# manifest 이름 → 내장 파일 (내국인 pop은 POP_FILE)
+_FILES = {"pop_cn": CN_FILE, **{f.name: f.file for f in FOREIGN.values()}}
 PANEL_COLUMNS = [
     "period", "date", "emd_cd", "emd_nm", "metric_id", "value", "count", "source_id", "grade", "synthetic",
 ]  # fmt: skip
@@ -102,8 +129,44 @@ def aggregate_pop_day(rows: Iterable[dict]) -> PopDay:
 
 
 def bundle_name(metric_id: str) -> str:
-    """지표 → 내장 묶음 이름 (pop: 내국인 583, pop_cn: 중국인 방문 589). 모르는 지표는 KeyError."""
+    """지표 → 내장 묶음 이름 (pop: 내국인 583, pop_cn: 중국인 방문 589, FOREIGN의 이름들).
+
+    모르는 지표는 KeyError.
+    """
     return _METRIC_SOURCE[metric_id][0]
+
+
+def aggregate_foreign_day(rows: Iterable[dict], spec: ForeignBundle) -> PopDay:
+    """국가를 고르지 않고 받은 외국인 유동인구 하루치 원본 행 → 행정동별 합계 (date, emd_cd, <spec.col>).
+
+    검사는 내국인·중국인과 같은 두 층입니다. 표가 이상하면 하루를 통째로 빼고(BundleError: 빈 날, 날짜가
+    여럿, 모르는 행정동, 숫자가 아닌 값, 같은 행정동·국가가 두 번, 중국 행이 없음 — 한 국가만 받은 표를
+    잘못 넣은 경우), 어느 행정동의 행이 하나도 없으면 그 행정동만 그날 뺍니다. 국가마다 행이 있는 행정동이
+    달라(작은 국가는 사람이 없는 동네의 행이 없음) 국가별 행 수는 맞추지 않습니다.
+    """
+    df = pd.DataFrame(list(rows))
+    if df.empty:
+        raise BundleError("빈 날")
+    days = df["baseDate"].unique()
+    if len(days) != 1:
+        raise BundleError(f"날짜가 여러 개: {sorted(days)[:3]}")
+    if CN_NATIONALITY not in set(df["nationality"]) or df["nationality"].nunique() < 2:
+        raise BundleError("국가를 고르지 않고 받은 표가 아님")
+    names = refs.emd().set_index(["city", "emd_nm"])["emd_cd"]
+    keys = list(zip(df["city"], df["emd"], strict=True))
+    unknown = sorted({k for k in keys if k not in names.index})
+    if unknown:
+        raise BundleError(f"모르는 행정동: {unknown[:3]}")
+    df["emd_cd"] = [names[k] for k in keys]
+    df[spec.col] = pd.to_numeric(df[spec.src], errors="raise")
+    if df.duplicated(["emd_cd", "nationality"]).any():
+        raise BundleError("같은 행정동·국가가 두 번 있음")
+    have = set(df["emd_cd"])
+    dropped = {c: "행 없음" for c in refs.emd()["emd_cd"] if c not in have}
+    out = df.groupby("emd_cd", as_index=False)[spec.col].sum().sort_values("emd_cd").reset_index(drop=True)
+    d = str(days[0])
+    out.insert(0, "date", f"{d[:4]}-{d[4:6]}-{d[6:]}")
+    return PopDay(out, dropped)
 
 
 def aggregate_cn_day(rows: Iterable[dict]) -> PopDay:
@@ -195,9 +258,9 @@ def _pop_raw(bundle_dir: Path) -> pd.DataFrame:
     return pd.read_csv(bundle_dir / POP_FILE, dtype={"emd_cd": str}, encoding="utf-8")
 
 
-@lru_cache(maxsize=4)
-def _cn_raw(bundle_dir: Path) -> pd.DataFrame:
-    return pd.read_csv(bundle_dir / CN_FILE, dtype={"emd_cd": str}, encoding="utf-8")
+@lru_cache(maxsize=8)
+def _raw(bundle_dir: Path, file: str) -> pd.DataFrame:
+    return pd.read_csv(bundle_dir / file, dtype={"emd_cd": str}, encoding="utf-8")
 
 
 def load_pop(
@@ -210,14 +273,14 @@ def load_pop(
     """내장 유동인구 → 표준 패널 (데이터 설계 5장). count는 추정치라 없음(None).
 
     지표에 따라 읽는 파일이 다릅니다: 내국인(pop_visit·pop_resident·pop_worker)은 583,
-    중국인 방문(pop_visit_cn)은 589.
+    중국인 방문(pop_visit_cn)은 589, 국가를 합친 외국인은 FOREIGN의 파일.
     extra는 허브에서 보충한 날(같은 칼럼: date, emd_cd, visit, resident, worker).
     내장 데이터와 겹치는 날은 내장 데이터를 씁니다.
     """
     if metric_id not in _METRIC_SOURCE:
         raise KeyError(f"모르는 지표: {metric_id}")
     name, col, source_id = _METRIC_SOURCE[metric_id]
-    raw = _pop_raw(bundle_dir) if name == "pop" else _cn_raw(bundle_dir)
+    raw = _pop_raw(bundle_dir) if name == "pop" else _raw(bundle_dir, _FILES[name])
     if extra is not None and not extra.empty:
         extra = extra[~extra["date"].isin(set(raw["date"]))]
         raw = pd.concat([raw, extra.astype({"emd_cd": str})], ignore_index=True)
@@ -275,7 +338,7 @@ def rejected_days(bundle_dir: Path = HUB_BUNDLE_DIR, name: str = "pop") -> set[d
 def coverage(bundle_dir: Path = HUB_BUNDLE_DIR, name: str = "pop") -> tuple[date, date] | None:
     """내장 유동인구가 덮는 기간 (첫날, 마지막 날). 화면의 «데이터 기간» 표시용.
 
-    name은 manifest의 이름: pop(내국인 583), pop_cn(중국인 방문 589).
+    name은 manifest의 이름: pop(내국인 583), pop_cn(중국인 방문 589), FOREIGN의 이름들.
     """
     m = manifest(bundle_dir).get(name)
     if not m:

@@ -153,7 +153,7 @@ def test_새_데이터는_명세_맨_뒤라_전에_나간_재방문_코드가_�
 
     ids = [d.id for d in load_spec()]
     assert ids[:3] == ["hub:583", "hub:613", "hub:612"] and ids[3] == "center:1-01"
-    assert ids[-1] == "hub:589" and all(i.startswith("center:") for i in ids[3:-1])
+    assert ids.index("hub:589") == 74 and all(i.startswith("center:") for i in ids[3:74])
 
 
 def test_AI_머리말의_보충_꺼짐은_점검을_붙였는지가_아니라_따로_받는다():
@@ -173,5 +173,5 @@ def test_AI_머리말에_중국인_방문인구_기간과_쓰는_법이_있다()
     head = _header(date(2026, 11, 16), bundle.coverage())
     assert "hub:589" in head and "pop_visit_cn" in head and "2023-07-01 ~ 2026-08-31" in head
     assert "2025-04-01 ~ 2025-05-31은 허브에 자료 없음" in head
-    assert "중국인만" in head and "단기체류 외국인 유동인구(읍면동)" in head and "hub:583" in head
+    assert "중국인만" in head and "hub:583" in head
     assert head.index("허브 유동인구 데이터 기간") < head.index("hub:589") < head.index("센터 데이터 기간")
