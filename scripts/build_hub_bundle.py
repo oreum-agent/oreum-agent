@@ -2,6 +2,7 @@
 
 - data/hub/pop_daily.csv.gz  유동인구(data/583) 행정동·일 합계: date, emd_cd, visit, resident, worker
 - data/hub/pop_cn_daily.csv.gz  외국인 단기체류 유동인구(data/589) 가운데 중국: date, emd_cd, visit
+- data/hub/pop_fs_daily.csv.gz  같은 589를 국가를 고르지 않고 받아 국가 10종을 더한 것: date, emd_cd, visit
 - data/hub/manifest.json     기간·빠진 날·검사 결과 (뺀 날 rejected, 그날만 뺀 행정동 partial)
 
 같은 캐시면 같은 파일이 나오도록(gzip 시각 0) 만듭니다. 하루치 표가 이상하면 그날은 빼고, 어느 행정동의 칸이
@@ -29,10 +30,13 @@ import pandas as pd  # noqa: E402
 from oreum.data import refs  # noqa: E402
 from oreum.data.bundle import (  # noqa: E402
     CN_FILE,
+    FOREIGN,
     MANIFEST_FILE,
     POP_FILE,
     BundleError,
+    ForeignBundle,
     aggregate_cn_day,
+    aggregate_foreign_day,
     aggregate_pop_day,
     continuous_span,
     date_runs,
@@ -104,6 +108,57 @@ def build_cn(first: str, last: str) -> dict | None:
     return info
 
 
+def build_foreign(spec: ForeignBundle, first: str, last: str) -> dict | None:
+    """국가를 고르지 않고 받은 외국인 유동인구. 내국인 묶음의 기간(first~last) 안만. 캐시가 없으면 None.
+
+    중국인 묶음(build_cn)과 같은 까닭으로 «가장 길게 이어지는 기간»으로 자르지 않고, 빈 구간은 holes에.
+    """
+    days, rejected, partial = [], [], []
+    names = refs.emd().set_index("emd_cd")["emd_nm"]
+    for f in sorted((CACHE / spec.name).glob("*.csv")):
+        d = f"{f.stem[:4]}-{f.stem[4:6]}-{f.stem[6:8]}"
+        if not first <= d <= last:
+            continue
+        with f.open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        try:
+            day = aggregate_foreign_day(rows, spec)
+        except BundleError as e:
+            rejected.append({"file": f.name, "reason": str(e)})
+            continue
+        days.append(day.frame)
+        partial += [
+            {"date": d, "emd_cd": c, "emd_nm": names[c], "reason": why} for c, why in day.dropped.items()
+        ]
+    if not days:
+        return None
+    df = pd.concat(days, ignore_index=True).sort_values(["date", "emd_cd"])
+    df[spec.col] = df[spec.col].round(2)
+    write_gz(df, spec.file)
+    dates = df["date"].unique().tolist()
+    lack = sorted(set(pd.date_range(first, last, freq="D").strftime("%Y-%m-%d")) - set(dates))
+    info = {
+        "dataset_id": spec.dataset_id,
+        "name_ko": spec.name_ko,
+        "source": f"제주데이터허브 Open API (https://www.jejudatahub.net/data/view/data/{spec.hub_no})",
+        "file": spec.file,
+        "start": first,
+        "end": last,
+        "n_days": len(dates),
+        "missing_days": lack,
+        "holes": [{"start": a, "end": b, "days": n} for a, b, n in date_runs(lack)],
+        "rejected": rejected,
+        "partial": partial,
+        "rows": len(df),
+        "emd_per_day": 43,
+    }
+    print(
+        f"{spec.file}: {first} ~ {last}, {info['n_days']}일, 빈 구간 {len(info['holes'])}곳({len(lack)}일), "
+        f"제외 {len(rejected)}일, 그날만 뺀 행정동 {len(partial)}건"
+    )
+    return info
+
+
 def build_pop() -> dict:
     files = sorted((CACHE / "pop").glob("*.csv"))
     days, rejected, partial = [], [], []
@@ -169,6 +224,10 @@ def main() -> None:
     cn = build_cn(manifest["pop"]["start"], manifest["pop"]["end"])
     if cn or "pop_cn" in old:
         manifest["pop_cn"] = cn or old["pop_cn"]
+    for spec in FOREIGN.values():
+        info = build_foreign(spec, manifest["pop"]["start"], manifest["pop"]["end"])
+        if info or spec.name in old:
+            manifest[spec.name] = info or old[spec.name]
     if "rain" in old:  # 강수는 scripts/build_rain_bundle.py가 따로 만듦 → 그대로 둠
         manifest["rain"] = old["rain"]
     (OUT / MANIFEST_FILE).write_text(

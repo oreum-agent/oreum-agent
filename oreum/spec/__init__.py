@@ -36,9 +36,12 @@ METRIC_NAMES = {
     "weather": {"daily_rainfall": "rain_mm", "average_temperature": "temp_avg"},
 }  # fmt: skip
 
-# 같은 칼럼 이름이 데이터마다 다른 지표인 경우 (허브 589의 visitPop은 중국인 방문인구).
-# METRIC_NAMES보다 먼저 봄
-DATASET_METRICS = {"hub:589": {"visitPop": "pop_visit_cn"}}
+# 같은 칼럼 이름이 데이터마다 다른 지표인 경우 (허브 589의 visitPop은 중국인 방문인구,
+# 국가를 고르지 않고 받은 589-all의 visitPop은 단기체류 외국인 방문인구). METRIC_NAMES보다 먼저 봄
+DATASET_METRICS = {
+    "hub:589": {"visitPop": "pop_visit_cn"},
+    "hub:589-all": {"visitPop": "pop_visit_fs"},
+}
 
 # 필드별 가중치: 이름에 맞으면 가장 강하고, 설명문은 약하게.
 FIELD_WEIGHTS = {"name": 3.0, "keywords": 2.0, "columns": 1.0, "description": 0.5}
@@ -50,6 +53,9 @@ LEVEL_PRIOR = {"emd": 0.3, "bjd": 0.3, "station": 0.1, "observatory": 0.0, "grid
 # 질문에 읍면동 이름이 있으면 지역별로 나뉜 데이터를 더 앞세웁니다 (LEVEL_PRIOR 대신).
 REGION_NAMED_PRIOR = {"emd": 1.5, "bjd": 1.5}
 OLD_VERSION_PRIOR = -0.3  # _v01: 같은 데이터의 _v02가 있음
+# 한 국가만 담은 데이터는 조금 뒤로: 이름이 같은 «외국인 단기체류»라 «외국인 관광객»에서 국가를 합친
+# hub:589-all과 점수가 같아지고 id 순으로 중국인 데이터가 앞섰음. «중국인»을 말하면 그래도 앞 (2026-11-17)
+DATASET_PRIOR = {"hub:589": -0.2}
 NO_METRIC_PRIOR = -1.0  # 정류소 위치표처럼 셀 지표가 없는 데이터
 # 동의어로 펼친 단어는 사용자가 직접 쓴 단어보다 약하게 셉니다.
 EXPANDED_WEIGHT = 0.7
@@ -178,6 +184,7 @@ def search_spec(
         if not matched:
             continue
         score = sum(s for _, s in scored) + SOURCE_PRIOR[d.source] + level_prior[d.region_level]
+        score += DATASET_PRIOR.get(d.id, 0.0)
         if d.name_ko.endswith("_v01"):
             score += OLD_VERSION_PRIOR
         if not d.metrics:

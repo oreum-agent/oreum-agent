@@ -49,7 +49,8 @@ NEED = [
     "start.bat", "loading.html", "start_error.txt", "start_stopped.txt",
     "python/python.exe", "app/launch.py", "app/main.py", "app/static/oreum-ping.png",
     "lib/streamlit/static/index.html", "oreum/pipeline.py", "rules.yaml",
-    "data/hub/pop_daily.csv.gz", "data/hub/pop_cn_daily.csv.gz", "data/hub/manifest.json",
+    "data/hub/pop_daily.csv.gz", "data/hub/pop_cn_daily.csv.gz", "data/hub/pop_fs_daily.csv.gz",
+    "data/hub/manifest.json",
     ".streamlit/config.toml", "사용설명서.md",
 ]  # fmt: skip
 # 들어가면 안 되는 것. loading_port.js는 실행할 때 생기는 파일이라 패키지에 있으면 지난 실행의 포트를 가리킴

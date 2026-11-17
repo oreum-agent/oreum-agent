@@ -14,6 +14,7 @@ def test_앱_부분에_필요한_파일이_있고_금지_파일은_없다():
     files = {f.as_posix() for f in bp.app_files()}
     for need in ("app/main.py", "oreum/pipeline.py", "rules.yaml", "spec_dict.json", "requirements.lock",
                  ".streamlit/config.toml", "data/hub/pop_daily.csv.gz", "data/hub/pop_cn_daily.csv.gz",
+                 "data/hub/pop_fs_daily.csv.gz",
                  "data/ref/emd.csv",
                  "출처와_라이선스.md"):  # fmt: skip
         assert need in files, need
