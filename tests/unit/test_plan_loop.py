@@ -552,7 +552,7 @@ def test_계획_도구_칸은_목록_밖_값을_받지_않는다(change, ok):
 
     from oreum.plan.loop import EMD_NAMES
 
-    plan = {**PLAN, "filters": [], **change}
+    plan = {**PLAN, "filters": [], "focus": "trend", **change}
     checker = jsonschema.Draft202012Validator(PLAN_SCHEMA, format_checker=jsonschema.FormatChecker())
     assert checker.is_valid(plan) is ok
     assert len(EMD_NAMES) == 43

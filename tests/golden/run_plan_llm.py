@@ -65,6 +65,7 @@ def judge(case: dict, res) -> bool:
              == form["fetch_range"])
         and codes == sorted(c for c in exp["codes"] if c != "RAIN_MISSING" or not d.rain.use)
         and got_filters == want_filters  # 거르기는 있어야 할 때만 (없어야 하는 문항에 넣으면 실패)
+        and ('focus' not in form or d.focus == form['focus'])  # 초점은 적어 둔 문항만 봄 (P-34~, 2026-11-17)
     )  # fmt: skip
 
 

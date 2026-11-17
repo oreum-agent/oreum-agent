@@ -54,16 +54,28 @@ SLOT_MEANING = {
     "effect_no_rain": "비 온 날을 뺀 effect",
     "direction_no_rain": "effect_no_rain의 방향 (많았/적었)",
     "chance": "실제 사건만큼 튀는 경우 (N번 중 k번꼴)",
-    "n_placebo": "견준 가짜 사건 수",
+    "n_placebo": "비교한 가짜 사건 수",
     "n_comparison": "비교 지역 수",
     "comparison": "비교 지역 이름들",
     "n_small_sample": "표본이 작아 뺀 지역 수",
     "growth": "전년 같은 기간보다 달라진 정도 (부호 없는 %)",
     "growth_direction": "growth의 방향 (늘었/줄었)",
     "rank": "조회 기간 합계 순위 (N곳 가운데 k위)",
-    "anomaly_z": "예년과 견준 두드러짐 (z)",
+    "anomaly_z": "예년과 비교한 두드러짐 (z)",
     "anomaly_direction": "anomaly_z의 방향 (높았/낮았)",
-    "years": "견준 예년 수",
+    "years": "비교한 예년 수",
+    # 현황에서 더 읽어 낸 값 (2026-11-17): 달 이름·지역 이름·값을 따로 주지 않고 «사실 한 덩어리»로 줍니다.
+    # 처음에는 {peak_month}·{top_region}·{total}을 따로 주고 «{peak_month}이 가장 많았» 꼴만
+    # 방향 말을 허용했는데,
+    # 부정문(«…가장 많았다고 보기 어렵»)과 뒤바뀐 짝(«가장 많은 달은 {low_month}»)이 검사를 통과했음 (검토).
+    # 덩어리는 «…많았»·«…적었»·«…이었»처럼 끝이 열려 있어 방향 빈칸처럼 뒤에 «습니다»·«고»를 붙여 씁니다.
+    # 합계·평균이 든 size_fact는 공개 데이터일 때만 목록에 나옵니다
+    "peak_fact": "가장 많은 달과 가장 적은 달 (끝이 열린 문장 덩어리)",
+    "weekend_fact": "주말과 평일 비교 (끝이 열린 문장 덩어리)",
+    "size_fact": "조회 기간 합계와 평균 (끝이 열린 문장 덩어리)",
+    # 지역이 여럿인 현황: 조회 기간 합계 순위로 가린 지역 사이의 크기 비교.
+    # AI가 «애월읍이 한림읍보다 많았습니다»를 지역 이름으로 직접 써서 문장이 버려졌음 (2026-11-17 실제 AI)
+    "top_fact": "조회 기간 합계로 본 지역 사이의 크기 비교 (끝이 열린 문장 덩어리)",
 }
 # 지역이 여럿인 현황: 지역마다 빈칸 한 벌 (첫째 지역 _a, 둘째 _b …).
 # 빈칸 이름에는 숫자를 쓸 수 없어 글자로 (SLOT).
@@ -75,7 +87,23 @@ for _i, _s in enumerate(REGION_SUFFIXES, 1):
         f"growth_{_s}": f"{_i}번째 지역이 전년 같은 기간보다 달라진 정도 (부호 없는 %)",
         f"growth_direction_{_s}": f"growth_{_s}의 방향 (늘었/줄었)",
         f"rank_{_s}": f"{_i}번째 지역의 조회 기간 합계 순위 (N곳 가운데 k위)",
+        f"peak_fact_{_s}": f"{_i}번째 지역의 가장 많은 달과 적은 달 (지역 이름으로 시작하는 덩어리)",
+        f"size_fact_{_s}": f"{_i}번째 지역의 조회 기간 합계와 평균 (지역 이름으로 시작하는 덩어리)",
     }
+# 보고서 초점 (계획의 focus) → AI에게 알리는 말
+FOCUS_NOTE = {
+    "when": "when (시기: 가장 많은 달과 적은 달, 주말과 평일)",
+    "where": "where (지역 비교: 어느 지역이 더 큰지와 지역마다의 값)",
+    "size": "size (규모: 합계와 평균)",
+    "trend": "trend (추세: 전년 같은 기간과 비교한 변화와 순위)",
+}
+# 초점의 답이 든 빈칸과, answer를 쓰는 본보기
+FOCUS_SLOT = {"when": "peak_fact", "where": "top_fact", "size": "size_fact"}
+FOCUS_EXAMPLE = {
+    "when": "방문객은 {peak_fact}습니다.",
+    "where": "조회 기간 합계로 보면 {top_fact}습니다.",
+    "size": "{size_fact}습니다.",
+}
 SLOT_MEANING_SUM = {
     "growth": "지역을 모두 더한 값이 전년 같은 기간보다 달라진 정도 (부호 없는 %)",
     "growth_direction": "growth(지역을 모두 더한 값)의 방향 (늘었/줄었)",
@@ -202,12 +230,72 @@ def slots(payload: dict) -> dict[str, tuple[str, list[Number]]]:
                 r = region["rank"]
                 nums = [Number(value=r["value"], kind="rank"), Number(value=r["of"], kind="scalar")]
                 out[f"rank_{suffix}"] = (f"{r['of']}곳 가운데 {r['value']}위", nums)
+        regions = s.get("by_region") or []
+        if not regions:
+            out |= _fact_slots(s.get("facts"))
+        # 지역이 여럿이면 더한 값의 달·합계는 빈칸으로 주지 않음 (어느 지역의 것인지 헷갈려 틀린 말이 됨)
+        for suffix, region in zip(REGION_SUFFIXES, regions, strict=False):
+            each = _fact_slots(region.get("facts"), region["emd_nm"])
+            out |= {f"{k}_{suffix}": v for k, v in each.items()}
+        ranked = sorted((r["rank"]["value"], r["emd_nm"]) for r in regions if r.get("rank"))
+        if len(ranked) > 1 and len(ranked) == len(regions) and len({v for v, _ in ranked}) == len(ranked):
+            top, bottom = ranked[0][1], ranked[-1][1]  # 순위 숫자가 작을수록 합계가 큼
+            if len(ranked) == 2:
+                out["top_fact"] = (f"{top}이 {bottom}보다 많았", [])
+            else:
+                out["top_fact"] = (f"{top}이 가장 많았고 {bottom}이 가장 적었", [])
     a = payload.get("anomaly")
     if isinstance(a, dict):
         z = a["island_z"]
         out["anomaly_z"] = (f"{abs(z):.1f}", [Number(value=round(abs(z), 1), kind="z")])
         out["anomaly_direction"] = ("높았" if z >= 0 else "낮았", [])
         out["years"] = (f"{len(a['years'])}년", [Number(value=len(a["years"]), kind="scalar")])
+    return out
+
+
+def _month_ko(ym: str) -> str:
+    """«2026-08» → «2026년 8월»."""
+    y, m = ym.split("-")
+    return f"{int(y)}년 {int(m)}월"
+
+
+def _fact_slots(f: Any, name: str | None = None) -> dict[str, tuple[str, list[Number]]]:
+    """현황에서 더 읽어 낸 값의 빈칸 (payload의 status.facts). 값이 없는 것은 만들지 않습니다.
+
+    name을 주면 그 지역의 덩어리 («애월읍은 …», «애월읍의 …». 읍·면·동은 모두 받침으로 끝남)이고,
+    주말·평일 덩어리는 지역이 하나일 때만 만듭니다. 합계·평균은 수준 값이라 kind="level":
+    보고서의 반출 점검이 센터 데이터에서 막습니다 (센터 데이터는 보낼 때 이미 빠져 있음).
+    """
+    from oreum.analysis.facts import fmt_level
+
+    out: dict[str, tuple[str, list[Number]]] = {}
+    if not isinstance(f, dict):
+        return out
+    if f.get("peak_month") and f.get("low_month"):
+        head = f"{name}은 " if name else ""
+        peak, low = _month_ko(f["peak_month"]), _month_ko(f["low_month"])
+        out["peak_fact"] = (f"{head}{peak}이 가장 많았고 {low}이 가장 적었", [])
+    if name is None:
+        ratio = f.get("weekend_ratio")
+        if ratio is not None:
+            text = f"주말 하루 평균이 평일 하루 평균의 {ratio:.2f}배였"
+            out["weekend_fact"] = (text, [Number(value=ratio, kind="scalar")])
+        elif f.get("weekend") in ("more", "less"):
+            out["weekend_fact"] = (f"주말이 평일보다 {'많았' if f['weekend'] == 'more' else '적었'}", [])
+        elif f.get("weekend") == "same":
+            out["weekend_fact"] = ("주말과 평일이 비슷했", [])
+    if f.get("mean") is not None:
+        unit = f.get("unit") or ""
+        label = "하루 평균" if f.get("period") == "D" else "한 달 평균"
+        mean = f"{fmt_level(f['mean'])}{unit}"
+        nums = [Number(value=f["mean"], kind="level")]
+        if f.get("total") is not None:
+            whose = f"{name}의 " if name else ""
+            text = f"{whose}조회 기간 합계는 {fmt_level(f['total'])}{unit}, {label}은 {mean}이었"
+            nums = [Number(value=f["total"], kind="level"), *nums]
+        else:  # 더하면 뜻이 없는 지표 (거주·근무인구 등): 평균만
+            text = f"{name}의 {label}은 {mean}이었" if name else f"조회 기간의 {label}은 {mean}이었"
+        out["size_fact"] = (text, nums)
     return out
 
 
@@ -239,6 +327,14 @@ _NEGATED = re.compile(
 )
 # 질문 되받기: «늘었나», «늘었는지», «증가했는지» (질문에 같은 방향 말이 있을 때만)
 _ECHO = re.compile(rf"({_DIR_PAST}|{_DIR_NOUN})(?:했)?(?:나(?:요)?(?![가-힣])|는지|을까|는가)")
+
+
+# 끝이 열린 빈칸(방향 «늘었»·«많았», 사실 덩어리 «…가장 적었»·«…이었») 바로 뒤에 붙일 수 있는 말.
+# 실제 AI 글에 «낮았은 편», «늘었는 방향»이 나왔고, «…았다고 보기 어렵»(부정)·«…았을 것으로»(추측)는
+# 결과와 다른 말이 됨 (2026-11-17 검토). 그래서 문장을 맺거나 잇는 말만 받습니다
+_OPEN_SLOT_BAD = re.compile(
+    r"\{(\w*(?:direction|fact)\w*)\}(?!습니다|고(?![가-힣])|으며|지만|으나|는데|으므로)"
+)
 
 
 def _asked_months(question: str) -> set[int]:
@@ -278,6 +374,8 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
     unknown = sorted(set(SLOT.findall(raw)) - set(allowed))
     if unknown:
         problems.append(f"쓸 수 없는 빈칸 {', '.join('{' + u + '}' for u in unknown)}")
+    if m := _OPEN_SLOT_BAD.search(raw):
+        problems.append(f"빈칸 {{{m.group(1)}}} 바로 뒤에는 «습니다»·«고»·«으며»·«지만»·«는데»만 붙임")
     bare = SLOT.sub(" ", raw)
     if MARKUP.search(bare):
         problems.append("링크·이미지·HTML·마크다운 문법")
@@ -303,11 +401,45 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
     if stale:
         names = ", ".join(stale)
         problems.append(f"실제로 분석한 대상이 아닌 이름 {names} (처음 질문에만 있음. 대상: {target})")
+    # 지역 이름을 직접 쓰고 바로 뒤에 같은 이름의 빈칸을 또 쓰면 «애월읍이 애월읍이 한림읍보다 …»가 됨
+    # (2026-11-17 실제 AI 글). 채운 글에서 같은 지역 이름이 조사만 사이에 두고 이어지면 다시 쓰게 함
+    filled = SLOT.sub(lambda m: allowed[m.group(1)][0] if m.group(1) in allowed else " ", raw)
+    twice = [
+        n for n in _emd_names() if re.search(rf"{re.escape(n)}(?:이|가|은|는)?[\s,]+{re.escape(n)}", filled)
+    ]
+    if twice:
+        problems.append(
+            f"같은 지역 이름을 이어서 두 번 씀 ({', '.join(twice)}): 이름을 직접 쓰지 말고 빈칸만"
+        )
     e = payload.get("effect")
     strong = isinstance(e, dict) and e.get("verdict") == "strong" and "anomaly" not in payload
     if not strong and CAUSAL.search(bare):
         problems.append("원인을 단정하는 표현(덕분에·효과로·때문에)")
     return problems
+
+
+# 순위 빈칸은 «41곳 가운데 10위»로 채워지는데, AI가 그 앞에 «41곳 가운데»를 한 번 더 써서 «빈칸 밖의 숫자»로
+# 문장이 버려지는 일이 잦았음 (2026-11-17 실제 AI: 걸린 문장 여섯 가운데 넷). 겹친 앞말만 지웁니다.
+_RANK_HEAD = re.compile(
+    r"(?:읍면동\s*)?(\d+)곳\s*(?:가운데|중(?:에서)?)\s*(?:합계\s*)?(?:순위는\s*)?(?=\{(rank(?:_[a-d])?)\})"
+)
+
+
+# 끝이 열린 빈칸 뒤에 어미 없이 문장을 끝낸 것 («…비교하면 {weekend_fact}.»): «습니다»를 붙여 맺습니다.
+# 뜻이 바뀌지 않는 손질이라 다시 쓰게 하지 않습니다 (2026-11-17 실제 AI: 여덟 번 가운데 한 번꼴)
+_OPEN_SLOT_END = re.compile(r"(\{\w*(?:direction|fact)\w*\})(?=\s*\.|\s*$)", re.MULTILINE)
+
+
+def tidy(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> str:
+    """AI 문장의 뜻을 바꾸지 않는 손질 둘: 순위 빈칸 앞에 겹쳐 쓴 «N곳 가운데»를 지우고 (N이 그 빈칸에 든
+    곳 수와 같을 때만), 끝이 열린 빈칸으로 끝난 문장에 «습니다»를 붙입니다."""
+
+    def drop(m: re.Match) -> str:
+        nums = allowed.get(m.group(2), ("", []))[1]
+        same = any(n.kind == "scalar" and int(n.value) == int(m.group(1)) for n in nums)
+        return "" if same else m.group(0)
+
+    return _OPEN_SLOT_END.sub(r"\1습니다", _RANK_HEAD.sub(drop, raw))
 
 
 def fill(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> tuple[str, list[Number]]:
@@ -319,14 +451,17 @@ def fill(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> tuple[str, l
 
 
 def build_payload(
-    question: str, effect=None, status=None, anomaly=None, regions=(), target: str | None = None
-) -> dict:
+    question: str, effect=None, status=None, anomaly=None, regions=(), target: str | None = None,
+    facts: dict | None = None, region_facts=(), focus: str | None = None,
+) -> dict:  # fmt: skip
     """설명 단계에 보낼 값 (화이트리스트로 떼어냄). 결과 객체의 계열은 여기서 빠집니다.
 
     regions: 지역이 여럿인 현황의 지역별 결과. status.by_region에 지역 이름·전년 대비·순위만 담습니다
     (계열은 담지 않음). 없으면 보내는 값은 예전과 같습니다.
     target: 실제로 분석한 대상 한 줄 (지역·데이터·기간, oreum.pipeline.target_line). 되묻기에서 주제가
     바뀌면 질문과 대상이 달라서, 설명이 대상 이름을 질문이 아니라 이 줄에서 가져오게 함께 보냅니다.
+    facts·region_facts: 현황에서 더 읽어 낸 값 (oreum.analysis.facts.llm_facts가 만든 dict. 센터 데이터면
+    수준 값이 이미 빠져 있음). region_facts는 regions와 같은 순서. focus: 현황 보고서의 초점.
     """
     raw = {"question": question}
     if target:
@@ -343,6 +478,13 @@ def build_payload(
             }
             for r in regions
         ]
+        for row, each in zip(raw["status"]["by_region"], region_facts, strict=False):
+            if each:
+                row["facts"] = each
+    if facts and status is not None:
+        raw["status"]["facts"] = facts
+    if focus and status is not None:
+        raw["focus"] = focus
     return strip_for_llm(raw)
 
 
@@ -357,9 +499,17 @@ def _ask(
     user = (
         "결과 JSON:\n" + json.dumps(payload, ensure_ascii=False, sort_keys=True)
         + "\n\n쓸 수 있는 빈칸 (→ 뒤는 코드가 채울 값):\n" + _slot_list(allowed)
+        + "\n→ 뒤의 값은 참고용입니다. answer와 detail 어디에도 값을 옮겨 쓰지 말고 {빈칸 이름}을 씁니다."
     )  # fmt: skip
     if payload.get("target"):
         user += TARGET_NOTE.format(target=payload["target"])
+    if payload.get("focus") in FOCUS_NOTE:
+        user += f"\n\n보고서 초점: {FOCUS_NOTE[payload['focus']]}."
+        lead = FOCUS_SLOT.get(payload["focus"])
+        if lead in allowed:  # 초점의 답이 든 빈칸을 answer에 꼭 쓰게 (값을 직접 옮겨 쓰면 문장이 버려짐)
+            user += f" answer는 {{{lead}}}를 넣어 한 문장으로 씁니다. 예: «{FOCUS_EXAMPLE[payload['focus']]}»"
+        else:
+            user += " 이 초점의 답이 든 빈칸이 목록에 없으니, 목록에 있는 빈칸으로 답합니다."
     if feedback:
         user += f"\n\n앞 답변의 문제: {feedback} 사실은 위 빈칸으로만 써서 다시 써 주세요."
     return structured(
@@ -402,6 +552,7 @@ def explain(
         if out is None:
             feedback = "JSON 형식이 아닙니다."
             continue
+        out = {k: tidy(out[k], allowed) for k in ("answer", "detail")}
         problems = raw_problems(f"{out['answer']}\n{out['detail']}", payload, question, allowed)
         if not problems:
             answer, n1 = fill(out["answer"], allowed)

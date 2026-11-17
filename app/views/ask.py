@@ -22,7 +22,7 @@ from oreum.pipeline import (
     pre_event_days,
 )
 from oreum.plan.check import EFFECT_KINDS, analyzable, biz_matches, plan_check
-from oreum.plan.form import FormError, draft_from_form, rain_default
+from oreum.plan.form import FOCUSES, FormError, draft_from_form, rain_default
 from oreum.plan.loop import PlanSession
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import plan_notes
@@ -348,6 +348,7 @@ def form_view(rules, question: str) -> None:
             "direction": "two",
             "commercial": bool(ss.get("commercial")),
             "rain_use": rain,
+            "focus": ss.get("keep_focus", "trend"),  # 맞지 않으면 draft_from_form이 추세로 둠
         }
         # «계획 고치기»로 왔으면 좁히기를 이어받음.
         # 폼에 좁히기 칸이 없어 다시 내면 말없이 사라졌음 (2026-11-08).
@@ -366,6 +367,7 @@ def form_view(rules, question: str) -> None:
         if kept and kept_ds != [ds.id]:
             ss.filters_dropped = [f.contains for f in kept]
         ss.pop("keep_filters", None)
+        ss.pop("keep_focus", None)
         state.set_plan(draft, plan_check(draft, rules))
         st.rerun()
 
@@ -447,6 +449,40 @@ def _filter_box(draft, rules) -> None:
             st.rerun()
 
 
+def _focus_box(draft, check) -> None:
+    """현황 보고서의 초점 고르기 (계획 확인 화면).
+    AI가 질문을 보고 고른 값이 먼저 들어가 있고, 바꿀 수 있습니다.
+
+    초점은 보고서의 첫 줄과 순서만 바꾸고 계획 점검에는 영향이 없어, 점검 결과는 그대로 둡니다.
+    """
+    if draft.kind != "status":
+        return
+    options = [f for f in FOCUSES if f != "where" or len(draft.targets) >= 2]  # 지역이 한 곳이면 비교 없음
+    sig = _plan_key(draft)
+    # 다른 계획이 오거나, 같은 계획이라도 초점이 이 칸이 아닌 길(지난 실행 다시 열기 등)로 바뀌었으면
+    # 그 계획의 초점으로. focus_set은 이 칸이 마지막으로 본 계획의 초점
+    changed = ss.get("focus_sig") != sig or ss.get("focus_set") != draft.focus
+    if changed or ss.get("focus_pick") not in options:
+        ss.focus_sig, ss.focus_pick = sig, draft.focus
+    ss.focus_set = draft.focus
+    pick = st.selectbox(
+        msg.REVIEW_FOCUS,
+        options,
+        format_func=msg.FOCUS_TEXT.get,
+        key="focus_pick",
+        help=msg.REVIEW_FOCUS_HELP,
+        placeholder=msg.FORM_PICK,  # 기본 자리 글은 영어 («Choose an option»)
+    )
+    loop = ss.get("loop")
+    by_ai = loop.draft.focus if _by_ai_now(draft) else None
+    if by_ai == draft.focus and by_ai != "trend":
+        st.caption(msg.REVIEW_FOCUS_BY_AI.format(name=msg.FOCUS_NAME[by_ai]))
+    if pick != draft.focus:
+        ss.focus_set = pick
+        state.set_plan(draft.model_copy(update={"focus": pick}), check, step=None)
+        st.rerun()
+
+
 def _when(draft) -> str:
     """사건(또는 보는) 기간. 지역마다 다르면 지역별로 (받을 기간은 아래 한 줄에 따로)."""
     spans = {(t.start, t.end) for t in draft.targets}
@@ -465,13 +501,28 @@ def _plan_key(d) -> tuple:
             mask_numbers(d.question).strip())  # fmt: skip
 
 
+def _by_ai_now(draft) -> bool:
+    """AI가 이번에 세워 낸 계획인가 (확인 화면에서 좁히기·초점만 바꾼 것까지).
+
+    «AI가 정함» 표시와 결과 화면의 «AI가 한 일»(app/views/result.py의 _plan_by_ai)이 같은 기준을 씁니다.
+    «계획 고치기»로 폼에 갔다 오면 AI의 기록(loop)이 없어 표시하지 않습니다. 전에는 확인 화면에만 표시가 남고
+    결과 화면에는 없었음 (2026-11-17 검토).
+    """
+    loop = ss.get("loop")
+    if loop is None or loop.status != "submitted" or loop.draft is None:
+        return False
+    skip = {"filters", "focus"}  # 확인 화면에서 바꿀 수 있는 것
+    return loop.draft.model_dump(exclude=skip) == draft.model_dump(exclude=skip)
+
+
 def _from_ai(draft) -> bool:
     """지금 계획이 AI가 세운 계획인가: AI가 제출한 그대로(확인 화면에서 좁히기만 바꾼 것까지)이거나,
     «계획 고치기»로 폼에 갔다가 값을 바꾸지 않고 다시 낸 것. 폼에서 값을 바꿨으면 사용자가 정한 것으로 봅니다.
     재방문 코드·지난 실행으로 세운 계획에는 «AI가 정한 것»을 띄우지 않습니다."""
     loop = ss.get("loop")
     same = loop is not None and loop.status == "submitted" and loop.draft is not None
-    if same and loop.draft.model_dump(exclude={"filters"}) == draft.model_dump(exclude={"filters"}):
+    skip = {"filters", "focus"}  # 확인 화면에서 바꿀 수 있는 것
+    if same and loop.draft.model_dump(exclude=skip) == draft.model_dump(exclude=skip):
         return True
     ai = ss.get("ai_plan")  # «계획 고치기»를 누를 때 남긴 AI 계획
     return ai is not None and _plan_key(ai) == _plan_key(draft)
@@ -504,13 +555,15 @@ def review_view(rules) -> None:
         metric = metric_label(draft.dataset_ids[0], draft.metric_id)
         when = msg.CARD_PLAN_WHEN_EFFECT if draft.kind in EFFECT_KINDS else msg.CARD_PLAN_WHEN_STATUS
         # 세 칸으로 나누면 칸마다 한두 낱말뿐이라 눈이 좌우로 멀리 오갔음. 라벨 붙은 줄로 (2026-11-15)
+        # AI가 세운 계획이면 줄마다 «AI가 정함» (AI 없이 폼으로 세운 계획과 눈으로 구별되게, 2026-11-17)
+        by_ai = msg.AI_CHIP if _by_ai_now(draft) else None
         ui.glance(
             "",
             [
-                (msg.GLANCE_HOW, msg.KIND_TEXT[draft.kind], None),
-                (msg.CARD_PLAN_WHAT, msg.CARD_PLAN_WHAT_LINE.format(names=names, metric=metric), None),
-                (msg.CARD_PLAN_WHERE, where, None),
-                (when, _when(draft), None),
+                (msg.GLANCE_HOW, msg.KIND_TEXT[draft.kind], by_ai),
+                (msg.CARD_PLAN_WHAT, msg.CARD_PLAN_WHAT_LINE.format(names=names, metric=metric), by_ai),
+                (msg.CARD_PLAN_WHERE, where, by_ai),
+                (when, _when(draft), by_ai),
             ],
             label_width="4.6rem",
         )
@@ -536,6 +589,7 @@ def review_view(rules) -> None:
         st.warning(msg.FILTER_DROPPED.format(items=", ".join(f"«{w}»" for w in dropped)))
     _filter_box(draft, rules)
     draft, check = ss.draft, ss.check
+    _focus_box(draft, check)
     _ai_notes(draft)
     can_fetch = fetchable(draft.metric_id)
     network = bool(ss.get("allow_network")) and can_fetch
@@ -564,6 +618,7 @@ def review_view(rules) -> None:
         if _from_ai(draft):
             ss.ai_plan = draft
         ss.keep_filters = (list(draft.dataset_ids), list(draft.filters))
+        ss.keep_focus = draft.focus  # 폼에는 초점 칸이 없어, 다시 내면 추세로 돌아가던 것을 이어받음
         _fill_from_draft(draft)
         state.drop_plan()
         ss.form_mode, ss.step = True, "ask"

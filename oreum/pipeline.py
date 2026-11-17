@@ -26,7 +26,7 @@ from oreum.analysis.effect import (
     event_path,
     falsify,
 )
-from oreum.analysis.facts import StatusFacts, has_total, status_facts, unit_of
+from oreum.analysis.facts import StatusFacts, has_total, llm_facts, status_facts, unit_of
 from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
@@ -40,7 +40,14 @@ from oreum.plan.downloads import download_table
 from oreum.plan.mask import mask_numbers
 from oreum.report import messages as msg
 from oreum.report.messages import HUB_GAP_CENTER, HUB_GAP_NETWORK
-from oreum.report.render import RenderResult, ReportInput, limits_for, render_report, template_explanation
+from oreum.report.render import (
+    RenderResult,
+    ReportInput,
+    limits_for,
+    render_report,
+    shows_levels,
+    template_explanation,
+)
 from oreum.report.revisit import RevisitPlan, encode
 from oreum.rules import Rules
 from oreum.schema.common import Bundle
@@ -806,10 +813,12 @@ def finish(
     add_level_figure: bool = False,
     client=None,
     timings: dict[str, float] | None = None,
+    ai_steps: list[str] | None = None,
 ) -> tuple[RenderResult, str]:
     """보고서를 쓰고(반출 점검을 통과할 때만) 실행 기록 run.json을 남깁니다.
 
     timings: 화면이 잰 단계 시간 (예: 계획 세우기 «plan»). 분석·보고서 단계 시간과 합쳐 run.json에 남깁니다.
+    ai_steps: AI가 계획을 세우며 한 일의 목록 (화면이 넘김). 보고서의 출처 구획에 한 줄로 적습니다.
     돌려주는 값: (보고서 결과, 재방문 코드).
     """
     timings = {**(timings or {}), **analysis.timings}
@@ -845,12 +854,20 @@ def finish(
         region_facts=analysis.region_facts,
         unit=unit_of(analysis.plan.metric_id),
         sum_ok=has_total(analysis.plan.metric_id),
+        focus=analysis.plan.focus,
+        ai_work=msg.AI_WORK_DOC.format(steps=msg.AI_WORK_SEP.join(ai_steps)) if ai_steps else "",
     )
     # 실제로 분석한 대상 줄도 함께: 되묻기에서 주제가 바뀌면 질문과 대상이 다름 (2026-11-16)
     payload = build_payload(
         mask_numbers(analysis.plan.question), analysis.effect, analysis.status, analysis.anomaly,
         regions=analysis.regions,
         target=inp.summary,
+        # 현황에서 더 읽어 낸 값: 센터 데이터(R등급)는 수준 값·배수를 만들 때부터 뺌 (달 이름과 많고 적음만)
+        facts=llm_facts(analysis.facts, inp.unit, shows_levels(analysis.grade), inp.sum_ok),
+        region_facts=[
+            llm_facts(f, inp.unit, shows_levels(analysis.grade), inp.sum_ok) for f in analysis.region_facts
+        ],
+        focus=analysis.plan.focus if analysis.plan.kind == "status" else None,
     )  # fmt: skip
     with clock("explain"):
         inp.explanation = explain(client, rules, payload, template_explanation(inp))
@@ -895,6 +912,8 @@ def finish(
         dumped = record.model_dump(mode="json")
         if not regions:  # 지역이 하나인 현황·효과·제주 전체의 기록은 예전과 글자까지 같게
             del dumped["status_by_region"]
+        if dumped["plan"].get("focus") == "trend":  # 초점을 고르지 않은 계획의 기록도 예전과 같게
+            del dumped["plan"]["focus"]
         path.write_text(
             json.dumps(dumped, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",

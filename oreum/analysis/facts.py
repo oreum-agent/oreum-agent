@@ -120,6 +120,37 @@ UNITS = {
 NO_TOTAL = {"pop_resident", "pop_worker", "card_user", "pos_user"}
 
 
+def llm_facts(f: StatusFacts | None, unit: str | None, levels: bool, sum_ok: bool = True) -> dict | None:
+    """AI(설명 쓰기)에 보낼 값. levels가 거짓이면(센터 데이터) 수준 값·배수를 빼고 달과 많고 적음만.
+
+    보내는 것은 스칼라뿐이고 계열은 없습니다. 달은 «2026-08» 꼴 글자.
+    """
+    if f is None:
+        return None
+    out: dict = {"period": f.period}
+    if f.peak is not None and f.low is not None:
+        out["peak_month"] = f.peak.month.strftime("%Y-%m")
+        out["low_month"] = f.low.month.strftime("%Y-%m")
+        if levels and f.peak_ratio is not None and f.peak_ratio >= SMALL_RATIO:  # 작은 차이는 «1.0배»가 됨
+            out["peak_ratio"] = round(f.peak_ratio, 1)
+    if f.weekend_ratio is not None:
+        out["weekend"] = dow_word(f.weekend_ratio)
+        if levels:
+            out["weekend_ratio"] = round(f.weekend_ratio, 2)
+    if levels and unit:
+        out |= {"mean": round(f.mean, 1), "unit": unit}
+        if sum_ok:
+            out["total"] = round(f.total, 1)
+    return out
+
+
+def fit_focus(focus: str, kind: str, n_targets: int) -> str:
+    """계획에 맞는 초점. 현황이 아니면 초점이 쓰이지 않고, 지역이 한 곳이면 지역 비교를 할 수 없어 trend."""
+    if kind != "status" or (focus == "where" and n_targets < 2):
+        return "trend"
+    return focus
+
+
 def unit_of(metric_id: str) -> str | None:
     """합계·평균을 말할 수 있는 지표의 단위. 명단에 없는 지표(기온·점포 수·단가 등)는 None."""
     return UNITS.get(metric_id)

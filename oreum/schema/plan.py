@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from oreum.schema.common import MAX_TARGETS, Cap, Direction, Kind, Model, Period, Route
+from oreum.schema.common import MAX_TARGETS, Cap, Direction, Focus, Kind, Model, Period, Route
 
 
 class DateRange(Model):
@@ -72,6 +72,8 @@ class PlanDraft(Model):
     commercial: bool = False
     rain: RainOption = RainOption(use=False)
     filters: list[DimFilter] = Field(default=[], max_length=3)  # 센터 데이터만. 재방문 코드에는 담지 않음
+    # 현황 보고서의 초점 (첫 줄과 순서). 현황이 아니면 쓰이지 않음. 재방문 코드에는 담지 않음
+    focus: Focus = "trend"
 
     @model_validator(mode="after")
     def _targets_match_kind(self) -> PlanDraft:

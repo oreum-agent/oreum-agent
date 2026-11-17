@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from datetime import date
 
+from oreum.analysis.facts import fit_focus
 from oreum.data import refs
 from oreum.schema.plan import PlanDraft
+
+FOCUSES = ("trend", "when", "where", "size")  # oreum.schema.common.Focus
 
 
 def rain_default(period: str) -> bool:
@@ -75,6 +78,7 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
     else:
         raise FormError("기간이 없습니다. 대상 지역의 시작일·종료일이나 제주 전체 기간을 적어 주세요")
     rain = form.get("rain_use", False)
+    focus = form.get("focus") or "trend"
     fields = {
         "question": question,
         "kind": form["kind"],
@@ -87,6 +91,8 @@ def draft_from_form(form: dict, question: str) -> PlanDraft:
         "commercial": form.get("commercial", False),
         "rain": {"use": rain, "source": form.get("rain_source", "kma_asos") if rain else "none"},
         "filters": form.get("filters") or [],
+        # 모르는 값·맞지 않는 값은 추세로 (보고서는 어떤 경우에도 나옴)
+        "focus": fit_focus(focus if focus in FOCUSES else "trend", form["kind"], len(targets)),
     }
     try:
         return PlanDraft.model_validate(fields)

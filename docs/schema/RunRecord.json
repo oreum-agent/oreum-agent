@@ -90,6 +90,17 @@
           "title": "Filters",
           "type": "array"
         },
+        "focus": {
+          "default": "trend",
+          "enum": [
+            "trend",
+            "when",
+            "where",
+            "size"
+          ],
+          "title": "Focus",
+          "type": "string"
+        },
         "plan_id": {
           "title": "Plan Id",
           "type": "string"
@@ -546,6 +557,22 @@
             "type": "number"
           },
           "title": "Placebo Z",
+          "type": "array"
+        },
+        "placebo_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Placebo Labels",
+          "type": "array"
+        },
+        "placebo_pct": {
+          "default": [],
+          "items": {
+            "type": "number"
+          },
+          "title": "Placebo Pct",
           "type": "array"
         }
       },
@@ -1358,6 +1385,43 @@
       "title": "Rank",
       "type": "object"
     },
+    "RegionStatus": {
+      "additionalProperties": false,
+      "description": "지역이 여럿인 현황에서 한 지역의 결과 (지역 하나로 낸 StatusResult 그대로).\n\nStatusResult는 대상 지역을 더한 값이고, 이것은 지역마다 따로 낸 값입니다 (2026-11-16).",
+      "properties": {
+        "emd_cd": {
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/StatusResult"
+        },
+        "no_yoy_gap": {
+          "default": false,
+          "title": "No Yoy Gap",
+          "type": "boolean"
+        },
+        "wide_index": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/IndexPoint"
+          },
+          "title": "Wide Index",
+          "type": "array"
+        }
+      },
+      "required": [
+        "emd_cd",
+        "emd_nm",
+        "status"
+      ],
+      "title": "RegionStatus",
+      "type": "object"
+    },
     "Revision": {
       "additionalProperties": false,
       "properties": {
@@ -1692,6 +1756,14 @@
         }
       ],
       "default": null
+    },
+    "status_by_region": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RegionStatus"
+      },
+      "title": "Status By Region",
+      "type": "array"
     },
     "anomaly": {
       "anyOf": [

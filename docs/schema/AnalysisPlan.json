@@ -262,6 +262,17 @@
       "title": "Filters",
       "type": "array"
     },
+    "focus": {
+      "default": "trend",
+      "enum": [
+        "trend",
+        "when",
+        "where",
+        "size"
+      ],
+      "title": "Focus",
+      "type": "string"
+    },
     "plan_id": {
       "title": "Plan Id",
       "type": "string"

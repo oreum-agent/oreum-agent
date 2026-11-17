@@ -891,6 +891,8 @@ FACT_PEAK_VALUES_D_SMALL_DOC = " 하루 평균 {pv}{unit}과 {lv}{unit}으로 �
 FACT_PEAK_VALUES_M_SMALL_DOC = " {pv}{unit}과 {lv}{unit}으로 차이는 {pct:.1f}%입니다."
 FACT_PEAK_RATIO_SMALL_DOC = " 두 달의 차이는 {pct:.1f}%입니다."
 FACT_PEAK_PARTIAL_DOC = " 달 중간에서 시작하거나 끝난 달, 빈 날이 있는 달은 비교에서 뺐습니다."
+# 통째로 없는 달 (받지 못한 센터 파일, 허브가 내주지 않은 달): 있는 달끼리만 비교했음을 알림 (2026-11-17)
+FACT_PEAK_GAPS_DOC = " 자료가 없는 달은 비교에 넣지 못했습니다."
 FACT_DOW_DOC = "주말 하루 평균은 평일 하루 평균의 {ratio:.2f}배입니다."
 FACT_DOW_VALUES_DOC = "주말 하루 평균({we}{unit})은 평일 하루 평균({wd}{unit})의 {ratio:.2f}배입니다."
 FACT_DOW_WORD_DOC = {
@@ -947,6 +949,57 @@ FACT_TABLE_DOW = "요일별 하루 평균"
 FACT_TABLE_REGIONS = "지역 비교"
 FACT_RANK_CELL = "{of}곳 중 {rank}위"
 FACT_NONE = "-"
+# 보고서 초점 (2026-11-17): 현황 보고서가 무엇에 먼저 답할지. AI가 질문을 보고 고르고(계획의 focus),
+# 사용자가 계획 확인에서 바꿀 수 있음. 첫 줄과 순서만 달라지고 계산은 모두 함. 맞지 않으면 추세
+FOCUS_NAME = {"trend": "추세", "when": "시기", "where": "지역 비교", "size": "규모"}
+FOCUS_TEXT = {
+    "trend": "추세: 전년과 비교한 변화와 순위를 먼저 답해요",
+    "when": "시기: 언제 많고 적은지를 먼저 답해요",
+    "where": "지역 비교: 지역마다의 값을 나란히 놓고 답해요",
+    "size": "규모: 합계와 평균을 먼저 답해요",
+}
+FOCUS_TEXT_DOC = {
+    "trend": "추세: 전년과 비교한 변화와 순위를 먼저 답합니다",
+    "when": "시기: 언제 많고 적은지를 먼저 답합니다",
+    "where": "지역 비교: 지역마다의 값을 나란히 놓고 답합니다",
+    "size": "규모: 합계와 평균을 먼저 답합니다",
+}
+GLANCE_FOCUS = "초점"
+GLANCE_FOCUS_WHEN = "가장 많은 달 {peak}, 가장 적은 달 {low}"
+GLANCE_FOCUS_WHEN_REGIONS = "가장 많은 달: {items}"
+GLANCE_FOCUS_SIZE = "기간 합계 {total}{unit}, {label} {mean}{unit}"
+GLANCE_FOCUS_MEAN = "{label} {mean}{unit}"
+GLANCE_FOCUS_SIZE_REGIONS = "{label}: {items}"
+GLANCE_FOCUS_SIZE_ITEM = "{emd} {value}{unit}"
+# 초점의 답은 있는데 전년 대비·순위는 못 낸 때 (까닭이 있는 구획을 가리킴)
+GLANCE_FOCUS_NO_TREND = ". 전년 대비와 순위는 내지 못했어요. 까닭은 아래 «{section}»에 있어요."
+GLANCE_FOCUS_NO_TREND_DOC = ". 전년 대비와 순위는 내지 못했습니다. 까닭은 아래 «{section}»에 있습니다."
+# 고른 초점에 답할 값이 없는 때 (센터 데이터의 규모, 다 덮은 달이 셋보다 적은 시기)
+FOCUS_NO_ANSWER = "{name}: 이 계획에서는 답할 값을 낼 수 없어 추세로 답해요"
+FOCUS_NO_ANSWER_DOC = "{name}: 이 계획에서는 답할 값을 낼 수 없어 추세로 답합니다"
+GLANCE_FOCUS_SEP = ", "
+REVIEW_FOCUS = "보고서 초점 (무엇에 먼저 답할까요?)"
+REVIEW_FOCUS_HELP = (
+    "보고서의 첫 줄과 순서만 달라져요. "
+    "전년 대비, 순위, 가장 많은 달, 평일과 주말은 어느 초점이든 모두 계산해요."
+)
+# 초점 이름(추세·시기·지역 비교·규모)은 모두 받침 없이 끝나 «를»·«는»
+REVIEW_FOCUS_BY_AI = "AI가 질문을 보고 «{name}»를 골랐어요. 바꿀 수 있어요."
+REVISIT_FOCUS = "보고서 초점 «{name}»는 재방문 코드에 담기지 않아요. 코드로 다시 열면 «추세»로 나와요."
+# AI가 한 일을 눈에 보이게 (2026-11-17 사용자: AI를 쓸 때와 안 쓸 때의 차이가 느껴지지 않음)
+AI_BADGE = "AI 작성"
+AI_BADGE_RULE = "규칙 문장"
+AI_CHIP = "AI가 정함"
+AI_WORK = "AI가 한 일"
+AI_WORK_READ = "질문 읽기"
+AI_WORK_SEARCH = "데이터 검색 {n}회"
+AI_WORK_ASK = "되묻기 {n}회"
+AI_WORK_CHECK = "계획 점검 {n}회"
+AI_WORK_FOCUS = "초점 «{name}» 고름"
+AI_WORK_EXPLAIN = "결과 설명 씀"
+AI_WORK_SEP = " → "
+AI_WORK_NOTE = "숫자와 판정은 AI가 아니라 정해진 규칙이 계산했어요."
+AI_WORK_DOC = "AI가 한 일(계획 세우기): {steps}. 숫자와 판정은 AI가 아니라 정해진 규칙이 계산했습니다."
 GET_FOLDER_NO_CSV = (
     "이 폴더에서 계획에 맞는 CSV를 찾지 못했어요. 조회표대로 받은 파일이 들어 있는지 확인해 주세요."
 )

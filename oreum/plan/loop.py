@@ -123,6 +123,14 @@ PLAN_SCHEMA = {
             },
             "description": "센터 데이터를 업종 등으로 거를 때만 (최대 3개). 그 밖에는 빈 배열",
         },
+        "focus": {
+            "type": "string",
+            "enum": ["trend", "when", "where", "size"],
+            "description": (
+                "현황(status) 보고서가 먼저 답할 것: when 시기(언제 많은지), where 지역 비교(두 곳 이상), "
+                "size 규모(몇 명·얼마), 그 밖과 효과 판정은 trend"
+            ),
+        },
     },
     "required": [
         "kind",
@@ -135,6 +143,7 @@ PLAN_SCHEMA = {
         "commercial",
         "rain_use",
         "filters",
+        "focus",
     ],
     "additionalProperties": False,
 }
@@ -503,6 +512,17 @@ class PlanSession:
             if args.get("kind") in EFFECT_KINDS and rain_default(args.get("period", "")):
                 args = {**args, "rain_use": True}
             draft = draft_from_form(args, self.question)
+            asked_focus = args.get("focus", "trend")
+            note = None
+            if draft.focus != asked_focus and args.get("kind") == "status":  # 맞지 않는 초점은 추세로
+                note = (
+                    f"보고서 초점 «{msg.FOCUS_NAME.get(asked_focus, asked_focus)}»는 이 계획에 맞지 않아 "
+                    f"«{msg.FOCUS_NAME['trend']}»로 둠"
+                )
+            elif draft.focus != "trend":
+                note = f"보고서 초점: {msg.FOCUS_NAME[draft.focus]}"
+            if note and note not in self.result.log:  # 점검·제출마다 같은 줄이 되풀이되지 않게
+                self.result.log.append(note)
             moved = self._recent_period(draft)
             if moved is not None:
                 span = {"start": moved[0].isoformat(), "end": moved[1].isoformat()}

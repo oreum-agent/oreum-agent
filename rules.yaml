@@ -75,8 +75,8 @@ llm:
   model: claude-haiku-5-5
   effort: medium
   max_tokens: 4000
-  plan_prompt: plan.v8
-  explain_prompt: explain.v2
+  plan_prompt: plan.v9
+  explain_prompt: explain.v3
   # R등급에서 계산한 스칼라(효과율·순위·판정 등)를 설명 단계 LLM에 보낼지.
   # 운영진 답변(2026-11): 원본·조회 결과는 불가, 반출 기준을 충족한 집계값은 텍스트 전송 가능,
   # 기준 충족 검수 등 보안 조치 권장 → gate(stage=llm)를 통과한 스칼라만 HTTPS로 보냅니다.
