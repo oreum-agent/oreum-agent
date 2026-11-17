@@ -326,7 +326,7 @@ def test_유동인구_값에는_명을_붙이지_않고_사람_수가_아님을_
         doc = Document(tmp_path / name / "report.docx")
         text = "\n".join(p.text for p in doc.paragraphs)
         assert not re.search(r"\d명", text), re.findall(r"\S*\d명\S*", text)
-        assert msg.FACT_NOT_PEOPLE_DOC.strip() in text and "실제 인원보다 크게 나오므로" in text
+        assert msg.FACT_NOT_PEOPLE_DOC.strip() in text and "실제 인원의 여러 배로 나옵니다" in text
 
 
 def test_거주인구로_효과를_판정하면_맞지_않는_지표라고_알린다():

@@ -105,7 +105,7 @@ def test_빈_날이_있는_지역만_전년_대비가_없고_까닭이_붙는다
     rows = {k: t for k, t, _ in glance_lines(target="…", kind="status", status=a.status, regions=a.regions)}
     assert rows[msg.GLANCE_RESULT].startswith(f"추자면 {msg.GLANCE_REGION_NO_GROWTH}")
     assert (
-        f"애월읍 {msg.GLANCE_REGION_GROWTH.format(pct=aewol.status.total_growth_pct)}"
+        f"애월읍 {msg.GLANCE_REGION_GROWTH.format(pct=msg.signed(aewol.status.total_growth_pct))}"
         in rows[msg.GLANCE_RESULT]
     )
 
@@ -347,9 +347,11 @@ def test_화면_카드에_지역마다_전년_대비와_순위가_나란히_나�
     assert "애월읍</b>" in marks and "한림읍</b>" in marks
     assert all(c in marks for c in figures.REGION_COLORS[:2])  # 이름 옆 점이 그림의 선 색과 같음
     notes = " ".join(c.value for c in at.caption)
-    assert msg.STATUS_REGIONS_SUM.format(n=2, pct=two.status.total_growth_pct) in notes
-    assert msg.TREND_NOTE_REGIONS.format(target="애월읍, 한림읍") in notes
-    assert msg.TREND_REGIONS_SIZE in notes and "비교할 수 없어요" in msg.TREND_REGIONS_SIZE
+    assert msg.STATUS_REGIONS_SUM.format(n=2, pct=msg.signed(two.status.total_growth_pct)) in notes
+    want = msg.sentences(msg.TREND_NOTE_REGIONS.format(target="애월읍, 한림읍"))
+    assert all(msg.md(s) in notes for s in want)
+    size = msg.sentences(msg.TREND_REGIONS_SIZE)
+    assert all(x in notes for x in size) and "비교할 수 없어요" in msg.TREND_REGIONS_SIZE
     assert msg.TREND_NOTE_TARGET.split("(")[0] not in notes  # «진한 선은 대상 지역…»은 한 선일 때의 말
     glance = next(m.value for m in at.markdown if msg.GLANCE_TITLE in m.value)
     assert f"애월읍 전년 대비 {a.total_growth_pct:+.1f}%" in glance and "한림읍 전년 대비" in glance
@@ -361,11 +363,12 @@ def test_지역이_하나인_현황_화면의_앞_두_타일은_예전_그대로
     at = _screen(one)
     s = one.status
     assert [(m.label, m.value) for m in at.metric][:2] == [
-        ("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"),
+        ("전년 같은 기간 대비", msg.signed(s.total_growth_pct)),
         (msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"),
     ]
     notes = " ".join(c.value for c in at.caption)
-    assert msg.TREND_NOTE_TARGET.format(target="성산읍") in notes and msg.TREND_REGIONS_SIZE not in notes
+    assert msg.TREND_NOTE_TARGET.format(target="성산읍") in notes
+    assert msg.sentences(msg.TREND_REGIONS_SIZE)[0] not in notes
 
 
 def test_새_문구는_비교라고_쓰고_지역_수_상한은_계획과_같다():

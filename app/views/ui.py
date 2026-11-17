@@ -446,13 +446,13 @@ def effect_strip(effect, tips: list[str] | None = None, real_tip: str | None = N
     )
     n = effect.n_placebo or len(zs)
     note = msg.STRIP_NOTE[effect.route].format(n=n) + msg.STRIP_NOTE_READ + msg.STRIP_NOTE_AXIS
-    if tips:
-        note += msg.STRIP_NOTE_HOVER
     if effect.p is not None:  # p = (실제만큼 큰 가짜 사건 수 + 1) / (N + 1)
         m = max(1, round(effect.p * (n + 1))) - 1
         note += msg.STRIP_NOTE_SOME.format(m=m) if m else msg.STRIP_NOTE_NONE
     st.markdown(svg, unsafe_allow_html=True)
-    st.caption(note)
+    if tips:  # 마우스 안내는 그림 바로 아래 따로 한 줄 (풀이 문단 가운데 묻혀 있었음, 2026-11-17)
+        st.caption(f"**{msg.STRIP_NOTE_HOVER}**")
+    st.caption(msg.bullets(note))
 
 
 def chip(text: str) -> str:
@@ -469,17 +469,27 @@ def chip(text: str) -> str:
 KEEP_WORDS = "word-break:keep-all;overflow-wrap:break-word"
 
 
-def glance(title: str, rows: list[tuple[str, str, str | None]], label_width: str = "2.6rem") -> None:
+def glance(
+    title: str,
+    rows: list[tuple[str, str, str | None]],
+    label_width: str = "2.6rem",
+    by_sentence: bool = False,
+) -> None:
     """«한눈에 보기»: 줄마다 (라벨, 문장, 근거 표시). 라벨 칸 + 문장 칸, 줄 사이에 옅은 선.
 
     결과 화면이 카드로 길게 이어져 결론·방법·주의할 점을 한 번에 볼 자리가 없었음 (2026-11-15).
     CSS 파일은 건드리지 않고 줄마다 style로 그립니다.
     """
+
+    def cell(text: str) -> str:
+        # by_sentence: 문장마다 줄을 바꿈. 긴 설명이 창 끝에서 «…보여 줄 / 때 써요»로 넘어갔음 (2026-11-17)
+        return "<br>".join(escape(s) for s in msg.sentences(text)) if by_sentence else escape(text)
+
     body = "".join(
         '<div style="display:flex;gap:0.9rem;align-items:baseline;padding:0.45rem 0;'
         'border-top:1px solid #EFEDE6">'
         f'<span style="flex:0 0 {label_width};font-weight:600">{escape(label)}</span>'
-        f'<span style="line-height:1.65">{escape(text)}{chip(mark) if mark else ""}</span></div>'
+        f'<span style="line-height:1.65">{cell(text)}{chip(mark) if mark else ""}</span></div>'
         for label, text, mark in rows
     )
     head = (

@@ -10,6 +10,11 @@ from oreum.report import messages as msg
 MAIN = Path(__file__).resolve().parents[2] / "app" / "main.py"
 
 
+def _said(text: str, notes: str) -> bool:
+    """풀이 글은 문장마다 한 줄로 나감 (msg.bullets, 2026-11-17): 문장이 모두 화면에 있는지 봄."""
+    return all(msg.md(part) in notes for part in msg.sentences(text))
+
+
 def _app() -> AppTest:
     """묻기 화면부터 여는 앱. 실제로는 소개 화면이 먼저 나옴 (소개 시험만 AppTest를 그대로 씀)."""
     at = AppTest.from_file(str(MAIN))
@@ -80,7 +85,7 @@ def test_폼으로_계획을_세우고_가상_데이터로_판정까지():
     effect = at.session_state.analysis.effect
     if effect.verdict != "undecidable":
         notes = " ".join(c.value for c in at.caption)
-        assert msg.STRIP_NOTE[effect.route].format(n=effect.n_placebo) in notes
+        assert _said(msg.STRIP_NOTE[effect.route].format(n=effect.n_placebo), notes)
         assert msg.TILE_CHANCE_NOTE.split("{")[0] in notes and "방문인구" in notes
         assert all(c.emd_nm in notes for c in effect.comparison)  # 비교 지역 이름이 풍선 밖에도
     assert "p = " not in shown and msg.DETAIL_P[0] in shown and msg.DETAIL_P[1] in shown
@@ -125,8 +130,10 @@ def test_추이_그림_아래에_지수가_무엇인지와_이번_대상이_적�
     notes = " ".join(c.value for c in at.caption)
     assert a.plan.targets[0].emd_nm in notes and str(a.event[0]) in notes  # 노란 띠가 며칠인지
     # 한 사건의 효과 판정은 판정이 잰 것을 그대로 그림: 사건 직전 = 100, 아래 칸은 차이 % (2026-11-13)
-    assert a.event_path and msg.TREND_NOTE_PATH in notes and msg.TREND_NOTE_GAP in notes
-    assert msg.TREND_NOTE_INDEX not in notes  # «조회 기간 평균 = 100» 설명은 이 그림에 맞지 않음
+    assert a.event_path and _said(msg.TREND_NOTE_PATH, notes) and _said(msg.TREND_NOTE_GAP, notes)
+    assert (
+        msg.sentences(msg.TREND_NOTE_INDEX)[1] not in notes
+    )  # «조회 기간 평균 = 100» 설명은 이 그림에 맞지 않음
     inside = [g for d, _, _, g in a.event_path if a.event[0] <= d <= a.event[1]]
     assert sum(inside) / len(inside) == pytest.approx(a.effect.effect_pct, abs=1e-3)
     assert a.event_path[-1][0] <= a.event[1] + timedelta(days=14)
@@ -139,7 +146,7 @@ def test_현황_추이_그림에는_지수_설명이_그대로_있다():
     next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
     next(b for b in at.button if b.label == msg.REVIEW_GO_RUN).click().run(timeout=120)
     assert not at.exception and at.session_state.analysis.event_path is None
-    assert msg.TREND_NOTE_INDEX in " ".join(c.value for c in at.caption)
+    assert _said(msg.TREND_NOTE_INDEX, " ".join(c.value for c in at.caption))
 
 
 def test_결과_화면_맨_위에_무엇을_분석했는지_적힌다():
@@ -308,7 +315,7 @@ def test_받아_가기는_무엇을_받을_수_있는지_목록으로_보여_준
     """단추 하나라 무엇이 만들어지는지 누르기 전엔 몰랐음 (2026-11-15). 반출 문안은 센터 데이터일 때만."""
     at, marks = _result_screen()
     assert msg.TAKE_INTRO in [c.value for c in at.caption]
-    block = next(m for m in marks if msg.TAKE_REPORT[1] in m)
+    block = next(m for m in marks if msg.sentences(msg.TAKE_REPORT[1])[0] in m)
     assert all(name in block for name, _ in (msg.TAKE_REPORT, msg.TAKE_FIGURES, msg.TAKE_CODE))
     assert at.session_state.analysis.grade == "O" and msg.TAKE_REASON[0] not in block
     assert f"«{msg.MAKE_REPORT}»" in msg.TAKE_INTRO
