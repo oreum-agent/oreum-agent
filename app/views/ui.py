@@ -125,6 +125,14 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 [data-testid="stMain"] p.or-notice-mini {font-size: 0.95rem; font-weight: 600; margin: 0;
                                          white-space: nowrap;}
 .st-key-old_runs_less {margin-left: auto;}
+/* 알림 글과 단추의 세로 가운데 맞춤: Streamlit은 글 상자 아래를 -1rem 당겨 문단 여백을 상쇄하는데, 여기 글은
+   여백이 0이라 상자만 줄어 글이 단추보다 아래로 처졌음 (2026-11-17 사용자 제보) */
+.st-key-or_notice_mini [data-testid="stMarkdownContainer"],
+.st-key-or_notice [data-testid="stMarkdownContainer"]:has(p.or-notice-title) {margin-bottom: 0;}
+/* 점 그림: 마우스를 올린 점을 테두리와 크기로 표시 (어느 점을 보고 있는지 알 수 없었음, 2026-11-17) */
+.or-dot {cursor: pointer; transition: stroke-width 0.08s;}
+.or-dot:hover {stroke: #0F6E56; stroke-width: 3; opacity: 1; r: 8px;}
+.or-dot.or-dot-real:hover {r: 12px;}
 /* 안내 상자(«가상 데이터로 미리 보는 중», AI 되묻기 질문)는 Streamlit 기본 파란색 대신 화면의 초록 계열
    (2026-11-16). note()와 되묻기 상자가 이름을 붙임 */
 .st-key-or_note [data-testid="stAlertContainer"],
@@ -180,12 +188,15 @@ h1, h2, h3 {font-weight: 600 !important; letter-spacing: -0.01em;}
 @media (max-width: 520px) {
   .or-land-four {grid-template-columns: minmax(0, 1fr);}
 }
-.or-land-item {background: #FFFFFF; border: 1px solid #E3E5E1; border-radius: 1rem; padding: 1.4rem;
-               word-break: keep-all;}
-.or-land-ic {width: 48px; height: 48px; border-radius: 14px; background: #E1F5EE; display: flex;
-             align-items: center; justify-content: center; margin-bottom: 0.9rem;}
-.or-land-item b {display: block; font-size: 1.15rem; margin-bottom: 0.35rem;}
-[data-testid="stMain"] .or-land-item p {margin: 0; color: #4F5450; line-height: 1.7;}
+/* 아이콘 옆에 제목, 그 아래 설명 (2026-11-17 사용자: 아이콘·제목·설명이 세 층이라 세로로 길었음) */
+.or-land-item {background: #FFFFFF; border: 1px solid #E3E5E1; border-radius: 1rem; padding: 1.2rem 1.4rem;
+               word-break: keep-all; display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem;
+               align-items: center; align-content: start;}
+.or-land-ic {width: 40px; height: 40px; border-radius: 12px; background: #E1F5EE; display: flex;
+             align-items: center; justify-content: center;}
+.or-land-item b {display: block; font-size: 1.15rem;}
+[data-testid="stMain"] .or-land-item p {grid-column: 1 / -1; margin: 0.7rem 0 0; color: #4F5450;
+                                         line-height: 1.7;}
 [data-testid="stMain"] p.or-land-end {text-align: center; font-size: 1.35rem; font-weight: 600;
                                        margin: 3.4rem 0 0.8rem;}
 .st-key-or_land_end {margin-bottom: 2rem;}
@@ -331,8 +342,8 @@ def header(about: str = "", on_home=None, busy: bool = False) -> None:
     with st.container(horizontal=True, vertical_alignment="top"):
         if on_home is not None:
             st.button(
-                msg.LANDING_HOME, key="to_landing", icon=":material/home:", type="tertiary", width="content",
-                on_click=on_home, disabled=busy,
+                msg.LANDING_HOME, key="to_landing", icon=":material/landscape:", type="tertiary",
+                width="content", on_click=on_home, disabled=busy,
             )  # fmt: skip
         if st.button(msg.HELP_BUTTON, key="help", icon=":material/help:", type="tertiary", width="content"):
             help_dialog(about)
@@ -421,7 +432,7 @@ def effect_strip(effect, tips: list[str] | None = None, real_tip: str | None = N
     rx = x(z)
     anchor = "end" if rx > w - 60 else "start" if rx < 60 else "middle"
     real = (
-        f'<circle class="or-dot" cx="{rx:.1f}" cy="{mid}" r="10" fill="{DOT[effect.verdict]}" '
+        f'<circle class="or-dot or-dot-real" cx="{rx:.1f}" cy="{mid}" r="10" fill="{DOT[effect.verdict]}" '
         f'stroke="#FFFFFF" stroke-width="2">{tip(real_tip)}</circle>'
         f'<text x="{rx:.1f}" y="{mid - 16}" font-size="11" fill="#3A3D39" text-anchor="{anchor}">'
         f"{escape(msg.STRIP_REAL)}</text>"
