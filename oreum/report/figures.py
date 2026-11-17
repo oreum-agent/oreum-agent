@@ -102,9 +102,12 @@ def _date_axis(ax) -> None:
 def index_figure(
     points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
     synthetic: bool = False, compare: list[IndexPoint] | None = None,
-    view: tuple[date, date] | None = None, regions: Regions | None = None,
+    view: tuple[date, date] | None = None, regions: Regions | None = None, ticks: bool = False,
 ) -> bytes:  # fmt: skip
-    """지수 추이 (y축 눈금 없음). compare가 있으면 비교 지역 평균 지수를 함께 그립니다.
+    """지수 추이. compare가 있으면 비교 지역 평균 지수를 함께 그립니다.
+
+    ticks: 세로축에 지수 눈금(80·100·120 …)을 보일지. 공개 데이터(O등급)만 켭니다 (2026-11-17, 눈금이 없어
+    «얼마나 올랐는지»를 읽을 수 없었음). 센터 데이터(R등급)는 지금처럼 눈금 없음 (docs/idea.md 6장 묶음 A).
 
     view: 보는 기간보다 길게 그릴 때(짧은 현황) 보는 기간을 띠로 표시. 지수 기준은 그린 기간 평균.
     regions: 지역이 여럿인 현황. (지역 이름, 그 지역의 지수 계열)마다 선 하나를 그리고 범례에 이름을 답니다.
@@ -124,7 +127,10 @@ def index_figure(
         ax.plot([p.date for p in points], [p.index for p in points], color=ACCENT, lw=1.6, marker=marker,
                 label="대상 지역" if compare else None)  # fmt: skip
     ax.axhline(100, color=MUTED, lw=0.8, ls="--")
-    ax.set_yticks([])
+    if ticks:
+        ax.tick_params(axis="y", labelsize=8)
+    else:
+        ax.set_yticks([])
     each = "지역마다 " if regions else ""
     ax.set_ylabel(f"지수 ({each}{'그린' if view else '조회'} 기간 평균 = 100)", fontsize=9)
     if view:
@@ -258,6 +264,22 @@ def placebo_figure(
                 color=ACCENT, fontsize=10, va="center")  # fmt: skip
     ax.set_xlabel("평소 변동 대비 두드러짐 (가짜 사건 = 회색)", fontsize=9)
     ax.set_ylabel("가짜 사건 수", fontsize=9)
+    return _finish(fig, source, synthetic)
+
+
+def text_table(cells: list[list[str]], labels: list[str], title: str, source: str, *,
+               synthetic: bool = False) -> bytes:  # fmt: skip
+    """글자 칸으로 된 표 그림 (월별·요일별·지역 비교). 줄이 많으면 그림을 세로로 늘립니다."""
+    _style()
+    height = max(SIZE[1], 0.3 * (len(cells) + 1) + 1.4)
+    fig, ax = plt.subplots(figsize=(SIZE[0], height))
+    fig.subplots_adjust(bottom=0.6 / height + 0.04, top=1 - 0.7 / height)
+    ax.set_title(title, fontsize=12, loc="left", pad=10)
+    ax.axis("off")
+    table = ax.table(
+        cellText=cells or [["-"] * len(labels)], colLabels=labels, loc="center", cellLoc="center"
+    )
+    table.scale(1, 1.3)
     return _finish(fig, source, synthetic)
 
 

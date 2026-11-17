@@ -821,7 +821,8 @@ TAKE_REPORT = (
 TAKE_FIGURES = (
     "그림·표 파일",
     "추이 그림이에요. 효과 판정이면 가짜 사건과 비교한 그림도, 전년 대비를 낼 수 있으면 전년 대비 표도 "
-    "함께 만들어요. 회의나 발표에서 한 장으로 보여 줄 때 써요.",
+    "함께 만들어요. 공개 데이터의 현황이면 월별·요일별 표도 만들어요. "
+    "회의나 발표에서 한 장으로 보여 줄 때 써요.",
 )
 TAKE_REASON = ("반출 신청 문안", "센터에 반출을 신청할 때 파일마다 적을 사유를 미리 써 둔 글이에요.")
 TAKE_CODE = ("재방문 코드", "다음에 와서 같은 분석을 다시 할 때 넣는 코드예요. 이 화면 아래에 있어요.")
@@ -868,6 +869,83 @@ REGION_TEXT_GROWTH = "{emd}은 전년 같은 기간보다 {pct:.1f}% {way}습니
 REGION_TEXT_RANK = "{emd}은 조회 기간 합계로 {of}곳 가운데 {rank}위입니다."
 REGION_TEXT_NO_GROWTH = " 전년 같은 기간 대비는 내지 못했습니다."
 REGIONS_SUM_TEXT = "{n}곳을 합치면 전년 같은 기간보다 {pct:.1f}% {way}습니다."
+# 현황에서 더 읽어 낸 값 (2026-11-17): 규모(합계·평균), 시기(가장 많은 달·적은 달), 요일(평일 대 주말).
+# 전에는 현황의 숫자가 전년 대비와 순위 둘뿐이라 «언제 제일 많이 오나», «하루에 몇 명»에 답하지 못했음.
+# 값(수준)은 공개 데이터(O등급)에서만 글·표로 내고, 센터 데이터(R등급)는 달 이름과 많고 적음만 (gate G2).
+# 문장은 보고서 «결과» 구획에 쓰는 합니다체이고, 화면은 타일로 보여 줍니다
+FACT_MONTH = "{y}년 {m}월"
+FACT_SIZE_D_DOC = "조회 기간 합계는 {total}{unit}이고, 하루 평균 {mean}{unit}입니다."
+FACT_SIZE_M_DOC = "조회 기간 합계는 {total}{unit}이고, 한 달 평균 {mean}{unit}입니다."
+FACT_MEAN_D_DOC = "조회 기간의 하루 평균은 {mean}{unit}입니다."
+FACT_MEAN_M_DOC = "조회 기간의 한 달 평균은 {mean}{unit}입니다."
+FACT_GAPS_D_DOC = " 자료가 없는 {n}일은 빼고 셌습니다."
+FACT_GAPS_M_DOC = " 자료가 없는 {n}개월은 빼고 셌습니다."
+FACT_PEAK_D_DOC = "하루 평균으로 보면 {peak}이 가장 많았고 {low}이 가장 적었습니다."
+FACT_PEAK_M_DOC = "{peak}이 가장 많았고 {low}이 가장 적었습니다."
+FACT_PEAK_VALUES_D_DOC = " 하루 평균 {pv}{unit}과 {lv}{unit}으로 {ratio:.1f}배 차이입니다."
+FACT_PEAK_VALUES_M_DOC = " {pv}{unit}과 {lv}{unit}으로 {ratio:.1f}배 차이입니다."
+FACT_PEAK_RATIO_DOC = " 가장 많은 달이 가장 적은 달의 {ratio:.1f}배입니다."
+# 차이가 작으면 «1.0배 차이»가 되어 버려 %로 씀 (2026-11-17 검토)
+FACT_PEAK_VALUES_D_SMALL_DOC = " 하루 평균 {pv}{unit}과 {lv}{unit}으로 차이는 {pct:.1f}%입니다."
+FACT_PEAK_VALUES_M_SMALL_DOC = " {pv}{unit}과 {lv}{unit}으로 차이는 {pct:.1f}%입니다."
+FACT_PEAK_RATIO_SMALL_DOC = " 두 달의 차이는 {pct:.1f}%입니다."
+FACT_PEAK_PARTIAL_DOC = " 달 중간에서 시작하거나 끝난 달, 빈 날이 있는 달은 비교에서 뺐습니다."
+FACT_DOW_DOC = "주말 하루 평균은 평일 하루 평균의 {ratio:.2f}배입니다."
+FACT_DOW_VALUES_DOC = "주말 하루 평균({we}{unit})은 평일 하루 평균({wd}{unit})의 {ratio:.2f}배입니다."
+FACT_DOW_WORD_DOC = {
+    "more": "주말이 평일보다 많았습니다.",
+    "less": "주말이 평일보다 적었습니다.",
+    "same": "주말과 평일이 비슷했습니다.",
+}
+FACT_DOW_WORD = {"more": "주말이 많음", "less": "평일이 많음", "same": "비슷함"}  # 타일 값 (R등급)
+FACT_REGIONS_PEAK_DOC = "가장 많은 달은 {items}입니다."
+FACT_REGIONS_PEAK_ITEM = "{emd} {month}"
+FACT_REGIONS_DOW_DOC = "주말 하루 평균을 평일 하루 평균으로 나누면 {items}입니다."
+FACT_REGIONS_DOW_ITEM = "{emd} {ratio:.2f}배"
+FACT_REGIONS_DOW_WORD_DOC = "주말과 평일 비교: {items}."  # 센터 데이터: 값 없이 (예: 애월읍 주말이 많음)
+FACT_REGIONS_DOW_WORD_ITEM = "{emd} {word}"
+FACT_TILE_TOTAL = "기간 합계"
+FACT_TILE_MEAN = {"D": "하루 평균", "M": "한 달 평균"}
+FACT_TILE_PEAK = "가장 많은 달"
+FACT_TILE_LOW = "가장 적은 달"
+FACT_TILE_DOW = "주말 ÷ 평일"
+FACT_TILE_DOW_VALUE = "{ratio:.2f}배"
+FACT_NOTE_PEAK = {
+    "D": (
+        "달마다 날 수가 달라 하루 평균으로 비교했어요. "
+        "달 중간에서 시작하거나 끝난 달, 빈 날이 있는 달은 뺐어요."
+    ),
+    "M": "보는 기간 안의 달끼리 비교했어요.",
+}
+FACT_NOTE_DOW = (
+    "주말(토·일)의 하루 평균을 평일(월~금)의 하루 평균으로 나눈 값이에요. 1보다 크면 주말이 더 많아요. "
+    "공휴일은 따로 가리지 않았어요."
+)
+FACT_NOTE_DOW_R = "주말(토·일)과 평일(월~금)의 하루 평균을 비교했어요. 공휴일은 따로 가리지 않았어요."
+FACT_NOTE_GAPS = {"D": "자료가 없는 {n}일은 빼고 셌어요.", "M": "자료가 없는 {n}개월은 빼고 셌어요."}
+FACT_NOTE_GAPS_REGIONS = "자료가 없는 날은 빼고 셌어요 ({items})."
+FACT_NOTE_GAPS_ITEM = {"D": "{emd} {n}일", "M": "{emd} {n}개월"}
+FACT_NOTE_R = (
+    "센터 데이터는 반출 규정 때문에 합계·평균 같은 값을 글이나 표로 내지 않아요. "
+    "달과 요일의 많고 적음만 알려 드려요."
+)
+FACT_MONTHS_OPEN = "월별로 보기"
+FACT_DOW_OPEN = "요일별로 보기"
+FACT_COL_MONTH = "월"
+FACT_COL_TOTAL = "합계"
+FACT_COL_VALUE = "값"
+FACT_COL_DOW = "요일"
+FACT_COL_REGION = "지역"
+FACT_COL_GROWTH = "전년 대비"
+FACT_COL_RANK = "순위"
+FACT_DOW_NAMES = ["월", "화", "수", "목", "금", "토", "일"]
+FACT_TABLE_MONTH = {"D": "월별 합계와 하루 평균", "M": "월별 값"}
+FACT_TABLE_MONTH_REGIONS = {"D": "월별 하루 평균 (지역별)", "M": "월별 값 (지역별)"}
+FACT_TABLE_PART = "{title} ({i}/{n})"  # 줄이 많아 여러 장으로 나눈 표
+FACT_TABLE_DOW = "요일별 하루 평균"
+FACT_TABLE_REGIONS = "지역 비교"
+FACT_RANK_CELL = "{of}곳 중 {rank}위"
+FACT_NONE = "-"
 GET_FOLDER_NO_CSV = (
     "이 폴더에서 계획에 맞는 CSV를 찾지 못했어요. 조회표대로 받은 파일이 들어 있는지 확인해 주세요."
 )
@@ -947,6 +1025,12 @@ FILE_KIND = {
     "fig_level": "추이 그림 (수준)",
     "fig_placebo": "가짜 사건과 비교한 그림",
     "tbl_yoy": "전년 대비 표",
+    "tbl_month": "월별 표",
+    "tbl_month_2": "월별 표 (이어서)",
+    "tbl_month_3": "월별 표 (이어서)",
+    "tbl_month_4": "월별 표 (이어서)",
+    "tbl_dow": "요일별 표",
+    "tbl_regions": "지역 비교 표",
     "export_reason": "반출 신청 문안",
     "run": "실행 기록",
 }
