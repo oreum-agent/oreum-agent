@@ -120,7 +120,8 @@
             "SAID_DAYS",
             "SAID_EVENT",
             "FILTER_WORD",
-            "DATA_HOLE"
+            "DATA_HOLE",
+            "STEADY_METRIC"
           ],
           "title": "Code",
           "type": "string"

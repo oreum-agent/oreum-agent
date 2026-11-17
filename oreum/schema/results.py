@@ -107,6 +107,18 @@ class Rank(Model):
     of: int = Field(ge=1)
 
 
+class PartialGrowth(Model):
+    """기간 전체의 전년 대비를 못 낼 때, 두 해 모두 자료가 다 있는 달끼리만 비교한 증감률 (2026-11-17).
+
+    허브 외국인 유동인구는 2025-04~05가 비어, 그 두 달이 낀 기간(보는 기간이든 전년 같은 기간이든)은
+    전년 대비가 통째로 없었음. «늘었나»에 답이 없어, 남은 달끼리 비교한 값을 따로 냅니다.
+    """
+
+    pct: float
+    months: int  # 비교한 달 수
+    of: int  # 보는 기간에 걸친 달 수
+
+
 class StatusResult(Model):
     """level_series와 yoy는 같은 묶음에 나갈 수 없습니다 (gate G3). 둘 다 계산하고 묶음이 고릅니다."""
 
@@ -114,6 +126,7 @@ class StatusResult(Model):
     level_series: list[LevelPoint] = []
     yoy: list[PctPoint] = []
     total_growth_pct: float | None = None
+    partial_growth: PartialGrowth | None = None  # total_growth_pct가 없을 때만 (현황에서만 계산)
     rank: Rank | None = None
     base: str
 

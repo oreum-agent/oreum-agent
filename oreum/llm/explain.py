@@ -285,7 +285,8 @@ def _fact_slots(f: Any, name: str | None = None) -> dict[str, tuple[str, list[Nu
         elif f.get("weekend") == "same":
             out["weekend_fact"] = ("주말과 평일이 비슷했", [])
     if f.get("mean") is not None:
-        unit = f.get("unit") or ""
+        # 유동인구는 단위가 빈 글자: 숫자 바로 뒤에 «이었»이 붙지 않게 «수준»을 둠 (사람 수가 아닌 값)
+        unit = f.get("unit") or " 수준"
         label = "하루 평균" if f.get("period") == "D" else "한 달 평균"
         mean = f"{fmt_level(f['mean'])}{unit}"
         nums = [Number(value=f["mean"], kind="level")]
@@ -493,6 +494,19 @@ def _slot_list(allowed: dict[str, tuple[str, list[Number]]]) -> str:
     return "\n".join(f"- {{{k}}}: {meaning[k]} → «{v}»" for k, (v, _) in allowed.items())
 
 
+NOT_PEOPLE_NOTE = (
+    "\n\n합계와 평균은 사람 수가 아니라 통신 자료로 추정한 유동인구 값입니다. "
+    "«몇 명»이라고 쓰거나 사람 수·방문객 수라고 풀이하지 않습니다."
+)
+
+
+def _unitless(payload: dict) -> bool:
+    """합계·평균을 단위 없이 말하는 지표인가 (유동인구: facts의 unit이 빈 글자)."""
+    status = payload.get("status") or {}
+    facts = [status.get("facts"), *((r or {}).get("facts") for r in status.get("by_region") or [])]
+    return any(f is not None and f.get("unit") == "" for f in facts)
+
+
 def _ask(
     client: Any, rules: Rules, payload: dict, allowed: dict, feedback: str | None, provider: Provider
 ) -> Structured:
@@ -510,6 +524,8 @@ def _ask(
             user += f" answer는 {{{lead}}}를 넣어 한 문장으로 씁니다. 예: «{FOCUS_EXAMPLE[payload['focus']]}»"
         else:
             user += " 이 초점의 답이 든 빈칸이 목록에 없으니, 목록에 있는 빈칸으로 답합니다."
+    if _unitless(payload):  # 유동인구 값을 «찾은 사람의 대략적인 규모»처럼 사람 수로 풀이했음 (2026-11-17)
+        user += NOT_PEOPLE_NOTE
     if feedback:
         user += f"\n\n앞 답변의 문제: {feedback} 사실은 위 빈칸으로만 써서 다시 써 주세요."
     return structured(

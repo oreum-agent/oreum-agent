@@ -649,6 +649,8 @@ def _fact_notes(a, facts) -> None:
         notes.append(msg.FACT_NOTE_DOW if levels else msg.FACT_NOTE_DOW_R)
     if not levels:
         notes.append(msg.FACT_NOTE_R)
+    elif unit == "":  # 유동인구: 타일의 합계·평균이 사람 수로 읽히지 않게
+        notes.append(msg.FACT_NOTE_NOT_PEOPLE)
     # 빈 칸 수는 값이 아니라 빠졌다는 사실이라 센터 데이터에서도 알림 (받지 못한 달을 뺀 채 달을 비교하므로)
     if a.regions:  # 지역마다 빈 날이 다름: 빈 날이 있는 지역만 이름과 함께
         item = msg.FACT_NOTE_GAPS_ITEM[seen[0].period]
@@ -714,8 +716,11 @@ def _regions_card(a) -> None:
             col.markdown(
                 f'<span style="color:{color}">●</span> <b>{escape(r.emd_nm)}</b>', unsafe_allow_html=True
             )
-            growth = s.total_growth_pct
-            col.metric(msg.STATUS_GROWTH, msg.STATUS_REGION_NONE if growth is None else f"{growth:+.1f}%")
+            growth, pg = s.total_growth_pct, s.partial_growth
+            if growth is None and pg is not None:
+                col.metric(msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), f"{pg.pct:+.1f}%")
+            else:
+                col.metric(msg.STATUS_GROWTH, msg.STATUS_REGION_NONE if growth is None else f"{growth:+.1f}%")
             if s.rank is not None:
                 col.metric(msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위")
             if growth is None:
@@ -741,6 +746,9 @@ def _status_card(a) -> list[str]:
     if s is not None:
         if s.total_growth_pct is not None:
             tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
+        elif s.partial_growth is not None:
+            pg = s.partial_growth
+            tiles.append((msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), f"{pg.pct:+.1f}%"))
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
     reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []

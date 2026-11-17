@@ -221,10 +221,11 @@ def test_시기_초점이면_가장_많은_달이_첫_줄이고_같은_문장을
 def test_규모_초점이면_합계와_평균이_첫_줄이다(one):
     f = one.facts
     inp = _inp(one, "size")
-    want = f"조회 기간 합계는 {fmt_level(f.total)}명이고, 하루 평균 {fmt_level(f.mean)}명입니다."
-    assert template_explanation(inp).answer == want
+    # 유동인구 값에는 «명»을 붙이지 않고, 사람 수가 아님을 그 자리에서 알림 (2026-11-17)
+    want = f"조회 기간 합계는 {fmt_level(f.total)}이고, 하루 평균 {fmt_level(f.mean)}입니다."
+    assert template_explanation(inp).answer == want + msg.FACT_NOT_PEOPLE_DOC
     result = dict((label, text) for label, text, _ in _glance(one, "size", doc=True))[msg.GLANCE_RESULT]
-    assert result.startswith(f"기간 합계 {fmt_level(f.total)}명, 하루 평균 {fmt_level(f.mean)}명, ")
+    assert result.startswith(f"기간 합계 {fmt_level(f.total)}, 하루 평균 {fmt_level(f.mean)}, ")
 
 
 def test_지역_비교_초점이면_지역_비교_표가_추이_그림_바로_뒤에_온다(two, tmp_path):
@@ -349,7 +350,7 @@ def test_공개_데이터는_달_주말_합계_덩어리를_쓸_수_있다(one):
     peak, low = month_label(f.peak.month), month_label(f.low.month)
     assert slots["peak_fact"] == (f"{peak}이 가장 많았고 {low}이 가장 적었", [])
     text, nums = slots["size_fact"]
-    assert text == f"조회 기간 합계는 {fmt_level(f.total)}명, 하루 평균은 {fmt_level(f.mean)}명이었"
+    assert text == f"조회 기간 합계는 {fmt_level(f.total)} 수준, 하루 평균은 {fmt_level(f.mean)} 수준이었"
     assert [n.kind for n in nums] == ["level", "level"]  # 보고서의 반출 점검이 보는 표지
     assert slots["weekend_fact"][0] == f"주말 하루 평균이 평일 하루 평균의 {f.weekend_ratio:.2f}배였"
     old = {"peak_month", "low_month", "total", "mean", "peak_ratio", "weekend_ratio", "weekend_direction"}
@@ -386,7 +387,7 @@ def test_평균만_말하는_지표는_합계_없는_덩어리다():
     a = analyze(*_planned({**HUB, "metric_id": "pop_resident", "focus": "size",
                            "targets": _targets(["한림읍"], "2026-01-01", "2026-06-30")}), R)  # fmt: skip
     text, nums = ex.slots(_payload(a, "size"))["size_fact"]
-    assert text == f"조회 기간의 하루 평균은 {fmt_level(a.facts.mean)}명이었" and len(nums) == 1
+    assert text == f"조회 기간의 하루 평균은 {fmt_level(a.facts.mean)} 수준이었" and len(nums) == 1
 
 
 def test_여러_지역은_지역마다의_덩어리와_지역_비교_덩어리가_있다(two):
@@ -395,7 +396,7 @@ def test_여러_지역은_지역마다의_덩어리와_지역_비교_덩어리�
     want = f"애월읍은 {month_label(a.peak.month)}이 가장 많았고 {month_label(a.low.month)}이 가장 적었"
     assert slots["peak_fact_a"][0] == want
     assert slots["size_fact_b"][0] == (
-        f"한림읍의 조회 기간 합계는 {fmt_level(h.total)}명, 하루 평균은 {fmt_level(h.mean)}명이었"
+        f"한림읍의 조회 기간 합계는 {fmt_level(h.total)} 수준, 하루 평균은 {fmt_level(h.mean)} 수준이었"
     )
     # 어느 지역이 더 큰지: 조회 기간 합계 순위로 가림 (애월읍 1위, 한림읍 9위)
     assert slots["top_fact"] == ("애월읍이 한림읍보다 많았", [])
@@ -536,7 +537,7 @@ def test_AI가_초점에_맞춰_쓴_문장이_빈칸으로_채워져_보고서�
     sent = sent if isinstance(sent, str) else json.dumps(sent, ensure_ascii=False)
     assert "보고서 초점: when" in sent and "answer는 {peak_fact}를 넣어" in sent
     text = _docx_text(tmp_path / "ai/report.docx")
-    assert f"하루 평균은 {fmt_level(f.mean)}명이었습니다." in text
+    assert f"하루 평균은 {fmt_level(f.mean)} 수준이었습니다." in text
     assert msg.AI_WORK_DOC.format(steps="질문 읽기 → 시험") in text
     # AI 문장 뒤에 규칙 문장 셋이 모두 붙음 (AI 문장과 따로, 규칙이 낸 값을 그대로)
     assert "조회 기간 합계는" in text and "하루 평균으로 보면" in text and "주말 하루 평균(" in text
@@ -659,9 +660,7 @@ def test_사용자가_초점을_바꾸면_AI가_골랐다고_하지_않는다(on
 def test_여러_지역의_규모_초점은_지역마다의_합계가_첫머리이고_지역_비교_표가_앞에_온다(two):
     a, h = two.region_facts
     result = dict((label, text) for label, text, _ in _glance(two, "size"))[msg.GLANCE_RESULT]
-    assert result.startswith(
-        f"기간 합계: 애월읍 {fmt_level(a.total)}명, 한림읍 {fmt_level(h.total)}명 / 애월읍"
-    )
+    assert result.startswith(f"기간 합계: 애월읍 {fmt_level(a.total)}, 한림읍 {fmt_level(h.total)} / 애월읍")
     keys = ["fig_index", "fig_level", "tbl_yoy", "tbl_regions", "tbl_month", "tbl_dow"]
     pngs = {k: k.encode() for k in keys}
     order = [

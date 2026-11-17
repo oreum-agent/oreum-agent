@@ -1238,6 +1238,31 @@
       "title": "Number",
       "type": "object"
     },
+    "PartialGrowth": {
+      "additionalProperties": false,
+      "description": "기간 전체의 전년 대비를 못 낼 때, 두 해 모두 자료가 다 있는 달끼리만 비교한 증감률 (2026-11-17).\n\n허브 외국인 유동인구는 2025-04~05가 비어, 그 두 달이 낀 기간(보는 기간이든 전년 같은 기간이든)은\n전년 대비가 통째로 없었음. «늘었나»에 답이 없어, 남은 달끼리 비교한 값을 따로 냅니다.",
+      "properties": {
+        "pct": {
+          "title": "Pct",
+          "type": "number"
+        },
+        "months": {
+          "title": "Months",
+          "type": "integer"
+        },
+        "of": {
+          "title": "Of",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pct",
+        "months",
+        "of"
+      ],
+      "title": "PartialGrowth",
+      "type": "object"
+    },
     "PctPoint": {
       "additionalProperties": false,
       "properties": {
@@ -1486,6 +1511,17 @@
           ],
           "default": null,
           "title": "Total Growth Pct"
+        },
+        "partial_growth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartialGrowth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rank": {
           "anyOf": [

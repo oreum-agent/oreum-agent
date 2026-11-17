@@ -172,7 +172,10 @@ def test_달마다_값이_같으면_가장_많은_달이_없고_같은_값이면
 
 
 def test_단위를_아는_지표만_합계를_말한다():
-    assert [unit_of(m) for m in ("pop_visit", "pop_visit_cn", "bus_users", "pos_user")] == ["명"] * 4
+    assert [unit_of(m) for m in ("bus_users", "pos_user", "card_user")] == ["명"] * 3
+    # 유동인구는 값을 말하되 «명»을 붙이지 않음: 사람 수가 아니라 추정값 (제주 전체로 더하면 인구의 18배쯤)
+    pops = ("pop_visit", "pop_visit_cn", "pop_visit_fs", "pop_resident", "pop_resident_fl", "pop_worker")
+    assert [unit_of(m) for m in pops] == [""] * 6
     assert [unit_of(m) for m in ("pos_amt", "card_amt", "amount")] == ["원"] * 3
     assert [unit_of(m) for m in ("pos_cnt", "card_cnt", "cnt")] == ["건"] * 3
     assert [unit_of(m) for m in ("temp_avg", "rain_mm", "store_cnt", "unit_price")] == [None] * 4
@@ -214,12 +217,13 @@ def test_공개_데이터_보고서에_규모_시기_요일_문장과_표가_나
     files = {p.relative_to(tmp_path / "hub").as_posix() for p in res.files}
     assert {"tables/tbl_month.png", "tables/tbl_dow.png"} <= files and "tables/tbl_regions.png" not in files
     text = _docx_text(tmp_path / "hub/report.docx")
-    assert f"조회 기간 합계는 {fmt_level(f.total)}명이고, 하루 평균 {fmt_level(f.mean)}명입니다." in text
+    size = f"조회 기간 합계는 {fmt_level(f.total)}이고, 하루 평균 {fmt_level(f.mean)}입니다."
+    assert size + msg.FACT_NOT_PEOPLE_DOC in text and "명입니다" not in text
     peak, low = month_label(f.peak.month), month_label(f.low.month)
     assert f"하루 평균으로 보면 {peak}이 가장 많았고 {low}이 가장 적었습니다." in text
     assert (
-        f"{f.peak_ratio:.1f}배 차이입니다" in text
-        and f"평일 하루 평균({fmt_level(f.weekday_mean)}명)" in text
+        f"가장 적은 달의 {f.peak_ratio:.1f}배입니다" in text
+        and f"평일 하루 평균({fmt_level(f.weekday_mean)})" in text
     )
     assert (peak, low) == ("2026년 8월", "2025년 12월")  # 내장 자료의 실제 값 (2026-11-17 확인)
 
@@ -335,6 +339,7 @@ def test_실행_기록의_현황_칸은_예전과_같다(hub_one, tmp_path):
         "level_series",
         "yoy",
         "total_growth_pct",
+        "partial_growth",
         "rank",
         "base",
     }
@@ -441,8 +446,8 @@ def test_공개_데이터_화면에_합계_평균_가장_많은_달_주말_배�
     f = hub_one.facts
     metrics = [(m.label, m.value) for m in at.metric]
     assert metrics[2:] == [
-        (msg.FACT_TILE_TOTAL, f"{fmt_level(f.total)}명"),
-        (msg.FACT_TILE_MEAN["D"], f"{fmt_level(f.mean)}명"),
+        (msg.FACT_TILE_TOTAL, fmt_level(f.total)),
+        (msg.FACT_TILE_MEAN["D"], fmt_level(f.mean)),
         (msg.FACT_TILE_PEAK, month_label(f.peak.month)),
         (msg.FACT_TILE_LOW, month_label(f.low.month)),
         (msg.FACT_TILE_DOW, f"{f.weekend_ratio:.2f}배"),
@@ -467,7 +472,7 @@ def test_여러_지역_화면은_지역마다_값을_보여_준다(hub_two):
     at = _screen(hub_two)
     notes = " ".join(c.value for c in at.caption)
     for f in hub_two.region_facts:
-        assert f"{msg.FACT_TILE_TOTAL}: **{fmt_level(f.total)}명**" in notes
+        assert f"{msg.FACT_TILE_TOTAL}: **{fmt_level(f.total)}**" in notes
         assert f"{msg.FACT_TILE_PEAK}: **{month_label(f.peak.month)}**" in notes
 
 
@@ -517,10 +522,10 @@ def test_거주인구는_기간_합계를_말하지_않고_평균만_말한다(t
     )
     f = a.facts
     tiles = dict(fact_tiles(f, unit_of("pop_resident"), "O", has_total("pop_resident")))
-    assert msg.FACT_TILE_TOTAL not in tiles and tiles[msg.FACT_TILE_MEAN["D"]] == f"{fmt_level(f.mean)}명"
+    assert msg.FACT_TILE_TOTAL not in tiles and tiles[msg.FACT_TILE_MEAN["D"]] == fmt_level(f.mean)
     finish(a, R, runs_dir=tmp_path, run_id="res")
     text = _docx_text(tmp_path / "res/report.docx")
-    assert f"조회 기간의 하루 평균은 {fmt_level(f.mean)}명입니다." in text
+    assert f"조회 기간의 하루 평균은 {fmt_level(f.mean)}입니다.{msg.FACT_NOT_PEOPLE_DOC}" in text
     assert "조회 기간 합계는" not in text and fmt_level(f.total) not in text
     at = _screen(a)
     assert msg.FACT_TILE_TOTAL not in [m.label for m in at.metric]
@@ -548,7 +553,7 @@ def test_빈_날이_있는_지역이_끼어도_합친_줄은_지역_줄의_합�
     assert a.facts.total != pytest.approx(chuja.total + hallim.total)
     seen, _ = _tables(a, tmp_path, monkeypatch)
     labels, cells = seen[msg.FACT_TABLE_REGIONS]
-    total = labels.index(msg.FACT_COL_TOTAL + " (명)")
+    total = labels.index(msg.FACT_COL_TOTAL)
     assert cells[-1][0] == figures.SUM_COLUMN
     assert cells[-1][total] == fmt_level(chuja.total + hallim.total)
     assert cells[-1][total + 1] == fmt_level(chuja.mean + hallim.mean)

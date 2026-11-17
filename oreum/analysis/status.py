@@ -24,6 +24,7 @@ from oreum.schema.results import (
     EmdAnomaly,
     IndexPoint,
     LevelPoint,
+    PartialGrowth,
     PctPoint,
     Rank,
     StatusResult,
@@ -59,8 +60,14 @@ class NoPeriodData(ValueError):
     """보는 기간에 자료가 한 칸도 없음. 분석 쪽(pipeline)이 «진행할 수 없습니다» 안내로 바꿉니다."""
 
 
-def compute_status(panel: pd.DataFrame, targets: list[str], start: date, end: date) -> StatusResult:
-    """대상 지역 현황. 패널에 전년 자료가 있으면 증감률도 계산합니다."""
+def compute_status(
+    panel: pd.DataFrame, targets: list[str], start: date, end: date, partial: bool = False
+) -> StatusResult:
+    """대상 지역 현황. 패널에 전년 자료가 있으면 증감률도 계산합니다.
+
+    partial이 참이면(현황 분석), 기간 전체의 전년 대비를 못 낼 때 두 해 모두 자료가 다 있는 달끼리만
+    비교한 증감률(partial_growth)을 냅니다. 보는 기간 안에 온전히 든 달만 씁니다.
+    """
     period = _period_of(panel)
     w = _wide(panel)
     counts = _wide(panel, "count") if panel["count"].notna().any() else None
@@ -97,6 +104,15 @@ def compute_status(panel: pd.DataFrame, targets: list[str], start: date, end: da
     if this is not None and prev is not None and float(prev.iloc[0]) > 0:
         total = round(float(100 * (this.iloc[0] / prev.iloc[0] - 1)), 4)
 
+    part = None
+    if partial and total is None:
+        inside = [m for m in months if m.start_time.date() >= start and m.end_time.date() <= end]
+        both = [m for m in inside if m in full.index and (m - 12) in full.index]
+        before = float(sum(full[m - 12] for m in both))
+        if both and before > 0:
+            pct = 100 * (float(sum(full[m] for m in both)) / before - 1)
+            part = PartialGrowth(pct=round(pct, 4), months=len(both), of=len(months))
+
     rank = None
     if len(targets) == 1:
         sums = _range(w, start, end).dropna(axis=1).sum()
@@ -105,7 +121,7 @@ def compute_status(panel: pd.DataFrame, targets: list[str], start: date, end: da
             rank = Rank(value=[c for c, _ in order].index(targets[0]) + 1, of=len(order))
     return StatusResult(
         index_series=index_series, level_series=level_series, yoy=yoy,
-        total_growth_pct=total, rank=rank, base="조회 기간 평균 = 100",
+        total_growth_pct=total, partial_growth=part, rank=rank, base="조회 기간 평균 = 100",
     )  # fmt: skip
 
 
