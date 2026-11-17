@@ -1072,7 +1072,13 @@ def test_내장_데이터만_쓰면_날짜_범위와_제주_전체_안내가_폼
     assert at.date_input(key="f_start").min is not None
     assert any("효과 판정은 사건 시작이" in c.value for c in at.caption)
     island = at.radio(key="f_kind")
-    assert msg.FORM_NEED_NET in island.format_func("islandwide")
+    # 내장 데이터가 예년(직전 3년)까지 덮을 만큼 길면 «예년 자료가 있는 기간만», 짧으면 «인터넷 보충 필요».
+    # 내국인 유동인구를 2019년부터 넣은 뒤에도 «내장 데이터에 예년 자료 없음»이라고 했음 (2026-11-18)
+    from oreum.data import bundle
+
+    start, end = bundle.coverage()
+    want = msg.FORM_NEED_PAST if (end - start).days >= 365 * 4 else msg.FORM_NEED_NET
+    assert want in island.format_func("islandwide")
 
 
 def test_계획_고치기는_지금_계획을_폼에_채워_돌아간다():

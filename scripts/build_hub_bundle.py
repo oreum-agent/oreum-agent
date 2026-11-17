@@ -217,16 +217,27 @@ def build_pop() -> dict:
     return info
 
 
+FOREIGN_FROM = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--foreign-from=")), None)
+
+
 def main() -> None:
     path = OUT / MANIFEST_FILE
     old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     manifest = {"built": date.today().isoformat(), "pop": build_pop()}
+    # 외국인 묶음의 첫날은 전에 묶은 첫날 그대로: 내국인만 앞 기간(2019년~)을 먼저 넣었고(2026-11-18) 외국인은
+    # 앞 기간을 나눠 받는 중이라 내국인의 첫날에 맞추면 받지 못한 날이 모두 «빈 구간»으로 적힘.
+    # 외국인도 앞 기간을 다 받으면 --foreign-from 으로 첫날을 정해 다시 묶음
+    last = manifest["pop"]["end"]
+
+    def first_of(name: str) -> str:
+        return FOREIGN_FROM or old.get(name, {}).get("start") or manifest["pop"]["start"]
+
     # 중국인 방문인구는 캐시가 있으면 다시 만들고, 없으면(다른 PC) 전에 묶은 것을 그대로 둠
-    cn = build_cn(manifest["pop"]["start"], manifest["pop"]["end"])
+    cn = build_cn(first_of("pop_cn"), last)
     if cn or "pop_cn" in old:
         manifest["pop_cn"] = cn or old["pop_cn"]
     for spec in FOREIGN.values():
-        info = build_foreign(spec, manifest["pop"]["start"], manifest["pop"]["end"])
+        info = build_foreign(spec, first_of(spec.name), last)
         if info or spec.name in old:
             manifest[spec.name] = info or old[spec.name]
     if "rain" in old:  # 강수는 scripts/build_rain_bundle.py가 따로 만듦 → 그대로 둠

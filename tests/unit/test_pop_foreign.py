@@ -114,7 +114,9 @@ def test_내장_파일은_표준_패널로_읽히고_내국인과_같은_기간�
     assert set(panel["source_id"]) == {dataset} and set(panel["grade"]) == {"O"}
     assert set(panel["metric_id"]) == {metric} and not panel["synthetic"].any()
     assert panel["value"].notna().all() and (panel["value"] >= 0).all()
-    assert bundle.coverage(name=name) == bundle.coverage()
+    # 끝 날짜는 내국인과 같고, 첫날은 같거나 늦음: 내국인만 앞 기간(2019년~)을 먼저 넣었음 (2026-11-18)
+    assert bundle.coverage(name=name)[1] == bundle.coverage()[1]
+    assert bundle.coverage(name=name)[0] >= bundle.coverage()[0]
     assert bundle.holes(name=name) == [(date(2025, 4, 1), date(2025, 5, 31))]
     m = bundle.manifest()[name]
     assert m["dataset_id"] == dataset and m["n_days"] == 1097 and m["rejected"] == []
