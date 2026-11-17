@@ -2210,6 +2210,7 @@ def test_소개에_다녀와도_남길_칸과_남기지_않을_칸이_모두_정
         "help", "intro_ok", "to_landing", "landing_start", "landing_start_end", "end_use_go", "revisit_go",
         "keys_remove_go", "lock_change_go", "lock_relock", "lock_set", "lock_unlock", "old_runs_go",
         "old_runs_keep", "old_runs_more", "old_runs_less", "open_dir", "back_get", "back_result",
+            "back_to_ai",
         "ex_", "opt_", "open_", "past_plan_", "save_", "map_go_",
         # 지우기 전 확인 칸: 다녀오면 체크가 풀려 있는 쪽이 안전함
         "clear_ok", "leave_ok", "old_runs_ok", "end_use_delete", "keys_remove_ok",
@@ -2525,3 +2526,59 @@ def test_단계_표시줄_바로_아래의_단추와_제목은_간격을_둔다(
     """«← 계획 확인으로» 단추와 «계획 확인» 제목이 단계 표시줄에 바짝 붙었음 (2026-11-16)."""
     rule = '[data-testid="stElementContainer"]:has(.or-steps) + [data-testid="stElementContainer"]'
     assert rule + " {margin-top: 2rem;}" in _ui().CSS
+
+
+# ---------------------------------------------------------------- 패키지 2.9 시험에서 나온 것 (2026-11-17)
+
+
+def test_추천을_누르면_비_확인_칸도_사례의_기본값으로_돌아온다():
+    """비 확인을 끈 채 «방어축제»를 누르면 꺼진 채로 분석되어, 소개 화면의 예시(근거 강함)와 달리
+    «근거 약함»이 나왔음 (2026-11-17 사용자 제보: 강수 자료 없이 판정하면 «약함»까지)."""
+    at = _start()
+    at.button(key="ex_방어축제").click().run(timeout=30)
+    at.checkbox(key="f_rain").uncheck().run(timeout=30)
+    at.button(key="ex_방어축제").click().run(timeout=30)
+    assert at.checkbox(key="f_rain").value is True
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.draft.rain.use is True
+
+
+def test_추천_사례는_이름이_겹쳐_보이지_않는다():
+    """«방어축제»와 «방어축제 2025»가 나란히 있어 같은 것으로 보였음 (2026-11-17 사용자)."""
+    for names in (list(msg.ASK_EXAMPLES), list(msg.FORM_EXAMPLES)):
+        assert not [(a, b) for a in names for b in names if a != b and b.startswith(a)], names
+
+
+def test_키_없이_계획을_고치다_키를_넣으면_AI로_묻는_화면이_된다(monkeypatch):
+    """폼 모드가 «새 질문»까지 남아, 키를 넣어도 입력 폼이 그대로였음 (2026-11-17 사용자 제보)."""
+    at = _start()
+    at.button(key="ex_방어축제").click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    next(b for b in at.button if b.label == msg.REVIEW_AGAIN).click().run(timeout=30)
+    assert at.session_state.form_mode and any(h.value == msg.FORM_TITLE for h in at.subheader)
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: object())
+    at.run(timeout=30)
+    assert not at.exception
+    assert any(b.label == msg.ASK_BUTTON for b in at.button)
+    assert not any(h.value == msg.FORM_TITLE for h in at.subheader)
+
+
+def test_AI가_켜진_채_폼에_와_있으면_AI로_돌아가는_단추가_있다(monkeypatch):
+    """AI 서버가 한 번 오류를 내면 폼으로 넘어가고, AI로 돌아가려면 «새 질문»으로 다시 적어야 했음."""
+
+    class Broken:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **_):
+            raise RuntimeError("overloaded")
+
+    monkeypatch.setattr("oreum.llm.make_client", lambda *_a, **_k: Broken())
+    at = _app().run(timeout=30)
+    at.text_area(key="question").set_value("성산읍 방문인구 2026년 상반기 추이")
+    next(b for b in at.button if b.label == msg.ASK_BUTTON).click().run(timeout=30)
+    assert any(msg.PLAN_FAIL["LLM_ERROR"] in w.value for w in at.warning)
+    assert any(h.value == msg.FORM_TITLE for h in at.subheader)
+    at.button(key="back_to_ai").click().run(timeout=30)
+    assert any(b.label == msg.ASK_BUTTON for b in at.button)
+    assert not at.warning and at.text_area(key="question").value.startswith("성산읍")

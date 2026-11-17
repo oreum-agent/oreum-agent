@@ -38,7 +38,15 @@ PRESETS = {
     "방어축제": ("hub:583", "pop_visit", "single", ["대정읍"], date(2024, 11, 28), date(2024, 12, 1)),
     "애월 외식업 현황": ("center:1-19", "pos_amt", "status", ["애월읍"], date(2025, 1, 1), date(2025, 6, 30)),
     "애월 추석 연휴": ("hub:583", "pop_visit", "single", ["애월읍"], date(2024, 9, 14), date(2024, 9, 18)),
-    "방어축제 2025": ("hub:583", "pop_visit", "single", ["대정읍"], date(2025, 11, 20), date(2025, 11, 23)),
+    # 방어축제가 둘이라 같은 것으로 보였음 (2026-11-17 사용자). 전년 대비까지 온전히 나오는 기간으로 고름
+    "연동 외국인 관광객": (
+        "hub:589-all",
+        "pop_visit_fs",
+        "status",
+        ["성산읍"],
+        date(2026, 7, 1),
+        date(2026, 8, 31),
+    ),
     "성산읍 방문 현황": ("hub:583", "pop_visit", "status", ["성산읍"], date(2026, 1, 1), date(2026, 6, 30)),
 }
 
@@ -109,7 +117,9 @@ def _use_example(label: str, text: str, fill: bool) -> None:
     """«추천» 버튼 (콜백이라 입력칸이 그려지기 전에 바뀜). AI가 없으면 폼도 그 사례로 채웁니다."""
     ss.question = text
     if fill and label in PRESETS:
-        _fill_form(*PRESETS[label])
+        # 비 확인 칸도 사례의 기본값으로: 전에는 앞에서 쓰던 값이 남아, 꺼진 채로 «방어축제»를 누르면
+        # 소개 화면의 예시(근거 강함)와 달리 «근거 약함»이 나왔음 (2026-11-17 사용자 제보)
+        _fill_form(*PRESETS[label], rain=rain_default(get_spec(PRESETS[label][0]).period))
         ss.example = (label, text)  # 폼을 낼 때 이 사례에서 바뀌었는지 봄 (_changed_example)
 
 
@@ -179,6 +189,12 @@ def ask_view(rules) -> None:
     client = ss.get("client")
     if "question" not in ss:
         ss.question = ""
+    # 키 없이 «계획 고치기»로 폼에 와 있다가 키를 넣으면 AI로 묻는 화면으로: 전에는 폼 모드가 «새 질문»을
+    # 누를 때까지 남아, 키를 넣어도 입력 폼이 그대로였음 (2026-11-17 사용자 제보)
+    if client is None:
+        ss.form_keyless = True
+    elif ss.pop("form_keyless", False) and not ss.get("plan_fail"):
+        ss.pop("form_mode", None)
     ai = client is not None and not ss.get("form_mode")
     with ui.card():
         # 큰 제목 → 예시 단추 → 입력창 순서 (2026-11-15: 예시가 입력창 아래에 있어 눈에 늦게 들어왔음).
@@ -194,6 +210,12 @@ def ask_view(rules) -> None:
             "질문", key="question", placeholder=msg.ASK_PLACEHOLDER, label_visibility="collapsed"
         )
         st.caption(msg.ASK_MASK_NOTE if ai else msg.ASK_EDIT_NOTE if client else msg.ASK_FORM_NOTE)
+        # AI가 켜져 있는데 폼에 와 있을 때(계획 고치기, AI 오류) AI로 돌아가는 길: 전에는 «새 질문»뿐이라
+        # 일시적인 AI 오류 뒤에도 질문을 다시 적어야 했음
+        if client is not None and not ai and st.button(msg.ASK_BACK_TO_AI, key="back_to_ai", type="tertiary"):
+            for k in ("form_mode", "plan_fail"):
+                ss.pop(k, None)
+            st.rerun()
         # 영리 여부(R등급 반출 안내)는 AI 질문·입력 폼 어느 길에서도 여기서 정함
         st.checkbox(msg.ASK_COMMERCIAL, key="commercial", help=msg.ASK_COMMERCIAL_HELP)
         # 단추는 질문 카드 안에 (카드 밖 아래에 따로 있어 한 묶음으로 보이지 않았음, 2026-11-15 사용자 제보).
