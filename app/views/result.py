@@ -13,6 +13,7 @@ from pathlib import Path
 import streamlit as st
 from views import jobs, state, ui
 
+from oreum.analysis.facts import has_total, unit_of
 from oreum.data import bundle, refs
 from oreum.data.ingest import (
     IngestError,
@@ -50,9 +51,13 @@ from oreum.report.render import (
     DOWNGRADE_KO,
     chance_k,
     explain_source_text,
+    fact_tiles,
+    fmt_level,
     glance_lines,
+    month_label,
     pretrend_level,
     section_numbers,
+    shows_levels,
 )
 from oreum.report.revisit import encode, format_code
 from oreum.spec import get_spec, load_spec, metric_label
@@ -312,6 +317,7 @@ def _trend_png(a) -> bytes | None:
     regions = [(r.emd_nm, r.wide_index if a.wide_index else r.status.index_series) for r in a.regions]
     png = figures.index_figure(
         points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view,
+        ticks=a.grade == "O",  # 공개 데이터만 지수 눈금 (보고서 그림과 같게)
         **({"regions": regions} if regions else {}),
     )  # fmt: skip
     ss._trend = (a, png)
@@ -568,6 +574,75 @@ def _rank_note(a, rank=None) -> str:
     return note + (msg.STATUS_RANK_NOT_EFFECT if a.effect is not None else "")
 
 
+TILES_PER_ROW = 3
+
+
+def _fact_notes(a, facts) -> None:
+    """규모·시기·요일 타일 아래의 풀이 (무엇을 어떻게 셌는지, 센터 데이터라 값을 내지 않는 까닭).
+    보여 준 타일이 없으면 풀이도 내지 않습니다."""
+    seen = [f for f in facts if f is not None]
+    unit, sum_ok = unit_of(a.plan.metric_id), has_total(a.plan.metric_id)
+    if not any(fact_tiles(f, unit, a.grade, sum_ok) for f in seen):
+        return
+    levels = shows_levels(a.grade)
+    notes = []
+    if any(f.peak is not None for f in seen):
+        notes.append(msg.FACT_NOTE_PEAK[seen[0].period])
+    if any(f.weekend_ratio is not None for f in seen):
+        notes.append(msg.FACT_NOTE_DOW if levels else msg.FACT_NOTE_DOW_R)
+    if not levels:
+        notes.append(msg.FACT_NOTE_R)
+    elif a.regions:  # 지역마다 빈 날이 다름: 빈 날이 있는 지역만 이름과 함께
+        item = msg.FACT_NOTE_GAPS_ITEM[seen[0].period]
+        gaps = [
+            item.format(emd=r.emd_nm, n=f.gaps)
+            for r, f in zip(a.regions, facts, strict=False)
+            if f and f.gaps
+        ]
+        if gaps:
+            notes.append(msg.FACT_NOTE_GAPS_REGIONS.format(items=", ".join(gaps)))
+    elif seen[0].gaps:
+        notes.append(msg.FACT_NOTE_GAPS[seen[0].period].format(n=seen[0].gaps))
+    if notes:
+        st.caption(msg.md(" ".join(notes)))
+
+
+def _facts_block(a) -> None:
+    """현황에서 더 읽어 낸 값 (지역 하나): 기간 합계·평균, 가장 많은 달·적은 달, 주말 ÷ 평일.
+    공개 데이터는 월별·요일별 표도 펼쳐 볼 수 있습니다. 센터 데이터는 값 없이 달 이름과 많고 적음만."""
+    f = a.facts
+    unit, sum_ok = unit_of(a.plan.metric_id), has_total(a.plan.metric_id)
+    tiles = fact_tiles(f, unit, a.grade, sum_ok)
+    if not tiles:
+        return
+    for i in range(0, len(tiles), TILES_PER_ROW):
+        row = tiles[i : i + TILES_PER_ROW]
+        for col, (label, value) in zip(st.columns(TILES_PER_ROW), row, strict=False):
+            col.metric(label, value)
+    _fact_notes(a, [f])
+    if not shows_levels(a.grade):
+        return
+    tail = f" ({unit})" if unit else ""
+    if len(f.months) >= 2:
+        with st.expander(msg.FACT_MONTHS_OPEN):
+            daily = f.period == "D"
+            mean = msg.FACT_TILE_MEAN[f.period] + tail
+            value = (msg.FACT_COL_TOTAL if daily else msg.FACT_COL_VALUE) + tail  # 보고서 표와 같은 열 이름
+            rows = [
+                {msg.FACT_COL_MONTH: month_label(m.month)}
+                | ({value: fmt_level(m.total)} if sum_ok or not daily else {})
+                | ({mean: fmt_level(m.mean)} if daily else {})
+                for m in f.months
+            ]
+            st.dataframe(rows, hide_index=True, width="stretch")
+    if f.dow is not None:
+        with st.expander(msg.FACT_DOW_OPEN):
+            mean = msg.FACT_TILE_MEAN["D"] + tail
+            names = msg.FACT_DOW_NAMES
+            rows = [{msg.FACT_COL_DOW: d, mean: fmt_level(f.dow[i])} for i, d in enumerate(names)]
+            st.dataframe(rows, hide_index=True, width="stretch")
+
+
 def _regions_card(a) -> None:
     """지역이 여럿인 현황: 지역마다 한 칸에 전년 대비와 순위를 나란히. 이름 옆 점은 추이 그림의 선 색.
 
@@ -587,10 +662,15 @@ def _regions_card(a) -> None:
                 col.metric(msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위")
             if growth is None:
                 col.caption(region_no_yoy(a, r))
+            rf = a.region_facts[i] if i < len(a.region_facts) else None
+            metric = a.plan.metric_id
+            for label, value in fact_tiles(rf, unit_of(metric), a.grade, has_total(metric)):
+                col.caption(f"{label}: **{value}**")
         if rank := next((r.status.rank for r in a.regions if r.status.rank), None):
             st.caption(msg.md(_rank_note(a, rank)))
         if a.status.total_growth_pct is not None:
             st.caption(msg.STATUS_REGIONS_SUM.format(n=len(a.regions), pct=a.status.total_growth_pct))
+        _fact_notes(a, a.region_facts)
 
 
 def _status_card(a) -> list[str]:
@@ -606,15 +686,18 @@ def _status_card(a) -> list[str]:
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
     reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
-    if not tiles and a.anomaly is None:
+    more = fact_tiles(a.facts, unit_of(a.plan.metric_id), a.grade, has_total(a.plan.metric_id))
+    if not tiles and not more and a.anomaly is None:
         return reason
     with ui.card(msg.CARD_STATUS):
-        for col, (label, value) in zip(st.columns(max(2, len(tiles))), tiles, strict=False):
+        # 타일이 없으면 빈 줄을 그리지 않음 (전년 대비·순위가 없어도 아래 값으로 카드가 생김)
+        for col, (label, value) in zip(st.columns(max(2, len(tiles))) if tiles else [], tiles, strict=False):
             col.metric(label, value)
         if s is not None and s.rank is not None:
             st.caption(msg.md(_rank_note(a)))
         for line in reason:
             st.caption(line)
+        _facts_block(a)
         if a.anomaly is not None:
             st.write(msg.md(a.anomaly.wording))
     return []

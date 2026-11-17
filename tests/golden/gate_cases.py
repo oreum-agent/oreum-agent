@@ -1,4 +1,4 @@
-"""골든셋 G-01~G-16: 반출 점검 묶음과 기대 결과 (노션 «골든셋 설계» 4장).
+"""골든셋 G-01~G-19: 반출 점검 묶음과 기대 결과 (노션 «골든셋 설계» 4장).
 
 각 사례는 (묶음, 단계, 기대). 기대는 "block"(막음), "pass"(통과), "fix"(자동 수정 뒤 통과).
 """
@@ -84,6 +84,22 @@ CASES: dict[str, tuple[ArtifactBundle, str, str, list[str]]] = {
     ),
     "G-16": (
         r_bundle(*BUNDLE_A, txt("txt_stats", (0.026, "p"), (3.1, "z"), (1, "rank"), (11.0, "pct"))),
+        "save", "pass", [],
+    ),
+    # G-17~G-19 (2026-11-17): 현황에서 더 읽어 낸 값(월별·요일별·지역 비교 표, 합계·평균 문장)은 수준 값이라
+    # 센터 데이터(R등급)에서는 어느 묶음에서도 나갈 수 없음. 공개 데이터(O등급)는 제한 없음
+    "G-17": (
+        r_bundle(*BUNDLE_A, tbl("tbl_month", "level")), "save", "block",
+        ["G2_LEVEL_AS_TEXT", "G3_GROWTH_WITH_LEVEL"],
+    ),
+    "G-18": (
+        r_bundle(fig("fig_level", "level", min_cell_count=50), tbl("tbl_regions", "level"),
+                 txt("txt_fact_0", (52_120_030, "level"), (142_795, "level")), bundle="B"),
+        "save", "block", ["G2_LEVEL_AS_TEXT"],
+    ),
+    "G-19": (
+        r_bundle(fig("fig_index", "index"), tbl("tbl_yoy", "growth"), tbl("tbl_month", "level"),
+                 tbl("tbl_dow", "level"), txt("txt_fact_0", (52_120_030, "level")), bundle=None, grade="O"),
         "save", "pass", [],
     ),
 }  # fmt: skip

@@ -18,6 +18,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.shared import Inches
 
+from oreum.analysis.facts import SMALL_RATIO, StatusFacts, dow_word, fmt_level
 from oreum.gate import run_gate
 from oreum.llm.explain import Explanation
 from oreum.report import figures
@@ -89,6 +90,11 @@ class ReportInput:
     errors: list[str] = field(default_factory=list)  # 효과를 계산하지 못한 까닭 (Analysis.errors)
     # 지역이 여럿인 현황의 지역별 결과 (Analysis.regions). 있으면 문장·그림·표를 지역마다 냅니다
     regions: list[RegionStatus] = field(default_factory=list)
+    # 현황에서 더 읽어 낸 값 (oreum.analysis.facts): 규모·시기·요일. region_facts는 regions와 같은 순서
+    facts: StatusFacts | None = None
+    region_facts: list[StatusFacts | None] = field(default_factory=list)
+    unit: str | None = None  # 지표의 단위 («명»·«원»·«건»). 모르면 합계·평균을 말하지 않음
+    sum_ok: bool = True  # 기간 합계를 말해도 되는 지표인가 (거주·근무인구 등은 평균만)
 
 
 @dataclass
@@ -400,6 +406,242 @@ def _region_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return out
 
 
+TABLE_ROWS = (
+    24  # 표 그림 한 장의 줄 수. 넘으면 여러 장으로 나눔 (38달 표가 PDF 한 쪽을 넘겼음, 2026-11-17 검토)
+)
+
+
+def month_label(d: date) -> str:
+    from oreum.report import messages as msg
+
+    return msg.FACT_MONTH.format(y=d.year, m=d.month)
+
+
+def shows_levels(grade: str) -> bool:
+    """합계·평균 같은 수준 값을 글·표로 내도 되나. 공개 데이터(O등급)만 (센터 데이터는 gate G2가 막음)."""
+    return grade == "O"
+
+
+def fact_tiles(
+    f: StatusFacts | None, unit: str | None, grade: str, sum_ok: bool = True
+) -> list[tuple[str, str]]:
+    """화면 타일 (이름, 값): 기간 합계·평균, 가장 많은 달·적은 달, 주말 ÷ 평일.
+    센터 데이터(R등급)는 값 없이 달 이름과 «주말이 많음» 같은 말만. sum_ok가 거짓이면 합계를 뺌."""
+    from oreum.report import messages as msg
+
+    if f is None:
+        return []
+    out: list[tuple[str, str]] = []
+    if shows_levels(grade) and unit:
+        if sum_ok:
+            out.append((msg.FACT_TILE_TOTAL, f"{fmt_level(f.total)}{unit}"))
+        out.append((msg.FACT_TILE_MEAN[f.period], f"{fmt_level(f.mean)}{unit}"))
+    if f.peak is not None and f.low is not None:
+        out.append((msg.FACT_TILE_PEAK, month_label(f.peak.month)))
+        out.append((msg.FACT_TILE_LOW, month_label(f.low.month)))
+    if f.weekend_ratio is not None:
+        if shows_levels(grade):
+            out.append((msg.FACT_TILE_DOW, msg.FACT_TILE_DOW_VALUE.format(ratio=f.weekend_ratio)))
+        else:
+            out.append((msg.FACT_TILE_DOW, msg.FACT_DOW_WORD[dow_word(f.weekend_ratio)]))
+    return out
+
+
+def _peak_values(f: StatusFacts, unit: str | None) -> tuple[str, list[Number]]:
+    """가장 많은 달과 적은 달의 값·차이 (공개 데이터만). 차이가 작으면 배수 대신 %."""
+    from oreum.report import messages as msg
+
+    ratio, daily = f.peak_ratio, f.period == "D"
+    if ratio is None:
+        return "", []
+    small, pct = ratio < SMALL_RATIO, (ratio - 1) * 100
+    gap = Number(value=pct if small else ratio, kind="scalar")
+    if not unit:
+        text = (
+            msg.FACT_PEAK_RATIO_SMALL_DOC.format(pct=pct)
+            if small
+            else msg.FACT_PEAK_RATIO_DOC.format(ratio=ratio)
+        )
+        return text, [gap]
+    if small:
+        form = msg.FACT_PEAK_VALUES_D_SMALL_DOC if daily else msg.FACT_PEAK_VALUES_M_SMALL_DOC
+    else:
+        form = msg.FACT_PEAK_VALUES_D_DOC if daily else msg.FACT_PEAK_VALUES_M_DOC
+    text = form.format(pv=fmt_level(f.peak.mean), lv=fmt_level(f.low.mean), unit=unit, ratio=ratio, pct=pct)
+    return text, [Number(value=f.peak.mean, kind="level"), Number(value=f.low.mean, kind="level"), gap]
+
+
+def keyed_facts(inp: ReportInput) -> list[tuple[str, str, list[Number]]]:
+    """현황 보고서 «결과»에 더하는 규칙 문장 (꼭지 이름, 문장, 그 안의 숫자). AI가 쓰지 않습니다.
+
+    꼭지: size(규모) · peak(시기) · dow(요일). 지역이 여럿이면 peak·dow를 지역마다 한 문장에 씁니다.
+    합계·평균은 수준 값(kind="level")이라 공개 데이터(O등급)에서만 씁니다. 센터 데이터(R등급)는 값을 쓰지 않고
+    달 이름과 많고 적음만 써서, 이 문장들의 숫자 목록이 빕니다 (gate G2·G3에 걸릴 것이 없음).
+    """
+    from oreum.report import messages as msg
+
+    f = inp.facts
+    if f is None or inp.kind != "status":
+        return []
+    if inp.regions:
+        return _region_keyed_facts(inp)
+    open_, unit, daily = shows_levels(inp.grade), inp.unit, f.period == "D"
+    out: list[tuple[str, str, list[Number]]] = []
+    if open_ and unit:
+        if inp.sum_ok:
+            form = msg.FACT_SIZE_D_DOC if daily else msg.FACT_SIZE_M_DOC
+            nums = [Number(value=f.total, kind="level"), Number(value=f.mean, kind="level")]
+        else:  # 더하면 뜻이 없는 지표 (거주·근무인구, 이용자 수): 평균만
+            form = msg.FACT_MEAN_D_DOC if daily else msg.FACT_MEAN_M_DOC
+            nums = [Number(value=f.mean, kind="level")]
+        text = form.format(total=fmt_level(f.total), mean=fmt_level(f.mean), unit=unit)
+        if f.gaps:
+            text += (msg.FACT_GAPS_D_DOC if daily else msg.FACT_GAPS_M_DOC).format(n=f.gaps)
+            nums.append(Number(value=f.gaps, kind="scalar"))
+        out.append(("size", text, nums))
+    if f.peak is not None and f.low is not None:
+        text = (msg.FACT_PEAK_D_DOC if daily else msg.FACT_PEAK_M_DOC).format(
+            peak=month_label(f.peak.month), low=month_label(f.low.month)
+        )
+        tail, nums = _peak_values(f, unit) if open_ else ("", [])
+        text += tail
+        if f.months_seen > len(f.months):  # 화면 안내와 같은 말을 보고서에도 (뺀 달이 있을 때만)
+            text += msg.FACT_PEAK_PARTIAL_DOC
+        out.append(("peak", text, nums))
+    if f.weekend_ratio is not None:
+        ratio = f.weekend_ratio
+        if not open_:
+            out.append(("dow", msg.FACT_DOW_WORD_DOC[dow_word(ratio)], []))
+        elif unit:
+            text = msg.FACT_DOW_VALUES_DOC.format(
+                we=fmt_level(f.weekend_mean), wd=fmt_level(f.weekday_mean), unit=unit, ratio=ratio
+            )
+            nums = [
+                Number(value=f.weekend_mean, kind="level"),
+                Number(value=f.weekday_mean, kind="level"),
+                Number(value=ratio, kind="scalar"),
+            ]
+            out.append(("dow", text, nums))
+        else:
+            out.append(("dow", msg.FACT_DOW_DOC.format(ratio=ratio), [Number(value=ratio, kind="scalar")]))
+    return out
+
+
+def fact_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
+    """keyed_facts의 문장과 숫자만 (보고서에 쓰는 순서 그대로)."""
+    return [(text, nums) for _, text, nums in keyed_facts(inp)]
+
+
+def _region_facts(inp: ReportInput) -> list[tuple[RegionStatus, StatusFacts]]:
+    """지역과 그 지역의 더 읽어 낸 값을 짝지음 (값이 없는 지역은 뺌)."""
+    return [(r, f) for r, f in zip(inp.regions, inp.region_facts, strict=False) if f is not None]
+
+
+def _region_keyed_facts(inp: ReportInput) -> list[tuple[str, str, list[Number]]]:
+    """지역이 여럿인 현황: 가장 많은 달과 주말·평일을 지역마다. 합계·평균은 지역 비교 표(공개 데이터)에."""
+    from oreum.report import messages as msg
+
+    pairs = _region_facts(inp)
+    out: list[tuple[str, str, list[Number]]] = []
+    peaks = [
+        msg.FACT_REGIONS_PEAK_ITEM.format(emd=r.emd_nm, month=month_label(f.peak.month))
+        for r, f in pairs
+        if f.peak is not None
+    ]
+    if peaks:
+        text = msg.FACT_REGIONS_PEAK_DOC.format(items=", ".join(peaks))
+        if any(f.months_seen > len(f.months) for _, f in pairs):
+            text += msg.FACT_PEAK_PARTIAL_DOC
+        out.append(("peak", text, []))
+    dows = [(r.emd_nm, f.weekend_ratio) for r, f in pairs if f.weekend_ratio is not None]
+    if dows and shows_levels(inp.grade):
+        items = ", ".join(msg.FACT_REGIONS_DOW_ITEM.format(emd=e, ratio=v) for e, v in dows)
+        nums = [Number(value=v, kind="scalar") for _, v in dows]
+        out.append(("dow", msg.FACT_REGIONS_DOW_DOC.format(items=items), nums))
+    elif dows:  # 센터 데이터: 값 없이 어느 쪽이 많은지만 (지역이 하나일 때와 같게)
+        items = ", ".join(
+            msg.FACT_REGIONS_DOW_WORD_ITEM.format(emd=e, word=msg.FACT_DOW_WORD[dow_word(v)]) for e, v in dows
+        )
+        out.append(("dow", msg.FACT_REGIONS_DOW_WORD_DOC.format(items=items), []))
+    return out
+
+
+def _fact_tables(inp: ReportInput, src: str) -> list[tuple[str, bytes, list[str]]]:
+    """월별·요일별·지역 비교 표 그림 (id, png, 열 이름). 값이 든 표라 공개 데이터(O등급)에서만 만듭니다.
+    월별 표가 TABLE_ROWS줄을 넘으면 tbl_month, tbl_month_2 …로 나눕니다."""
+    from oreum.report import messages as msg
+
+    f = inp.facts
+    if f is None or inp.kind != "status" or not shows_levels(inp.grade):
+        return []
+    unit = f" ({inp.unit})" if inp.unit else ""
+    mean_col = msg.FACT_TILE_MEAN[f.period] + unit
+    total_col = [msg.FACT_COL_TOTAL + unit] if inp.sum_ok else []
+    pairs = _region_facts(inp)
+    none = msg.FACT_NONE
+    out: list[tuple[str, bytes, list[str]]] = []
+
+    def table(key: str, cells: list[list[str]], cols: list[str], title: str) -> None:
+        parts = [cells[i : i + TABLE_ROWS] for i in range(0, len(cells), TABLE_ROWS)] or [cells]
+        for i, part in enumerate(parts, 1):
+            name = title if len(parts) == 1 else msg.FACT_TABLE_PART.format(title=title, i=i, n=len(parts))
+            png = figures.text_table(part, cols, name, src, synthetic=inp.synthetic)
+            out.append((key if i == 1 else f"{key}_{i}", png, cols))
+
+    if pairs:  # 지역 비교: 지역마다 한 줄, 마지막 줄은 지역을 더한 값
+        size_cols = [*total_col, mean_col] if inp.unit else []
+        cols = [msg.FACT_COL_REGION, *size_cols, msg.FACT_COL_GROWTH, msg.FACT_COL_RANK,
+                msg.FACT_TILE_PEAK, msg.FACT_TILE_DOW]  # fmt: skip
+
+        def row(name: str, status: StatusResult, ff: StatusFacts, total: float, mean: float) -> list[str]:
+            growth, rank, ratio = status.total_growth_pct, status.rank, ff.weekend_ratio
+            size = [*([fmt_level(total)] if inp.sum_ok else []), fmt_level(mean)] if inp.unit else []
+            return [
+                name,
+                *size,
+                none if growth is None else f"{growth:+.1f}%",
+                none if rank is None else msg.FACT_RANK_CELL.format(of=rank.of, rank=rank.value),
+                none if ff.peak is None else month_label(ff.peak.month),
+                none if ratio is None else msg.FACT_TILE_DOW_VALUE.format(ratio=ratio),
+            ]
+
+        cells = [row(r.emd_nm, r.status, ff, ff.total, ff.mean) for r, ff in pairs]
+        # 합친 줄의 합계·평균은 지역 줄을 더한 값: 합친 계열은 한 지역이라도 빈 날이면 그날을 통째로 빼서,
+        # 빈 날이 있는 지역이 끼면 지역 줄의 합과 달랐음 (2026-11-17 검토)
+        both = (sum(ff.total for _, ff in pairs), sum(ff.mean for _, ff in pairs))
+        cells.append(row(figures.SUM_COLUMN, inp.status, f, *both))
+        table("tbl_regions", cells, cols, msg.FACT_TABLE_REGIONS)
+        months = sorted({m.month for _, ff in pairs for m in ff.months})
+        if len(months) >= 2:
+            by = [{m.month: m.mean for m in ff.months} for _, ff in pairs]
+            cells = [
+                [month_label(m), *(fmt_level(col[m]) if m in col else none for col in by)] for m in months
+            ]
+            cols = [msg.FACT_COL_MONTH, *(r.emd_nm for r, _ in pairs)]
+            table("tbl_month", cells, cols, msg.FACT_TABLE_MONTH_REGIONS[f.period] + unit)
+        if all(ff.dow is not None for _, ff in pairs):
+            names = msg.FACT_DOW_NAMES
+            cells = [[d, *(fmt_level(ff.dow[i]) for _, ff in pairs)] for i, d in enumerate(names)]
+            cols = [msg.FACT_COL_DOW, *(r.emd_nm for r, _ in pairs)]
+            table("tbl_dow", cells, cols, msg.FACT_TABLE_DOW + unit)
+        return out
+    if len(f.months) >= 2:
+        if f.period == "D":
+            cols = [msg.FACT_COL_MONTH, *total_col, mean_col]
+            cells = [
+                [month_label(m.month), *([fmt_level(m.total)] if inp.sum_ok else []), fmt_level(m.mean)]
+                for m in f.months
+            ]
+        else:
+            cols = [msg.FACT_COL_MONTH, msg.FACT_COL_VALUE + unit]
+            cells = [[month_label(m.month), fmt_level(m.total)] for m in f.months]
+        table("tbl_month", cells, cols, msg.FACT_TABLE_MONTH[f.period])
+    if f.dow is not None:
+        cells = [[d, fmt_level(f.dow[i])] for i, d in enumerate(msg.FACT_DOW_NAMES)]
+        table("tbl_dow", cells, [msg.FACT_COL_DOW, mean_col], msg.FACT_TABLE_DOW)
+    return out
+
+
 def template_explanation(inp: ReportInput) -> Explanation:
     """템플릿 문장을 설명 객체로 (LLM이 없거나 검사에 걸렸을 때)."""
     texts = template_texts(inp)
@@ -439,6 +681,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
             synthetic=inp.synthetic,
             compare=inp.compare_index,
             view=inp.view if inp.wide_index else None,
+            ticks=inp.grade == "O",  # 공개 데이터만 지수 눈금 (센터 데이터는 눈금 없음)
             **({"regions": [(r.emd_nm, r.wide_index if wide else r.status.index_series) for r in regs]}
                if regs else {}),
         )  # fmt: skip
@@ -481,8 +724,13 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
         arts.append(
             FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)
         )
+    for key, png, cols in _fact_tables(inp, src):
+        pngs[key] = png
+        arts.append(TableArtifact(id=key, path=f"tables/{key}.png", columns=cols, series_kind="level"))
     for i, (_, nums) in enumerate(_texts(inp)):
         arts.append(TextArtifact(id=f"txt_{i}", numbers=nums))
+    for i, (_, nums) in enumerate(fact_texts(inp)):  # 규칙으로 쓴 규모·시기·요일 문장
+        arts.append(TextArtifact(id=f"txt_fact_{i}", numbers=nums))
     return pngs, arts, notes
 
 
@@ -547,10 +795,13 @@ def report_blocks(
         "take": msg.SECTION_TAKE_DOC,
     }
     head = {key: msg.SECTION_LABEL.format(no=no, name=titles[key]) for key, no in nos.items()}
-    figs = [("img", pngs[k]) for k in ("fig_placebo", "fig_index", "fig_level", "tbl_yoy") if k in pngs]
+    order = ("fig_placebo", "fig_index", "fig_level", "tbl_yoy", "tbl_regions", "tbl_month", "tbl_dow")
+    # 나눈 표(tbl_month_2 …)는 첫 장 바로 뒤에
+    figs = [("img", pngs[k]) for name in order for k in pngs if k == name or k.startswith(f"{name}_")]
     robust = [("p", inp.robust_line)] if inp.robust_line else []
     out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
+    out += [("p", t) for t, _ in fact_texts(inp)]  # 규모·시기·요일 (규칙 문장)
     if inp.regions and "fig_index" in pngs:  # 지역별 선의 높낮이를 지역의 크기로 읽지 않게
         out.append(("p", msg.TREND_REGIONS_SIZE_DOC))
     if "evidence" in nos:  # 효과 판정: 화면 «근거»처럼 그림과 «다르게 해 봐도 같은가»
@@ -598,6 +849,9 @@ def _export_reason(inp: ReportInput, files: list[str], src: str) -> str:
         "fig_index": "응용집계(지수) 시각화",
         "fig_level": "단순집계 시각화(10 미만 범주처리)",
         "tbl_yoy": "응용집계(증감률) 표 그림",
+        "tbl_month": "단순집계(월별) 표 그림",
+        "tbl_dow": "단순집계(요일별) 표 그림",
+        "tbl_regions": "단순집계(지역 비교) 표 그림",
         "fig_placebo": "응용집계(검정 통계) 시각화",
         "report.docx": "응용집계 결과 보고서",
         "report.pdf": "응용집계 결과 보고서 (docx와 같은 내용)",

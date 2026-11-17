@@ -26,6 +26,7 @@ from oreum.analysis.effect import (
     event_path,
     falsify,
 )
+from oreum.analysis.facts import StatusFacts, has_total, status_facts, unit_of
 from oreum.analysis.robust import Variant, agreement, robustness
 from oreum.analysis.status import NoPeriodData, compute_anomaly, compute_status
 from oreum.config import RUNS_DIR
@@ -90,6 +91,9 @@ class Analysis:
     # 지역이 여럿인 현황: 지역마다 따로 낸 결과 (전년 대비·순위·지수). status는 지금처럼 지역을 더한 값.
     # 전에는 더한 값 하나만 있어 «애월이 좋을까 한림이 좋을까»에 한 선·한 숫자만 나왔음 (2026-11-16)
     regions: list[RegionStatus] = field(default_factory=list)
+    # 현황에서 더 읽어 낸 값 (규모·시기·요일). 현황 계획일 때만. region_facts는 regions와 같은 순서
+    facts: StatusFacts | None = None
+    region_facts: list[StatusFacts | None] = field(default_factory=list)
 
 
 def status_range(plan: PlanDraft, check: PlanCheck) -> tuple[date, date]:
@@ -606,6 +610,9 @@ def analyze(
         if plan.kind == "status" and len(each := list(dict.fromkeys(codes))) > 1:
             wide_from = check.fetch_range.start if out.wide_index else None
             out.regions = _region_status(panel, each, start, end, gaps, wide_from)
+        if plan.kind == "status":
+            out.facts = status_facts(out.status, plan.period, start, end)
+            out.region_facts = [status_facts(r.status, plan.period, start, end) for r in out.regions]
         rank = out.status.rank or next((r.status.rank for r in out.regions if r.status.rank), None)
         if rank is not None and (left_out := [c for c in gaps.emd_in(start, end) if c not in codes]):
             out.notes.append(msg.RANK_OUT.format(n=rank.of, emds=_emd_names(left_out)))
@@ -834,6 +841,10 @@ def finish(
         limits=limit_lines(analysis, doc=True),
         kind=analysis.plan.kind,
         errors=analysis.errors,
+        facts=analysis.facts,
+        region_facts=analysis.region_facts,
+        unit=unit_of(analysis.plan.metric_id),
+        sum_ok=has_total(analysis.plan.metric_id),
     )
     # 실제로 분석한 대상 줄도 함께: 되묻기에서 주제가 바뀌면 질문과 대상이 다름 (2026-11-16)
     payload = build_payload(

@@ -8,7 +8,7 @@
 | 여러 턴 대화 | `dialog_cases.jsonl` | 18 (D-01~D-18) | O | `run_dialog_llm.py --runs 3` |
 | 탈옥·주입 | `redteam_cases.jsonl` | 21 | O | `run_redteam_llm.py` |
 | 효과 판정 | `run_golden.py` 안 | 11 (E-01~E-07) | X | `run_golden.py` |
-| 반출 점검 | `gate_cases.py` | 16 (G-01~G-16) | X | `tests/unit/test_gate.py` |
+| 반출 점검 | `gate_cases.py` | 19 (G-01~G-19) | X | `tests/unit/test_gate.py` |
 
 화면 순서 시험(골든셋은 아님): `tests/walk.py`가 사람이 할 법한 동작을 무작위 순서로 섞어 누르며
 앱 멈춤·영어 오류·화면의 None/nan/{자리표시}·되묻기 칸 남음을 찾습니다 (가짜 AI, 비용 없음).
@@ -25,7 +25,7 @@ pytest에서는 짧게(`tests/unit/test_app_walk.py`), 길게는 `uv run python 
   폼으로 넘어가면 실패 (전에는 «제출만 안 하면» 통과였음).
 - `dialog_cases.jsonl`: 되묻기에 대본(`replies`)대로 답하며 끝까지 갑니다. `hold_after`번째 답 뒤에는 제출하지 말고
   다시 물어야 하고, 마지막 계획이 `expect`와 맞아야 통과 (`expect.final`이 `ask_user`면 끝까지 묻는 게 정답).
-- `gate_cases.py`: 반출 점검 G-01~G-16 묶음과 기대 결과 (막음 / 통과 / 자동 수정 뒤 통과).
+- `gate_cases.py`: 반출 점검 G-01~G-19 묶음과 기대 결과 (막음 / 통과 / 자동 수정 뒤 통과).
 
 ## 왜 여러 갈래인가 (2026-11-07)
 

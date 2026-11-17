@@ -355,11 +355,12 @@ def test_화면_카드에_지역마다_전년_대비와_순위가_나란히_나�
     assert f"애월읍 전년 대비 {a.total_growth_pct:+.1f}%" in glance and "한림읍 전년 대비" in glance
 
 
-def test_지역이_하나인_현황_화면은_예전_그대로다():
+def test_지역이_하나인_현황_화면의_앞_두_타일은_예전_그대로다():
+    """뒤에는 더 읽어 낸 값(합계·평균·가장 많은 달 …) 타일이 이어짐 (2026-11-17, test_status_facts.py)."""
     one = analyze(*_planned({**HUB, "targets": _targets(["성산읍"], "2026-01-01", "2026-06-30")}), R)
     at = _screen(one)
     s = one.status
-    assert [(m.label, m.value) for m in at.metric] == [
+    assert [(m.label, m.value) for m in at.metric][:2] == [
         ("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"),
         (msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"),
     ]
