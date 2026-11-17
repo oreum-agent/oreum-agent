@@ -456,10 +456,67 @@ def _explain_card() -> None:
     ex = render.explanation if render is not None else None
     if ex is not None and ex.answer:
         with ui.card(msg.CARD_EXPLAIN):
+            # 누가 쓴 문장인지 딱지로 (전에는 카드 아래 작은 회색 글씨뿐이라 AI가 쓴 것이 보이지 않았음)
+            by_ai = ex.source == "llm"
+            st.markdown(_badge(msg.AI_BADGE if by_ai else msg.AI_BADGE_RULE, by_ai), unsafe_allow_html=True)
             st.markdown(f"**{msg.plain(ex.answer)}**")  # AI 문장은 글자 그대로
             if ex.detail:
                 st.markdown(msg.plain(ex.detail))
             st.caption(f"{explain_source_text(ex)}  \n{msg.JUDGE_NO_AI}")
+
+
+def _badge(text: str, on: bool) -> str:
+    """작은 딱지 (HTML 조각). on이면 강조색(AI가 한 것), 아니면 회색. 화면 스타일(CSS)은 건드리지 않습니다."""
+    fg, bg = (figures.ACCENT, "#E3F1EC") if on else ("#4F5450", "#EEF0EC")
+    style = (
+        f"font-size:0.78rem;font-weight:600;color:{fg};background:{bg};border-radius:999px;"
+        "padding:0.12rem 0.6rem;white-space:nowrap"
+    )
+    return f'<span style="{style}">{escape(text)}</span>'
+
+
+def _plan_by_ai(a) -> bool:
+    """이 분석의 계획을 AI가 세웠나 (확인 화면에서 좁히기·초점만 바꾼 것까지). 폼·재방문 코드면 아님."""
+    loop = ss.get("loop")
+    if loop is None or loop.status != "submitted" or loop.draft is None:
+        return False
+    skip = {"filters", "focus"}
+    return loop.draft.model_dump(exclude=skip) == a.plan.model_dump(exclude=skip)
+
+
+def ai_work_steps(a) -> list[str]:
+    """AI가 계획을 세우며 한 일 (기록에서 셈).
+    질문 읽기 → 데이터 검색 n회 → 되묻기 n회 → 계획 점검 n회 → 초점 고름.
+    AI가 세운 계획이 아니면 빈 목록."""
+    if not _plan_by_ai(a):
+        return []
+    log = ss.loop.log
+    searches = sum(1 for line in log if line.startswith("명세 검색"))
+    checks = sum(1 for line in log if line.startswith(("계획 점검", "계획 제출")))
+    asks = len(ss.get("asked", []))
+    steps = [msg.AI_WORK_READ]
+    if searches:
+        steps.append(msg.AI_WORK_SEARCH.format(n=searches))
+    if asks:
+        steps.append(msg.AI_WORK_ASK.format(n=asks))
+    if checks:
+        steps.append(msg.AI_WORK_CHECK.format(n=checks))
+    if a.plan.kind == "status" and ss.loop.draft.focus == a.plan.focus != "trend":
+        steps.append(msg.AI_WORK_FOCUS.format(name=msg.FOCUS_NAME[a.plan.focus]))
+    return steps
+
+
+def _ai_work(a) -> None:
+    """«AI가 한 일» 한 줄 (결과 화면 맨 위). AI 없이 폼으로 분석하면 이 줄이 없습니다."""
+    steps = ai_work_steps(a)
+    if not steps:
+        return
+    render = ss.get("render")
+    if render is not None and render.explanation is not None and render.explanation.source == "llm":
+        steps = [*steps, msg.AI_WORK_EXPLAIN]
+    line = escape(msg.AI_WORK_SEP.join(steps))
+    st.markdown(f"{_badge(msg.AI_WORK, True)}&nbsp; {line}", unsafe_allow_html=True)
+    st.caption(msg.AI_WORK_NOTE)
 
 
 def _headline(effect) -> str | None:
@@ -592,7 +649,8 @@ def _fact_notes(a, facts) -> None:
         notes.append(msg.FACT_NOTE_DOW if levels else msg.FACT_NOTE_DOW_R)
     if not levels:
         notes.append(msg.FACT_NOTE_R)
-    elif a.regions:  # 지역마다 빈 날이 다름: 빈 날이 있는 지역만 이름과 함께
+    # 빈 칸 수는 값이 아니라 빠졌다는 사실이라 센터 데이터에서도 알림 (받지 못한 달을 뺀 채 달을 비교하므로)
+    if a.regions:  # 지역마다 빈 날이 다름: 빈 날이 있는 지역만 이름과 함께
         item = msg.FACT_NOTE_GAPS_ITEM[seen[0].period]
         gaps = [
             item.format(emd=r.emd_nm, n=f.gaps)
@@ -727,6 +785,12 @@ def glance_rows(a) -> list[tuple[str, str, str | None]]:
         synthetic=a.synthetic,
         limits=bool(limit_lines(a)),
         regions=a.regions,
+        focus=a.plan.focus,
+        facts=a.facts,
+        region_facts=a.region_facts,
+        unit=unit_of(a.plan.metric_id),
+        grade=a.grade,
+        sum_ok=has_total(a.plan.metric_id),
     )
 
 
@@ -739,6 +803,7 @@ def _asked(a, rules) -> None:
     ui.glance(msg.GLANCE_TITLE, glance_rows(a))
     if plan.kind in EFFECT_KINDS:
         st.caption(msg.ASKED_EVENT)
+    _ai_work(a)
 
 
 def result_view(rules) -> None:
@@ -788,7 +853,7 @@ def result_view(rules) -> None:
         )
         made = ss.get("render") is not None and ss.get("render_key") == (choice, add_level)
         if st.button(msg.MAKE_REPORT, type="primary", disabled=jobs.busy() or made):
-            jobs.start("report", choice=choice, add_level=add_level)
+            jobs.start("report", choice=choice, add_level=add_level, ai_steps=ai_work_steps(a))
         if made and not jobs.busy():
             st.caption(msg.REPORT_ALREADY if a.grade == "R" else msg.REPORT_ALREADY_PLAIN)
 
@@ -804,6 +869,7 @@ def result_view(rules) -> None:
                 add_level_figure=job["add_level"],
                 client=ss.get("client"),
                 timings={"plan": ss.plan_seconds} if ss.get("plan_seconds") else None,
+                ai_steps=job.get("ai_steps"),
             )
             # 이 화면이 만든 것으로 적어 둠: 사이드바 목록과 첫 화면 «전에 만든 보고서»를 이것으로 가름
             ss.my_runs = [*ss.get("my_runs", []), _run_dir(ss.render.files).name]
@@ -838,5 +904,7 @@ def result_view(rules) -> None:
             ko = {c.en: c.ko for d in a.plan.dataset_ids for c in get_spec(d).columns}
             items = ", ".join(f"{ko.get(f.column, f.column)} «{f.contains}»" for f in a.plan.filters)
             st.warning(msg.REVISIT_FILTERS.format(items=items))
+        if a.plan.kind == "status" and a.plan.focus != "trend":
+            st.caption(msg.REVISIT_FOCUS.format(name=msg.FOCUS_NAME[a.plan.focus]))
     if render is not None and render.files:
         _leave_card(_run_dir(render.files))

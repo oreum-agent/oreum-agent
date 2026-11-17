@@ -41,7 +41,7 @@ KEEP_KEYS = (
     "synthetic", "allow_network", "model", "revisit_code",  # 사이드바
     "question", "commercial", "ask_other",  # 묻기
     "f_metric", "f_kind", "f_one", "f_regions", "f_start", "f_end", "f_rain",  # 입력 폼
-    "filter_col", "filter_word",  # 계획 확인의 좁히기
+    "filter_col", "filter_word", "focus_pick",  # 계획 확인의 좁히기·보고서 초점
     "center_dir",  # 받기의 폴더 칸
     "add_level",  # 결과의 수준 그림 더하기
 )  # fmt: skip

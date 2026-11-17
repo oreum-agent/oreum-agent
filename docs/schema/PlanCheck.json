@@ -118,7 +118,9 @@
             "SAID_DATE",
             "SAID_REGION",
             "SAID_DAYS",
-            "SAID_EVENT"
+            "SAID_EVENT",
+            "FILTER_WORD",
+            "DATA_HOLE"
           ],
           "title": "Code",
           "type": "string"
@@ -186,6 +188,14 @@
       "minimum": 0,
       "title": "Hub Calls Needed",
       "type": "integer"
+    },
+    "fetch_windows": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DateRange"
+      },
+      "title": "Fetch Windows",
+      "type": "array"
     }
   },
   "required": [

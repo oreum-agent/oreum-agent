@@ -56,7 +56,8 @@ LEVEL_NUMBER_KINDS = {"level", "count"}  # 문장 속 단순집계
 # LLM에 보내도 되는 필드 (스키마 설계 11장).
 # 결과 객체는 스칼라 필드만, 계열(level·index·yoy)은 보내지 않습니다.
 # target: 실제로 분석한 대상 한 줄 (지역·데이터 이름·기간. 계획에 적힌 것이고 데이터 값이 아님, 2026-11-16)
-LLM_TOP_KEYS = {"question", "target", "spec", "plan_check", "effect", "status", "anomaly"}
+# focus: 현황 보고서의 초점 이름 (계획에 적힌 것, 2026-11-17)
+LLM_TOP_KEYS = {"question", "target", "focus", "spec", "plan_check", "effect", "status", "anomaly"}
 LLM_RESULT_KEYS = {
     "effect": {
         "route", "effect_pct", "sign", "z", "p", "n_placebo", "placebo_z_summary", "comparison", "excluded",
@@ -64,7 +65,9 @@ LLM_RESULT_KEYS = {
         "limitations", "seed",
     },
     # by_region: 지역이 여럿인 현황의 지역별 스칼라 (지역 이름·전년 대비·순위. 계열 없음, 2026-11-16)
-    "status": {"total_growth_pct", "rank", "base", "by_region"},
+    # facts: 현황에서 더 읽어 낸 스칼라 (가장 많은 달·적은 달, 주말이 많은지. 공개 데이터만 합계·평균·배수.
+    # 센터 데이터의 수준 값은 만들 때부터 넣지 않음: oreum.analysis.facts.llm_facts, 2026-11-17)
+    "status": {"total_growth_pct", "rank", "base", "by_region", "facts"},
     "anomaly": {"years", "island_z", "by_emd", "wording", "causal_blocked"},
 }  # fmt: skip
 

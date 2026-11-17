@@ -311,6 +311,22 @@
       },
       "title": "Placebo Z",
       "type": "array"
+    },
+    "placebo_labels": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Placebo Labels",
+      "type": "array"
+    },
+    "placebo_pct": {
+      "default": [],
+      "items": {
+        "type": "number"
+      },
+      "title": "Placebo Pct",
+      "type": "array"
     }
   },
   "required": [

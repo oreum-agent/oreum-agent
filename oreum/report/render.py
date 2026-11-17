@@ -95,6 +95,8 @@ class ReportInput:
     region_facts: list[StatusFacts | None] = field(default_factory=list)
     unit: str | None = None  # 지표의 단위 («명»·«원»·«건»). 모르면 합계·평균을 말하지 않음
     sum_ok: bool = True  # 기간 합계를 말해도 되는 지표인가 (거주·근무인구 등은 평균만)
+    focus: str = "trend"  # 현황 보고서의 초점 (계획의 focus): 첫 줄과 순서를 정함
+    ai_work: str = ""  # AI가 계획을 세우며 한 일 한 줄 (화면이 넘김. 없으면 적지 않음)
 
 
 @dataclass
@@ -299,6 +301,12 @@ def glance_lines(
     limits: bool = True,
     doc: bool = False,
     regions=(),
+    focus: str = "trend",
+    facts: StatusFacts | None = None,
+    region_facts=(),
+    unit: str | None = None,
+    grade: str = "R",
+    sum_ok: bool = True,
 ) -> list[tuple[str, str, str | None]]:
     """«한눈에 보기» 네 줄(대상·방법·결과·주의)과 줄마다 근거가 있는 구획 이름 («02 근거», 없으면 None).
 
@@ -306,6 +314,8 @@ def glance_lines(
     방법 줄은 보고서에 비교 방식만 있거나(현황은 아예 없음), 결과 줄은 보고서가 AI 문장을 쓰고, 대상 줄은
     꼴이 달랐음 (2026-11-16). limits는 한계 구획이 있는지 (section_numbers와 같은 값).
     regions는 지역이 여럿인 현황의 지역별 결과 (Analysis.regions): 결과 줄이 지역마다 나옵니다.
+    focus는 현황 보고서의 초점 (계획의 focus): 추세가 아니면 «초점» 줄을 더하고, 결과 줄 맨 앞에 그 초점의
+    답(가장 많은 달, 합계·평균)을 둡니다. 답할 값이 없으면 결과 줄은 지금과 같습니다 (facts … sum_ok는 그 값).
     """
     from oreum.report import messages as msg
 
@@ -327,6 +337,29 @@ def glance_lines(
             how = f"{how}.{msg.GLANCE_HOW_FAILED_DOC if doc else msg.GLANCE_HOW_FAILED}"
         rows.append((msg.GLANCE_HOW, how, at("evidence")))
     result = _glance_result(effect, status, anomaly, failed, at("limits"), doc, regions)
+    lead = focus_glance(focus, facts, regions, region_facts, unit, grade, sum_ok) if kind == "status" else ""
+    if kind == "status" and focus in msg.FOCUS_TEXT and focus != "trend":
+        # 답할 값이 없는 초점(센터 데이터의 규모, 달이 모자란 시기)은 그렇다고 알림: 전에는 «합계와 평균을
+        # 먼저 답해요»라고 해 놓고 결과 줄은 추세 그대로였음 (2026-11-17 검토).
+        # 지역 비교는 지역별 결과 줄이 답
+        if lead or focus == "where":
+            text = (msg.FOCUS_TEXT_DOC if doc else msg.FOCUS_TEXT)[focus]
+        else:
+            text = (msg.FOCUS_NO_ANSWER_DOC if doc else msg.FOCUS_NO_ANSWER).format(
+                name=msg.FOCUS_NAME[focus]
+            )
+        rows.append((msg.GLANCE_FOCUS, text, None))
+    if lead and effect is None and anomaly is None:
+        has_numbers = bool(regions) or (
+            status is not None and (status.total_growth_pct is not None or status.rank is not None)
+        )
+        if has_numbers:
+            result = lead + (msg.GLANCE_REGION_SEP if regions else msg.GLANCE_FOCUS_SEP) + result
+        elif at("limits"):  # 전년 대비·순위를 못 낸 까닭이 있는 곳은 그대로 가리킴
+            tail = msg.GLANCE_FOCUS_NO_TREND_DOC if doc else msg.GLANCE_FOCUS_NO_TREND
+            result = lead + tail.format(section=at("limits"))
+        else:
+            result = lead
     rows.append((msg.GLANCE_RESULT, result, at("result")))
     found = _cautions(effect, kind, errors, doc)
     line = caution_line(effect, doc, kind=kind, errors=errors, synthetic=synthetic, limits=limits)
@@ -352,6 +385,9 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
                 nums += [Number(value=k, kind="rank"), Number(value=e.n_placebo + 1, kind="scalar")]
             out.append((text + ".", nums))
     s = inp.status
+    lead = lead_fact(inp) if s is not None else None
+    if lead is not None:  # 초점(시기·규모)에 답하는 문장이 틀 문장의 첫 줄
+        out.append(lead)
     if s is not None and inp.regions:
         out += _region_texts(inp)
     elif s is not None:
@@ -406,6 +442,13 @@ def _region_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return out
 
 
+# 초점 → 추이 그림 바로 뒤에 둘 표·그림 (보고서의 순서)
+# (규모: 지역이 여럿이면 합계·평균이 든 지역 비교 표, 하나면 수준 그림)
+FOCUS_FIRST = {
+    "when": ("tbl_month", "tbl_dow"),
+    "where": ("tbl_regions",),
+    "size": ("tbl_regions", "fig_level"),
+}
 TABLE_ROWS = (
     24  # 표 그림 한 장의 줄 수. 넘으면 여러 장으로 나눔 (38달 표가 PDF 한 쪽을 넘겼음, 2026-11-17 검토)
 )
@@ -507,6 +550,8 @@ def keyed_facts(inp: ReportInput) -> list[tuple[str, str, list[Number]]]:
         text += tail
         if f.months_seen > len(f.months):  # 화면 안내와 같은 말을 보고서에도 (뺀 달이 있을 때만)
             text += msg.FACT_PEAK_PARTIAL_DOC
+        elif f.gaps:  # 통째로 없는 달이 있음 (등급과 상관없이 알림: 값이 아니라 빠졌다는 사실)
+            text += msg.FACT_PEAK_GAPS_DOC
         out.append(("peak", text, nums))
     if f.weekend_ratio is not None:
         ratio = f.weekend_ratio
@@ -532,6 +577,58 @@ def fact_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return [(text, nums) for _, text, nums in keyed_facts(inp)]
 
 
+LEAD_KEY = {"when": "peak", "size": "size"}  # 초점 → 그 초점에 답하는 꼭지 (지역 비교·추세는 지금 문장이 답)
+
+
+def lead_fact(inp: ReportInput) -> tuple[str, list[Number]] | None:
+    """초점에 답하는 규칙 문장 (틀 문장의 첫 줄이 됨). 초점이 추세·지역 비교이거나 답할 값이 없으면 None."""
+    key = LEAD_KEY.get(inp.focus)
+    return next(((text, nums) for k, text, nums in keyed_facts(inp) if k == key), None) if key else None
+
+
+def rest_facts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
+    """«결과» 본문 뒤에 붙이는 규칙 문장. 본문이 틀 문장이면 맨 앞에 이미 쓴 초점 문장은 뺍니다
+    (AI가 쓴 본문 뒤에는 모두 붙임: AI 문장과 따로, 규칙이 낸 값을 그대로 볼 수 있게)."""
+    lead = lead_fact(inp)
+    by_rule = inp.explanation is None or inp.explanation.source != "llm"
+    skip = lead[0] if lead is not None and by_rule else None
+    return [(text, nums) for text, nums in fact_texts(inp) if text != skip]
+
+
+def focus_glance(focus, facts, regions, region_facts, unit, grade, sum_ok) -> str:
+    """«한눈에 보기» 결과 줄 맨 앞에 둘, 초점의 답. 답할 값이 없으면 빈 글자."""
+    from oreum.report import messages as msg
+
+    if focus == "when":
+        if regions:
+            items = [
+                msg.FACT_REGIONS_PEAK_ITEM.format(emd=r.emd_nm, month=month_label(f.peak.month))
+                for r, f in zip(regions, region_facts, strict=False)
+                if f is not None and f.peak is not None
+            ]
+            return msg.GLANCE_FOCUS_WHEN_REGIONS.format(items=", ".join(items)) if items else ""
+        if facts is not None and facts.peak is not None and facts.low is not None:
+            return msg.GLANCE_FOCUS_WHEN.format(
+                peak=month_label(facts.peak.month), low=month_label(facts.low.month)
+            )
+    if focus == "size" and regions and unit and shows_levels(grade):  # 지역마다의 합계 (없으면 평균)
+        items = [
+            msg.GLANCE_FOCUS_SIZE_ITEM.format(
+                emd=r.emd_nm, value=fmt_level(f.total if sum_ok else f.mean), unit=unit
+            )
+            for r, f in zip(regions, region_facts, strict=False)
+            if f is not None
+        ]
+        label = msg.FACT_TILE_TOTAL if sum_ok else msg.FACT_TILE_MEAN[facts.period if facts else "D"]
+        return msg.GLANCE_FOCUS_SIZE_REGIONS.format(label=label, items=", ".join(items)) if items else ""
+    if focus == "size" and not regions and facts is not None and unit and shows_levels(grade):
+        label, mean = msg.FACT_TILE_MEAN[facts.period], fmt_level(facts.mean)
+        if not sum_ok:
+            return msg.GLANCE_FOCUS_MEAN.format(label=label, mean=mean, unit=unit)
+        return msg.GLANCE_FOCUS_SIZE.format(total=fmt_level(facts.total), label=label, mean=mean, unit=unit)
+    return ""
+
+
 def _region_facts(inp: ReportInput) -> list[tuple[RegionStatus, StatusFacts]]:
     """지역과 그 지역의 더 읽어 낸 값을 짝지음 (값이 없는 지역은 뺌)."""
     return [(r, f) for r, f in zip(inp.regions, inp.region_facts, strict=False) if f is not None]
@@ -552,6 +649,8 @@ def _region_keyed_facts(inp: ReportInput) -> list[tuple[str, str, list[Number]]]
         text = msg.FACT_REGIONS_PEAK_DOC.format(items=", ".join(peaks))
         if any(f.months_seen > len(f.months) for _, f in pairs):
             text += msg.FACT_PEAK_PARTIAL_DOC
+        elif any(f.gaps for _, f in pairs):
+            text += msg.FACT_PEAK_GAPS_DOC
         out.append(("peak", text, []))
     dows = [(r.emd_nm, f.weekend_ratio) for r, f in pairs if f.weekend_ratio is not None]
     if dows and shows_levels(inp.grade):
@@ -729,7 +828,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
         arts.append(TableArtifact(id=key, path=f"tables/{key}.png", columns=cols, series_kind="level"))
     for i, (_, nums) in enumerate(_texts(inp)):
         arts.append(TextArtifact(id=f"txt_{i}", numbers=nums))
-    for i, (_, nums) in enumerate(fact_texts(inp)):  # 규칙으로 쓴 규모·시기·요일 문장
+    for i, (_, nums) in enumerate(rest_facts(inp)):  # 규칙으로 쓴 규모·시기·요일 문장
         arts.append(TextArtifact(id=f"txt_fact_{i}", numbers=nums))
     return pngs, arts, notes
 
@@ -785,6 +884,12 @@ def report_blocks(
         limits=bool(limitations),
         doc=True,
         regions=inp.regions,
+        focus=inp.focus,
+        facts=inp.facts,
+        region_facts=inp.region_facts,
+        unit=inp.unit,
+        grade=inp.grade,
+        sum_ok=inp.sum_ok,
     )
     out += [("h2", msg.GLANCE_TITLE), ("rows", [(label, text) for label, text, _ in lines])]
     nos = section_numbers(inp.effect is not None, bool(limitations))
@@ -796,12 +901,16 @@ def report_blocks(
     }
     head = {key: msg.SECTION_LABEL.format(no=no, name=titles[key]) for key, no in nos.items()}
     order = ("fig_placebo", "fig_index", "fig_level", "tbl_yoy", "tbl_regions", "tbl_month", "tbl_dow")
+    first = (
+        FOCUS_FIRST.get(inp.focus, ()) if inp.kind == "status" else ()
+    )  # 초점의 표·그림을 추이 그림 바로 뒤에
+    order = ("fig_placebo", "fig_index", *first, *(k for k in order[2:] if k not in first))
     # 나눈 표(tbl_month_2 …)는 첫 장 바로 뒤에
     figs = [("img", pngs[k]) for name in order for k in pngs if k == name or k.startswith(f"{name}_")]
     robust = [("p", inp.robust_line)] if inp.robust_line else []
     out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
-    out += [("p", t) for t, _ in fact_texts(inp)]  # 규모·시기·요일 (규칙 문장)
+    out += [("p", t) for t, _ in rest_facts(inp)]  # 규모·시기·요일 (규칙 문장)
     if inp.regions and "fig_index" in pngs:  # 지역별 선의 높낮이를 지역의 크기로 읽지 않게
         out.append(("p", msg.TREND_REGIONS_SIZE_DOC))
     if "evidence" in nos:  # 효과 판정: 화면 «근거»처럼 그림과 «다르게 해 봐도 같은가»
@@ -812,6 +921,8 @@ def report_blocks(
         out.append(("h2", head["limits"]))
         out += [("bullet", line) for line in limitations]
     out.append(("h2", head["take"]))
+    if inp.ai_work:  # AI가 계획을 세우며 한 일 (AI를 쓰지 않은 보고서에는 없음)
+        out.append(("p", inp.ai_work))
     out.append(("p", explain_source_text(inp.explanation)))
     out.append(("p", msg.JUDGE_NO_AI))
     out.append(("p", f"출처: {src}"))

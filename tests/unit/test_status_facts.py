@@ -584,3 +584,12 @@ def test_센터_데이터_여러_지역도_요일은_값_없이_말로_적는다
     texts = fact_texts(inp)
     assert ("주말과 평일 비교: 애월읍 주말이 많음, 한림읍 비슷함.", []) in texts
     assert all(nums == [] for _, nums in texts)
+
+
+def test_통째로_없는_달이_있으면_달_비교_문장에_알린다():
+    """받지 못한 센터 파일이 있으면 있는 달끼리만 비교하는데, 그 사실이 문장에 없었음 (2026-11-17 확인)."""
+    pts = [(date(2025, m, 1), float(v)) for m, v in [(1, 5), (2, 9), (4, 3), (5, 6), (6, 7)]]  # 3월 없음
+    f = status_facts(_status(pts), "M", date(2025, 1, 1), date(2025, 6, 30))
+    assert f.gaps == 1
+    want = "2025년 2월이 가장 많았고 2025년 4월이 가장 적었습니다." + msg.FACT_PEAK_GAPS_DOC
+    assert fact_texts(_inp(f, "R", "원")) == [(want, [])]
