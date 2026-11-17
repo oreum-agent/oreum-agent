@@ -138,6 +138,7 @@ ASK_LOOP_STATS = "AI가 계획을 {revisions}번 고쳤고, 도구를 {tools}번
 FORM_TITLE = "입력 폼"
 FORM_METRIC = "무엇을 볼까요? (데이터와 지표)"
 FORM_WHERE = "어느 지역인가요? (읍면동, 최대 4곳)"
+FORM_TOO_MANY = "지역은 {max}곳까지 고를 수 있어요. 지금 {n}곳이에요. {over}곳을 빼 주세요."
 FORM_ISLAND = "제주 전체"
 FORM_WHEN = "**기간은?** 행사·사업 기간 (현황만 볼 때는 보고 싶은 기간)"
 FORM_START = "시작일"

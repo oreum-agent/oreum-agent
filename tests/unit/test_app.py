@@ -1087,6 +1087,46 @@ def test_AI가_없으면_추천을_누를_때_폼이_채워진다():
     assert "추석" in at.text_area(key="question").value
 
 
+def test_추천을_고른_뒤_폼을_바꾸면_제목은_질문_대신_실제_계획이다():
+    """«애월 추석 연휴»를 고르고 지역을 구좌읍으로 바꾸면, 제목은 «… 애월읍 방문객이 늘었나»인 채
+    구좌읍을 분석했음 (2026-11-17 사용자 제보). 폼을 바꾸지 않으면 질문이 그대로 제목."""
+    at = _start()
+    at.button(key="ex_애월 추석 연휴").click().run(timeout=30)
+    at.selectbox(key="f_one").set_value("구좌읍").run(timeout=30)
+    assert "애월읍" in at.text_area(key="question").value  # 질문 칸은 사용자의 것이라 건드리지 않음
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    d = at.session_state.draft
+    assert d.question == "(폼 입력)" and [t.emd_nm for t in d.targets] == ["구좌읍"]
+    shown = " ".join(m.value for m in at.markdown)
+    assert "«구좌읍 2024" in shown and "애월읍 방문객이 늘었나" not in shown
+
+    same = _start()
+    same.button(key="ex_애월 추석 연휴").click().run(timeout=30)
+    next(b for b in same.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert same.session_state.draft.question == msg.FORM_EXAMPLES["애월 추석 연휴"]
+
+
+def test_추천_뒤에_질문을_직접_고쳐_쓰면_그_질문이_제목이다():
+    at = _start()
+    at.button(key="ex_애월 추석 연휴").click().run(timeout=30)
+    at.selectbox(key="f_one").set_value("구좌읍").run(timeout=30)
+    at.text_area(key="question").set_value("구좌읍 추석 연휴 방문객").run(timeout=30)
+    next(b for b in at.button if b.label == msg.FORM_SUBMIT).click().run(timeout=30)
+    assert at.session_state.draft.question == "구좌읍 추석 연휴 방문객"
+
+
+def test_지역을_네_곳_넘게_고르면_고르는_자리에서_바로_알린다():
+    """전에는 «계획 확인»을 눌러야 «4곳까지»를 알았음 (2026-11-17 사용자 제보)."""
+    at = _start()
+    at.radio(key="f_kind").set_value("multi").run(timeout=30)
+    four = ["대정읍", "조천읍", "구좌읍", "한경면"]
+    at.multiselect(key="f_regions").set_value(four).run(timeout=30)
+    assert not [w for w in at.warning if "4곳까지" in w.value]
+    at.multiselect(key="f_regions").set_value([*four, "우도면", "일도1동"]).run(timeout=30)
+    assert msg.FORM_TOO_MANY.format(max=4, n=6, over=2) in [w.value for w in at.warning]
+    assert "You can only" not in " ".join(w.value for w in at.warning)  # 영어 안내가 아님
+
+
 def test_결과_화면은_보고서_전에도_재방문_코드와_뒤로_가기가_있다(tmp_path, monkeypatch):
     """재방문 코드는 보고서를 만들어야만 보였고, 결과에서 계획으로 돌아갈 길이 없었음 (C19·C20)."""
     monkeypatch.setattr("oreum.pipeline.RUNS_DIR", tmp_path)
