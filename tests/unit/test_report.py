@@ -107,11 +107,18 @@ def test_보고서_질문_줄_아래에_실제로_분석한_대상을_적는다(
     target = "대정읍, 읍면동 단위 내국인 유동인구 방문인구, 사건 기간 2025-11-20 ~ 2025-11-23"
     inp = _inp(monthly_status, question="들불축제 때 사람 얼마나 왔어요", summary=target, kind="status")
     blocks = report_blocks(inp, ["글"], {}, [], "출처")
-    assert blocks[1] == ("p", "질문: 들불축제 때 사람 얼마나 왔어요")
-    assert blocks[2] == ("p", f"실제로 분석한 대상: {target}")
-    # 질문이 없는 계획(폼·재방문 코드)은 한눈에 보기의 대상 줄만
+    # 질문이 제목이고, 바로 아래에 실제 대상 (2026-11-17: 제목이 늘 «오름 보고서»였음)
+    assert blocks[0] == ("h1", "들불축제 때 사람 얼마나 왔어요 (가상 데이터)")
+    assert blocks[1] == ("sub", f"실제로 분석한 대상: {target}")
+    # 질문이 없는 계획(폼·재방문 코드)은 지역과 지표가 제목이고, 대상은 분석 개요 표의 대상 줄에만
     inp = _inp(monthly_status, question="(폼 입력)", summary=target, kind="status")
-    assert not any(k == "p" and "실제로 분석한 대상" in str(v) for k, v in report_blocks(inp, [], {}, [], ""))
+    plain = report_blocks(inp, [], {}, [], "")
+    assert (
+        plain[0][0] == "h1"
+        and plain[0][1].startswith("대정읍 ")
+        and plain[0][1].endswith("현황 (가상 데이터)")
+    )
+    assert not any(k in ("p", "sub") and "실제로 분석한 대상" in str(v) for k, v in plain)
 
 
 def test_묶음_A는_지수_그림과_증감률_표_보고서를_쓴다(monthly_status, tmp_path):
@@ -231,20 +238,22 @@ def test_보고서에_분석_한_줄과_화면과_같은_한계가_들어간다(
     )
     doc = Document(tmp_path / "r_test/report.docx")
     text = "\n".join(p.text for p in doc.paragraphs)
-    # 분석 한 줄은 «한눈에 보기» 표의 대상 줄에 (2026-11-15: 화면과 같은 순서로)
-    glance = {r.cells[0].text: r.cells[1].text for r in doc.tables[0].rows}
-    assert "질문: (폼 입력)" not in text and glance[msg.GLANCE_TARGET] == "대정읍 …"
+    # 분석 한 줄은 «분석 개요» 표의 대상 줄에, 결과·주의는 «핵심 요약» 상자에 (2026-11-17 짜임을 다듬음)
+    glance = _docx_glance(tmp_path / "r_test/report.docx")
+    assert "(폼 입력)" not in text and glance[msg.GLANCE_TARGET] == "대정읍 …"
     # 현황도 화면처럼 방법 줄이 있음 (2026-11-16: 화면과 보고서의 줄이 달랐음)
-    assert list(glance) == [msg.GLANCE_TARGET, msg.GLANCE_HOW, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]
+    assert list(glance) == [
+        msg.GLANCE_TARGET, msg.GLANCE_HOW, msg.REPORT_ROW_DATA, msg.REPORT_ROW_CODE,
+        msg.GLANCE_RESULT, msg.GLANCE_CAUTION,
+    ]  # fmt: skip
     assert glance[msg.GLANCE_HOW] == msg.KIND_TEXT_DOC["status"]
     assert glance[msg.GLANCE_CAUTION] == (  # 문서는 합니다체. 가상 데이터라는 말이 맨 앞
         f"{msg.GLANCE_SYNTHETIC_DOC} {msg.GLANCE_NO_CAUTION_DOC}{msg.GLANCE_LIMITS_BELOW_DOC}"
     )
     heads = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
     # 현황은 화면처럼 «근거» 구획 없이 그림을 «결과» 안에 (2026-11-16: 화면 «02 한계», 보고서 «03 한계»였음)
-    want = [msg.GLANCE_TITLE, msg.SECTION_RESULT, msg.SECTION_LIMITS, msg.SECTION_TAKE_DOC]
-    assert [h.split(" ", 1)[-1] if h[:2].isdigit() else h for h in heads] == want
-    assert [h[:2] for h in heads[1:]] == ["01", "02", "03"]
+    want = [msg.REPORT_SECTIONS[k] for k in ("overview", "result", "limits", "take")]
+    assert heads == [msg.REPORT_SECTION.format(no=no, name=name) for no, name in enumerate(want, 1)]
     assert msg.LIMIT_POP_ESTIMATE in text and "2023-12-19부터라" in text
     assert res.gate.passed
     assert limits_for("center:1-19", "status") == []
@@ -346,7 +355,7 @@ def test_PDF는_긴_글을_줄_너비에_맞춰_끊고_쪽을_넘긴다():
     for fig in figs:  # 어느 글자도 위아래 여백 밖으로 나가지 않음
         ys = [t.get_position()[1] * pdf.PAGE_H for t in fig.texts]
         assert min(ys) >= 30 and max(ys) <= pdf.PAGE_H - pdf.MARGIN_TOP + 1
-    assert figs[0].texts[-1].get_text() == f"1 / {len(figs)}"
+    assert figs[0].texts[-1].get_text() == f"- 1 / {len(figs)} -"
 
 
 def test_그림은_글꼴_힌팅을_끄고_그린다():
@@ -379,7 +388,16 @@ def _docx_text(path) -> str:
 
 
 def _docx_glance(path) -> dict[str, str]:
-    return {r.cells[0].text: r.cells[1].text for r in Document(path).tables[0].rows}
+    """«분석 개요» 표의 줄(대상·방법 …)과 «핵심 요약» 상자의 결과·주의 줄."""
+    from oreum.report import messages as msg
+
+    doc = Document(path)
+    rows = {r.cells[0].text: r.cells[1].text for r in doc.tables[0].rows}
+    texts = [p.text for p in doc.paragraphs]
+    at = texts.index(msg.REPORT_SUMMARY)
+    for label, mark in ((msg.GLANCE_RESULT, "① "), (msg.GLANCE_CAUTION, "② ")):
+        rows[label] = next(t for t in texts[at + 1 : at + 4] if t.startswith(mark))[len(mark) :]
+    return rows
 
 
 def _docx_heads(path) -> list[str]:
@@ -515,14 +533,14 @@ def test_보고서의_구획_번호와_한눈에_보기는_화면과_같다(run,
     assert finish(a, R, runs_dir=tmp_path, run_id="x")[0].written
     path = tmp_path / "x/report.docx"
     nos = _screen()._sections(a)
-    names = {"result": msg.SECTION_RESULT, "evidence": msg.SECTION_EVIDENCE, "limits": msg.SECTION_LIMITS}
-    want = [msg.SECTION_LABEL.format(no=no, name=names[key]) for key, no in nos.items() if key != "take"]
-    want.append(msg.SECTION_LABEL.format(no=nos["take"], name=msg.SECTION_TAKE_DOC))  # 마지막 이름만 다름
-    assert _docx_heads(path) == [msg.GLANCE_TITLE, *want]
+    # 문서는 «분석 개요»가 1번이라 화면보다 번호가 하나씩 크고, 이름은 문서답게 (2026-11-17).
+    # 구획의 종류와 순서(결과 → 근거 → 한계 → 마지막)는 화면과 같음
+    want = [msg.REPORT_SECTION.format(no=no + 1, name=msg.REPORT_SECTIONS[key]) for key, no in nos.items()]
+    assert _docx_heads(path) == [msg.REPORT_SECTION.format(no=1, name=msg.REPORT_SECTIONS["overview"]), *want]
     screen = {label: text for label, text, _ in _screen().glance_rows(a)}
     paper = _docx_glance(path)
     labels = [msg.GLANCE_TARGET, msg.GLANCE_HOW, msg.GLANCE_RESULT, msg.GLANCE_CAUTION]
-    assert list(paper) == list(screen) == labels
+    assert list(screen) == labels and [k for k in paper if k in labels] == labels  # 문서에는 데이터·코드 줄도
     assert paper[msg.GLANCE_TARGET] == screen[msg.GLANCE_TARGET]  # 같은 꼴
     kind = a.plan.kind
     assert screen[msg.GLANCE_HOW].startswith(msg.KIND_TEXT[kind])
@@ -545,13 +563,19 @@ def test_현황_보고서는_화면처럼_그림을_결과_안에_둔다(monthly
     blocks = report_blocks(inp, ["글"], {"fig_index": PNG}, ["한계 한 줄"], "출처")
     marks = [(k, v) for k, v in blocks if k in ("h2", "img")]
     at = [k for k, _ in marks].index("img")
-    assert marks[at - 1] == ("h2", msg.SECTION_LABEL.format(no=1, name=msg.SECTION_RESULT))
+    assert marks[at - 1] == ("h2", msg.REPORT_SECTION.format(no=2, name=msg.REPORT_SECTIONS["result"]))
     heads = [v for k, v in blocks if k == "h2"]
-    assert not any(msg.SECTION_EVIDENCE in h for h in heads)
+    assert not any(msg.REPORT_SECTIONS["evidence"] in h for h in heads)
     assert heads[-2:] == [
-        msg.SECTION_LABEL.format(no=2, name=msg.SECTION_LIMITS),
-        msg.SECTION_LABEL.format(no=3, name=msg.SECTION_TAKE_DOC),
+        msg.REPORT_SECTION.format(no=3, name=msg.REPORT_SECTIONS["limits"]),
+        msg.REPORT_SECTION.format(no=4, name=msg.REPORT_SECTIONS["take"]),
     ]
+    # 그림 바로 아래에 번호 붙은 제목
+    kinds = [k for k, _ in blocks]
+    assert blocks[kinds.index("img") + 1] == (
+        "cap",
+        msg.REPORT_FIG.format(n=1, title=msg.FILE_KIND["fig_index"]),
+    )
 
 
 def test_한계가_없으면_한계_구획도_한계는_아래에_있다는_말도_없다(monthly_status):
@@ -562,11 +586,11 @@ def test_한계가_없으면_한계_구획도_한계는_아래에_있다는_말�
     blocks = report_blocks(_inp(monthly_status, kind="status", synthetic=False), ["글"], {}, [], "출처")
     heads = [v for k, v in blocks if k == "h2"]
     assert heads[1:] == [
-        msg.SECTION_LABEL.format(no=1, name=msg.SECTION_RESULT),
-        msg.SECTION_LABEL.format(no=2, name=msg.SECTION_TAKE_DOC),
+        msg.REPORT_SECTION.format(no=2, name=msg.REPORT_SECTIONS["result"]),
+        msg.REPORT_SECTION.format(no=3, name=msg.REPORT_SECTIONS["take"]),
     ]
-    rows = dict(next(v for k, v in blocks if k == "rows"))
-    assert rows[msg.GLANCE_CAUTION] == msg.GLANCE_NO_CAUTION_DOC
+    title, summary = next(v for k, v in blocks if k == "box")
+    assert title == msg.REPORT_SUMMARY and summary[-1] == msg.GLANCE_NO_CAUTION_DOC
     assert caution_line(None, limits=False) == msg.GLANCE_NO_CAUTION
     assert caution_line(None) == msg.GLANCE_NO_CAUTION + msg.GLANCE_LIMITS_BELOW
 

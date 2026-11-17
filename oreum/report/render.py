@@ -15,14 +15,16 @@ from datetime import date, datetime
 from pathlib import Path
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.oxml.ns import qn
-from docx.shared import Inches
+from docx.shared import Inches, Mm, Pt, RGBColor
 
 from oreum.analysis.facts import SMALL_RATIO, StatusFacts, dow_word, fmt_level
 from oreum.gate import run_gate
 from oreum.llm.explain import Explanation
 from oreum.report import figures
-from oreum.report.pdf import report_pdf
+from oreum.report import pdf as pdf_page
+from oreum.report.pdf import Frame, report_pdf
 from oreum.report.revisit import format_code
 from oreum.rules import Rules
 from oreum.schema.artifacts import (
@@ -35,6 +37,13 @@ from oreum.schema.artifacts import (
 )
 from oreum.schema.common import Bundle, Grade
 from oreum.schema.results import AnomalyResult, EffectResult, IndexPoint, RegionStatus, StatusResult
+
+# 보고서 문서의 색 (PDF와 같게: oreum/report/pdf.py)과 «데이터 제공» 자리의 로고
+ACCENT_HEX = figures.ACCENT.lstrip("#").upper()
+ACCENT_RGB = RGBColor.from_string(ACCENT_HEX)
+GREY_RGB = RGBColor.from_string(pdf_page.FOOT.lstrip("#"))
+BOX_HEX, ROW_HEX = pdf_page.BOX_BG.lstrip("#"), pdf_page.ROW_BG.lstrip("#")
+LOGO_PATH = Path(__file__).with_name("assets") / "datahub_logo.png"
 
 VERDICT_KO = {"strong": "근거 강함", "weak": "근거 약함", "none": "근거 없음", "undecidable": "판단 불가"}
 REASON_KO = {
@@ -895,22 +904,62 @@ def _korean_fonts(doc) -> None:
             fonts.attrib.pop(qn(attr), None)  # 테마 글꼴이 지정 글꼴보다 앞서므로 지움
 
 
-def report_blocks(
-    inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
-) -> list[tuple[str, object]]:
-    """보고서 내용을 차례대로: ("h1"|"h2"|"p"|"bullet", 글), ("img", png), ("rows", [(라벨, 글)]).
-    rows는 «한눈에 보기»: docx는 2열 표로, PDF는 «라벨: 글» 줄로 그립니다.
+def report_title(inp: ReportInput) -> str:
+    """보고서 제목: 사용자가 적은 질문. 질문 없이 온 계획(폼·재방문 코드)은 지역과 지표.
 
-    docx와 PDF가 같은 블록을 써서 두 파일의 내용이 어긋나지 않습니다 (2026-11-16 PDF를 더하며 나눔).
+    전에는 제목이 늘 «오름 보고서»라 첫 줄에서 무엇을 분석한 문서인지 알 수 없었음 (2026-11-17 사용자).
     """
     from oreum.report import messages as msg
 
-    out: list[tuple[str, object]] = [("h1", "오름 보고서" + (" (가상 데이터)" if inp.synthetic else ""))]
-    if not inp.question.startswith("("):  # «(폼 입력)»·«(재방문 코드로 불러온 계획)»은 질문이 아님
-        out.append(("p", f"질문: {inp.question}"))
-        if inp.summary:  # 되묻기에서 주제가 바뀌면 질문과 다른 것을 분석함: 제목 아래에 늘 실제 대상
-            out.append(("p", msg.REPORT_TARGET_DOC.format(target=inp.summary)))
-    # 화면과 같은 순서·같은 번호로: 한눈에 보기 → 결과 → 근거 → 한계 → 출처 (2026-11-15, 번호는 2026-11-16)
+    if not inp.question.startswith("("):
+        title = inp.question
+    else:
+        # 대상 한 줄(«지역, 데이터 이름 지표, 기간»)에서 지역과 지표만: 데이터 이름까지 넣으면 제목이 두 줄
+        parts = [p.strip() for p in (inp.summary or "").split(",") if p.strip()]
+        if len(parts) > 1:
+            parts[1] = parts[1].removeprefix(inp.dataset_name).strip() or parts[1]
+            parts = [*parts[:2], msg.REPORT_TITLE_KIND.get(inp.kind or "", msg.REPORT_TITLE_EFFECT)]
+        title = " ".join(parts[:3]) or msg.REPORT_KICKER
+    return title + (" (가상 데이터)" if inp.synthetic else "")
+
+
+def doc_sections(effect: bool, limits: bool) -> dict[str, int]:
+    """보고서 문서의 구획 번호: 분석 개요 → 분석 결과 → (근거 자료) → (유의할 점) → 출처와 분석 방법.
+
+    화면의 번호(section_numbers)와는 따로 갑니다: 문서는 «분석 개요»가 1번이고 이름도 문서답게 다릅니다.
+    """
+    keys = ["overview", "result", *(["evidence"] if effect else []), *(["limits"] if limits else []), "take"]
+    return {key: no for no, key in enumerate(keys, 1)}
+
+
+def report_frame(inp: ReportInput, src: str) -> Frame:
+    """쪽마다 되풀이되는 머리띠·바닥글. 로고는 허브 데이터일 때만 «데이터 제공» 자리에 (발행 기관이 아님)."""
+    from oreum.report import messages as msg
+
+    who = src.split(",")[0].strip()
+    logo = LOGO_PATH.read_bytes() if who == msg.REPORT_HUB and LOGO_PATH.exists() else None
+    foot = msg.REPORT_FOOT.format(code=format_code(inp.revisit_code), run=inp.run_id)
+    return Frame(
+        kicker=msg.REPORT_KICKER, provider=msg.REPORT_PROVIDER.format(who=who), logo=logo, footer=foot
+    )
+
+
+def report_blocks(
+    inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
+) -> list[tuple[str, object]]:
+    """보고서 내용을 차례대로: ("h1"|"h2"|"sub"|"p"|"bullet"|"cap"|"src", 글), ("img", png),
+    ("rows", [(라벨, 글)]), ("box", (제목, [줄])).
+
+    docx와 PDF가 같은 블록을 써서 두 파일의 내용이 어긋나지 않습니다 (2026-11-16 PDF를 더하며 나눔).
+    짜임 (2026-11-17, 공공기관 분석 보고서의 관행을 따름): 제목 → 핵심 요약 상자 → 1. 분석 개요(표) →
+    2. 분석 결과(문장, 번호 붙은 그림·표와 «자료:» 줄) → 유의할 점 → 출처와 분석 방법.
+    """
+    from oreum.report import messages as msg
+
+    out: list[tuple[str, object]] = [("h1", report_title(inp))]
+    if not inp.question.startswith("(") and inp.summary:
+        # 되묻기에서 주제가 바뀌면 질문과 다른 것을 분석함: 제목 아래에 늘 실제 대상
+        out.append(("sub", msg.REPORT_TARGET_DOC.format(target=inp.summary)))
     lines = glance_lines(
         target=inp.summary,
         kind=inp.kind,
@@ -929,31 +978,47 @@ def report_blocks(
         grade=inp.grade,
         sum_ok=inp.sum_ok,
     )
-    out += [("h2", msg.GLANCE_TITLE), ("rows", [(label, text) for label, text, _ in lines])]
-    nos = section_numbers(inp.effect is not None, bool(limitations))
-    titles = {
-        "result": msg.SECTION_RESULT,
-        "evidence": msg.SECTION_EVIDENCE,
-        "limits": msg.SECTION_LIMITS,
-        "take": msg.SECTION_TAKE_DOC,
-    }
-    head = {key: msg.SECTION_LABEL.format(no=no, name=titles[key]) for key, no in nos.items()}
+    row = {label: text for label, text, _ in lines}
+    # 핵심 요약: 결론과 주의할 점 (한눈에 보기의 «결과»·«주의» 줄), 효과 판정이면 다르게 해 봐도 같은지
+    summary = [row[k] for k in (msg.GLANCE_RESULT, msg.GLANCE_CAUTION) if row.get(k)]
+    if inp.robust_line:
+        summary.append(inp.robust_line)
+    out.append(("box", (msg.REPORT_SUMMARY, summary)))
+    nos = doc_sections(inp.effect is not None, bool(limitations))
+    head = {key: msg.REPORT_SECTION.format(no=no, name=msg.REPORT_SECTIONS[key]) for key, no in nos.items()}
+    overview = [
+        (label, text) for label, text, _ in lines if label not in (msg.GLANCE_RESULT, msg.GLANCE_CAUTION)
+    ]
+    overview += [(msg.REPORT_ROW_DATA, src), (msg.REPORT_ROW_CODE, format_code(inp.revisit_code))]
+    out += [("h2", head["overview"]), ("rows", overview)]
+
     order = ("fig_placebo", "fig_index", "fig_level", "tbl_yoy", "tbl_regions", "tbl_month", "tbl_dow")
     first = (
         FOCUS_FIRST.get(inp.focus, ()) if inp.kind == "status" else ()
     )  # 초점의 표·그림을 추이 그림 바로 뒤에
     order = ("fig_placebo", "fig_index", *first, *(k for k in order[2:] if k not in first))
-    # 나눈 표(tbl_month_2 …)는 첫 장 바로 뒤에
-    figs = [("img", pngs[k]) for name in order for k in pngs if k == name or k.startswith(f"{name}_")]
+    # 나눈 표(tbl_month_2 …)는 첫 장 바로 뒤에. 그림·표마다 번호 붙은 제목과 출처 줄
+    figs: list[tuple[str, object]] = []
+    count = {"fig": 0, "tbl": 0}
+    for name in order:
+        for k in pngs:
+            if k != name and not k.startswith(f"{name}_"):
+                continue
+            kind = "tbl" if k.startswith("tbl_") else "fig"
+            count[kind] += 1
+            label = (msg.REPORT_TBL if kind == "tbl" else msg.REPORT_FIG).format(
+                n=count[kind], title=msg.FILE_KIND.get(k, k)
+            )
+            figs += [("img", pngs[k]), ("cap", label)]  # 출처는 그림 안에 이미 적혀 있음
     robust = [("p", inp.robust_line)] if inp.robust_line else []
     out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
     out += [("p", t) for t, _ in rest_facts(inp)]  # 규모·시기·요일 (규칙 문장)
     if inp.regions and "fig_index" in pngs:  # 지역별 선의 높낮이를 지역의 크기로 읽지 않게
         out.append(("p", msg.TREND_REGIONS_SIZE_DOC))
-    if "evidence" in nos:  # 효과 판정: 화면 «근거»처럼 그림과 «다르게 해 봐도 같은가»
+    if "evidence" in nos:  # 효과 판정: 그림과 «다르게 해 봐도 같은가»는 «근거 자료» 구획에
         out += [("h2", head["evidence"]), *robust, *figs]
-    else:  # 현황·제주 전체: 화면처럼 «근거» 구획 없이 그림을 «결과» 안에
+    else:  # 현황·제주 전체: 그림을 «분석 결과» 안에
         out += [*robust, *figs]
     if "limits" in nos:
         out.append(("h2", head["limits"]))
@@ -968,23 +1033,124 @@ def report_blocks(
     return out
 
 
+def _shade(par, fill: str, left: str | None = None) -> None:
+    """문단 바탕색 (과 왼쪽 굵은 줄). python-docx에 없는 서식이라 XML을 직접 넣습니다."""
+    ppr = par._p.get_or_add_pPr()
+    if left:
+        bdr = ppr.makeelement(qn("w:pBdr"), {})
+        bdr.append(bdr.makeelement(qn("w:left"), {qn("w:val"): "single", qn("w:sz"): "18", qn("w:space"): "6",
+                                                  qn("w:color"): left}))  # fmt: skip
+        ppr.append(bdr)
+    ppr.append(
+        ppr.makeelement(qn("w:shd"), {qn("w:val"): "clear", qn("w:color"): "auto", qn("w:fill"): fill})
+    )
+
+
+# w:pPr 안에서 w:pBdr보다 앞에 와야 하는 것들 (순서가 틀리면 Word가 «읽을 수 없는 내용»이라며 고치려 듦)
+_BEFORE_BORDER = ("pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
+                  "suppressLineNumbers")  # fmt: skip
+
+
+def _rule_below(par, color: str, size: str = "6") -> None:
+    ppr = par._p.get_or_add_pPr()
+    bdr = ppr.makeelement(qn("w:pBdr"), {})
+    bdr.append(bdr.makeelement(qn("w:bottom"), {qn("w:val"): "single", qn("w:sz"): size, qn("w:space"): "2",
+                                                qn("w:color"): color}))  # fmt: skip
+    at = sum(1 for el in ppr if el.tag.split("}")[1] in _BEFORE_BORDER)
+    ppr.insert(at, bdr)
+
+
+def _field(par, code: str, size: float, color: RGBColor) -> None:
+    """쪽 번호 같은 필드 (PAGE, NUMPAGES)."""
+    run = par.add_run()
+    run.font.size, run.font.color.rgb = Pt(size), color
+    for kind, text in (("begin", None), (None, code), ("end", None)):
+        if kind:
+            run._r.append(run._r.makeelement(qn("w:fldChar"), {qn("w:fldCharType"): kind}))
+        else:
+            el = run._r.makeelement(qn("w:instrText"), {})
+            el.text = text
+            run._r.append(el)
+
+
+def _styled(par, text: str, size: float, color: RGBColor | None = None, bold: bool = False):
+    run = par.add_run(text)
+    run.font.size, run.bold = Pt(size), bold
+    if color is not None:
+        run.font.color.rgb = color
+    return run
+
+
+def _docx_frame(doc, frame: Frame) -> None:
+    """A4와 여백, 쪽마다 머리띠·바닥글 (PDF와 같은 자리). 전에는 Word 기본 양식(레터 용지)이라 PDF와
+    모양이 달랐음 (2026-11-17 사용자 제보)."""
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Mm(210), Mm(297)
+    sec.left_margin = sec.right_margin = Pt(pdf_page.MARGIN_X)
+    sec.top_margin, sec.bottom_margin = Pt(pdf_page.MARGIN_TOP), Pt(pdf_page.MARGIN_BOTTOM)
+    sec.header_distance, sec.footer_distance = Pt(28), Pt(28)
+    width = Pt(pdf_page.CONTENT_W)
+    head = sec.header.paragraphs[0]
+    head.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
+    _styled(head, frame.kicker, 9, ACCENT_RGB, bold=True)
+    _styled(head, "\t" + frame.provider + ("  " if frame.logo else ""), 8.5, GREY_RGB)
+    if frame.logo:
+        head.add_run().add_picture(io.BytesIO(frame.logo), height=Pt(pdf_page.LOGO_H))
+    _rule_below(head, ACCENT_HEX, "10")
+    foot = sec.footer.paragraphs[0]
+    foot.paragraph_format.tab_stops.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
+    _styled(foot, frame.footer + "\t- ", 8.5, GREY_RGB)
+    _field(foot, "PAGE", 8.5, GREY_RGB)
+    _styled(foot, " / ", 8.5, GREY_RGB)
+    _field(foot, "NUMPAGES", 8.5, GREY_RGB)
+    _styled(foot, " -", 8.5, GREY_RGB)
+
+
 def _docx(
     inp: ReportInput, texts: list[str], pngs: dict[str, bytes], limitations: list[str], src: str
 ) -> bytes:
     doc = Document()
     _korean_fonts(doc)
     doc.core_properties.created = datetime(2026, 1, 1)  # 같은 입력이면 같은 파일이 되도록 고정
+    doc.styles["Normal"].font.size = Pt(10.5)
+    _docx_frame(doc, report_frame(inp, src))
+    marks = "①②③④⑤⑥⑦⑧⑨"
     for kind, value in report_blocks(inp, texts, pngs, limitations, src):
         if kind == "img":
             doc.add_picture(io.BytesIO(value), width=Inches(6))
+            doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
         elif kind in ("h1", "h2"):
-            doc.add_heading(value, level=int(kind[1]))
+            par = doc.add_heading(value, level=int(kind[1]))
+            for run in par.runs:  # PDF와 같은 크기·색
+                run.font.size, run.font.color.rgb = Pt(18 if kind == "h1" else 13), ACCENT_RGB
+            if kind == "h2":
+                _rule_below(par, ACCENT_HEX)
+        elif kind == "sub":
+            _styled(doc.add_paragraph(), value, 10, GREY_RGB)
+        elif kind == "cap":
+            par = doc.add_paragraph()
+            par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            par.paragraph_format.space_after = Pt(0)
+            _styled(par, value, 9.5, bold=True)
+        elif kind == "src":
+            _styled(doc.add_paragraph(), value, 8.5, GREY_RGB)
+        elif kind == "box":
+            title, lines = value
+            rows = [(title, True), *[(f"{marks[i % len(marks)]} {s}", False) for i, s in enumerate(lines)]]
+            for i, (text, head) in enumerate(rows):
+                par = doc.add_paragraph()
+                _shade(par, BOX_HEX, ACCENT_HEX)  # 바탕·테두리를 먼저 (문단 서식의 순서: 테두리 → 간격)
+                par.paragraph_format.space_after = Pt(8 if i == len(rows) - 1 else 0)
+                _styled(par, text, 10.5, ACCENT_RGB if head else None, bold=head)
         elif kind == "rows":
             table = doc.add_table(rows=len(value), cols=2, style="Table Grid")
             for cells, (label, text) in zip(table.rows, value, strict=True):
-                cells.cells[0].width, cells.cells[1].width = Inches(0.8), Inches(5.2)
+                cells.cells[0].width, cells.cells[1].width = Inches(1.1), Inches(5.4)
                 cells.cells[0].text, cells.cells[1].text = label, text
                 cells.cells[0].paragraphs[0].runs[0].bold = True
+                tcpr = cells.cells[0]._tc.get_or_add_tcPr()
+                tcpr.append(tcpr.makeelement(qn("w:shd"), {qn("w:val"): "clear", qn("w:color"): "auto",
+                                                           qn("w:fill"): ROW_HEX}))  # fmt: skip
         else:
             doc.add_paragraph(value, style="List Bullet" if kind == "bullet" else None)
     buf = io.BytesIO()
@@ -1041,8 +1207,8 @@ def render_report(inp: ReportInput, rules: Rules, runs_dir: Path) -> RenderResul
     written.append(docx_path)
     # Word가 없는 PC에서도 열리게 같은 내용을 PDF로도 (센터 PC에 Word가 있는지 확인하지 못함, 2026-11-16)
     pdf_path = out / "report.pdf"
-    foot = f"오름 실행 {inp.run_id}"
-    pdf_path.write_bytes(report_pdf(report_blocks(inp, texts, pngs, limitations, src), foot))
+    frame = report_frame(inp, src)
+    pdf_path.write_bytes(report_pdf(report_blocks(inp, texts, pngs, limitations, src), frame))
     written.append(pdf_path)
     if inp.grade == "R":
         reason = out / "export_reason.txt"

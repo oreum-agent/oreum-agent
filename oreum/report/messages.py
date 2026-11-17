@@ -816,6 +816,27 @@ SECTION_LIMITS = "한계"
 SECTION_TAKE = "보고서와 반출"
 SECTION_TAKE_DOC = "출처와 재방문 코드"  # 보고서 문서의 마지막 구획
 SECTION_LABEL = "{no:02d} {name}"
+# 보고서 문서(Word·PDF)의 짜임 (2026-11-17): 화면과 같은 번호 대신 문서다운 구획 이름
+REPORT_KICKER = "오름 분석 보고서"
+REPORT_HUB = "제주데이터허브"
+REPORT_PROVIDER = "데이터 제공: {who}"
+REPORT_FOOT = "재방문 코드 {code}, 오름 실행 {run}"
+REPORT_TITLE_KIND = {"status": "현황", "islandwide": "예년 대비"}  # 질문 없이 온 계획의 제목 끝말
+REPORT_TITLE_EFFECT = "효과 분석"
+REPORT_SUMMARY = "핵심 요약"
+REPORT_SECTION = "{no}. {name}"
+REPORT_SECTIONS = {
+    "overview": "분석 개요",
+    "result": "분석 결과",
+    "evidence": "근거 자료",
+    "limits": "해석할 때 유의할 점",
+    "take": "출처와 분석 방법",
+}
+REPORT_ROW_DATA = "데이터"
+REPORT_ROW_CODE = "재방문 코드"
+REPORT_FIG = "[그림 {n}] {title}"
+REPORT_TBL = "[표 {n}] {title}"
+REPORT_SRC = "자료: {src}"
 CHIP_PLACEBO = "가짜 사건 {n}번과 비교"
 
 # 소개(랜딩) 화면: 화면을 열 때마다 묻기 앞에 한 번 (2026-11-15 사용자 요청). 사이드바 없이 한 화면으로
@@ -872,7 +893,8 @@ TAKE_INTRO = (
 )
 TAKE_REPORT = (
     "Word·PDF 보고서",
-    "한눈에 보기, 결과, 근거 그림, 한계가 한 문서에 들어 있어요. 같은 내용을 Word와 PDF 두 파일로 만들어요. "
+    "핵심 요약, 분석 개요, 결과와 근거 그림, 유의할 점이 한 문서에 들어 있어요. "
+    "같은 내용을 Word와 PDF 두 파일로 만들어요. "
     "사업계획서나 보고에 붙일 때 써요.",
 )
 TAKE_FIGURES = (
