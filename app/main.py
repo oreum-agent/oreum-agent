@@ -397,9 +397,12 @@ def sidebar() -> None:
                 st.success(msg.SETTING_HUB_QUOTA_DONE.format(n=ss.pop("quota_saved")))
             # 키 지우기 (담당자용): «기록 지우기»처럼 확인 뒤에만. 지울 키가 없으면 보이지 않음
             if lock in ("locked", "open") and st.checkbox(msg.LOCK_CHANGE, key="lock_change"):
-                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new", autocomplete=PW_AUTO)
-                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again", autocomplete=PW_AUTO)
-                st.button(msg.LOCK_CHANGE_GO, key="lock_change_go", on_click=_change_password)
+                # «암호 정하기»와 같은 꼴: 새 암호 두 칸과 단추를 한 양식으로 (둘째 칸에 치고 바로 눌러도
+                # 두 값이 함께 넘어감). 지금 암호는 위 «담당자 암호» 칸의 값을 그대로 씀
+                with st.form("lock_change_form", border=False):
+                    st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new", autocomplete=PW_AUTO)
+                    st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again", autocomplete=PW_AUTO)
+                    st.form_submit_button(msg.LOCK_CHANGE_GO, key="lock_change_go", on_click=_change_password)
                 st.caption(msg.LOCK_FORGOT)
             if n_keys := len(saved_keys()):
                 st.caption(msg.KEYS_REMOVE_NOTE)

@@ -2601,3 +2601,6 @@ def test_암호와_키_칸은_브라우저의_비밀번호_제안을_끄고_암�
     assert len(boxes) >= 6 and all("autocomplete=PW_AUTO" in b for b in boxes), boxes
     at = _start()
     assert at.sidebar.text_input(key="lock_new").form_id and at.sidebar.text_input(key="lock_again").form_id
+    # «암호 바꾸기»의 새 암호 칸도 같은 꼴 (암호를 정한 뒤 «암호 바꾸기»를 펼쳐야 나오는 칸이라 소스로 확인)
+    assert src.count("st.form(") >= 3 and 'st.form("lock_change_form"' in src
+    assert "st.form_submit_button(msg.LOCK_CHANGE_GO" in src
