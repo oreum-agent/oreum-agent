@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import logging
@@ -396,23 +397,27 @@ def _leave_card(run_dir: Path) -> None:
             st.rerun()
 
 
-def _robust_card(a) -> None:
-    """다르게 해 봐도 같은가 (고도화 6). 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기."""
+def _robust_card(a, stack: contextlib.ExitStack) -> None:
+    """다르게 해 봐도 같은가 (고도화 6). 비교 지역 하나씩 빼기·사건 기간 하루씩 바꾸기.
+
+    카드를 stack에 열어 둡니다: 부르는 쪽이 바로 아래 «자세히» 펼침을 같은 카드 안에 그려, 두 펼침이
+    카드 여백만큼 벌어지지 않게 (2026-11-17 사용자 제보).
+    """
     line = robust_text(a)
     if not line:
         return
-    with ui.card(msg.CARD_ROBUST):
-        st.write(line)
-        with st.expander(msg.ROBUST_DETAIL):
-            rows = [
-                {
-                    msg.ROBUST_COL_HOW: v.label,
-                    msg.ROBUST_COL_VERDICT: msg.VERDICT_SHORT.get(v.verdict, msg.ROBUST_NONE),
-                    msg.ROBUST_COL_EFFECT: "" if v.effect_pct is None else f"{v.effect_pct:+.1f}%",
-                }
-                for v in a.robust
-            ]
-            st.dataframe(rows, hide_index=True, width="stretch")
+    stack.enter_context(ui.card(msg.CARD_ROBUST))
+    st.write(line)
+    with st.expander(msg.ROBUST_DETAIL):
+        rows = [
+            {
+                msg.ROBUST_COL_HOW: v.label,
+                msg.ROBUST_COL_VERDICT: msg.VERDICT_SHORT.get(v.verdict, msg.ROBUST_NONE),
+                msg.ROBUST_COL_EFFECT: "" if v.effect_pct is None else f"{v.effect_pct:+.1f}%",
+            }
+            for v in a.robust
+        ]
+        st.dataframe(rows, hide_index=True, width="stretch")
 
 
 def _trend_note(a) -> str:
@@ -446,7 +451,7 @@ def _trend_card(a) -> None:
     if png := _trend_png(a):
         with ui.card(msg.CARD_TREND):
             st.image(png, width="stretch")
-            st.caption(msg.md(_trend_note(a)))
+            st.caption(msg.bullets(_trend_note(a)))
             st.caption(msg.TREND_NOTE_FILE)
 
 
@@ -596,7 +601,12 @@ def _verdict_card(effect, rules, a, nos: dict[str, int]) -> None:
                 lines.append(("warn", title["downgrade"], DOWNGRADE_KO[code]))
         lines += [("warn", title["limit"], line) for line in effect.limitations]
         ui.check_list(lines)
-    _robust_card(a)
+    with contextlib.ExitStack() as stack:
+        _robust_card(a, stack)
+        _detail(effect, rules)
+
+
+def _detail(effect, rules) -> None:
     with st.expander(msg.DETAIL):
         rows = []  # 항목 · 값 · 뜻 (통계 용어는 여기에만, 뜻을 옆에 붙임)
         if effect.effect_pct is not None:
@@ -664,7 +674,7 @@ def _fact_notes(a, facts) -> None:
     elif seen[0].gaps:
         notes.append(msg.FACT_NOTE_GAPS[seen[0].period].format(n=seen[0].gaps))
     if notes:
-        st.caption(msg.md(" ".join(notes)))
+        st.caption(msg.bullets(*notes))
 
 
 def _facts_block(a) -> None:
@@ -718,9 +728,11 @@ def _regions_card(a) -> None:
             )
             growth, pg = s.total_growth_pct, s.partial_growth
             if growth is None and pg is not None:
-                col.metric(msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), f"{pg.pct:+.1f}%")
+                col.metric(msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), msg.signed(pg.pct))
             else:
-                col.metric(msg.STATUS_GROWTH, msg.STATUS_REGION_NONE if growth is None else f"{growth:+.1f}%")
+                col.metric(
+                    msg.STATUS_GROWTH, msg.STATUS_REGION_NONE if growth is None else msg.signed(growth)
+                )
             if s.rank is not None:
                 col.metric(msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위")
             if growth is None:
@@ -730,9 +742,10 @@ def _regions_card(a) -> None:
             for label, value in fact_tiles(rf, unit_of(metric), a.grade, has_total(metric)):
                 col.caption(f"{label}: **{value}**")
         if rank := next((r.status.rank for r in a.regions if r.status.rank), None):
-            st.caption(msg.md(_rank_note(a, rank)))
+            st.caption(msg.bullets(_rank_note(a, rank)))
         if a.status.total_growth_pct is not None:
-            st.caption(msg.STATUS_REGIONS_SUM.format(n=len(a.regions), pct=a.status.total_growth_pct))
+            pct = msg.signed(a.status.total_growth_pct)
+            st.caption(msg.STATUS_REGIONS_SUM.format(n=len(a.regions), pct=pct))
         _fact_notes(a, a.region_facts)
 
 
@@ -745,10 +758,10 @@ def _status_card(a) -> list[str]:
     tiles = []
     if s is not None:
         if s.total_growth_pct is not None:
-            tiles.append(("전년 같은 기간 대비", f"{s.total_growth_pct:+.1f}%"))
+            tiles.append(("전년 같은 기간 대비", msg.signed(s.total_growth_pct)))
         elif s.partial_growth is not None:
             pg = s.partial_growth
-            tiles.append((msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), f"{pg.pct:+.1f}%"))
+            tiles.append((msg.STATUS_GROWTH_PARTIAL.format(n=pg.months), msg.signed(pg.pct)))
         if s.rank is not None:  # 센터 법정동 데이터는 41곳 (정방·천지동 제외)
             tiles.append((msg.STATUS_RANK.format(of=s.rank.of), f"{s.rank.value}위"))
     reason = [no_yoy_reason(a)] if s is not None and s.total_growth_pct is None else []
@@ -760,7 +773,7 @@ def _status_card(a) -> list[str]:
         for col, (label, value) in zip(st.columns(max(2, len(tiles))) if tiles else [], tiles, strict=False):
             col.metric(label, value)
         if s is not None and s.rank is not None:
-            st.caption(msg.md(_rank_note(a)))
+            st.caption(msg.bullets(_rank_note(a)))
         for line in reason:
             st.caption(line)
         _facts_block(a)
@@ -833,15 +846,15 @@ def result_view(rules) -> None:
     if "limits" in nos:  # 한계 줄이 없으면 빈 구획·빈 펼치기를 내지 않음. 줄은 보고서 «한계»와 같은 목록
         ui.section(nos["limits"], msg.SECTION_LIMITS)
         with st.expander(msg.CARD_LIMITS):
-            for line in limit_lines(a):
-                st.caption(msg.md(line))
+            st.caption(msg.bullets(*limit_lines(a), split=False))
 
     ui.section(nos["take"], msg.SECTION_TAKE)
     with ui.card(msg.CARD_REPORT):
         if ss.get("render") is None:  # 만든 뒤에는 아래 «만든 파일»이 실제 목록을 보여 줌
             take = [msg.TAKE_REPORT, msg.TAKE_FIGURES, *([msg.TAKE_REASON] if a.grade == "R" else [])]
             st.caption(msg.TAKE_INTRO)
-            ui.glance("", [(name, text, None) for name, text in [*take, msg.TAKE_CODE]], label_width="8rem")
+            rows = [(name, text, None) for name, text in [*take, msg.TAKE_CODE]]
+            ui.glance("", rows, label_width="8rem", by_sentence=True)
         choice = "A"
         if a.grade == "R":
             options = list(msg.BUNDLE_OPTIONS)

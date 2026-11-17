@@ -328,8 +328,8 @@ def sidebar() -> None:
             ss.pop("revisit_error")
         _past_runs()
         st.subheader(msg.SETTINGS)
-        st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.SETTING_SYNTHETIC_HELP)
-        st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.SETTING_NETWORK_HELP)
+        st.toggle(msg.SETTING_SYNTHETIC, key="synthetic", help=msg.lines(msg.SETTING_SYNTHETIC_HELP))
+        st.toggle(msg.SETTING_NETWORK, key="allow_network", help=msg.lines(msg.SETTING_NETWORK_HELP))
         keys = {p: (KEY_OF[p], label) for p, label in msg.SETTING_AI_KEYS.items()}
         keys["hub"] = ("JEJU_HUB_KEY", msg.SETTING_HUB_KEY)  # 센터가 자기 허브 키를 넣음
         with st.expander(msg.SETTING_KEYS):  # 키 칸 3개를 접어 둠 (센터 담당자가 처음 한 번 넣음)
@@ -390,7 +390,7 @@ def sidebar() -> None:
                 step=1000,
                 value=daily_quota("pop"),
                 key="hub_quota_pop",
-                help=msg.SETTING_HUB_QUOTA_HELP,
+                help=msg.lines(msg.SETTING_HUB_QUOTA_HELP),
                 on_change=_save_quota,
             )
             if ss.get("quota_saved"):

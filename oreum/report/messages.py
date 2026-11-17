@@ -23,6 +23,42 @@ _SENTENCE_END = re.compile(r"(?<=[.?!])\s+(?=\S)")
 LINE_BREAK = "  " + chr(10)  # 마크다운 줄바꿈 (줄 끝 공백 두 칸 + 줄바꿈)
 
 
+def sentences(text: str) -> list[str]:
+    """글을 문장으로 나눕니다 (숫자의 마침표·쉼표에서는 끊지 않음)."""
+    return [part for part in _SENTENCE_END.split(str(text).strip()) if part]
+
+
+def bullets(*texts: str, split: bool = True) -> str:
+    """풀이 글을 한 줄에 한 가지씩 (마크다운 글머리표). 그림·타일 아래의 풀이가 한 문단으로 붙어 읽기
+    힘들었음 (2026-11-17 사용자: 타일 풀이, 한계, 점 그림 풀이, 추이 그림 풀이가 모두 같은 꼴).
+
+    split=True는 문장마다 한 줄. False는 받은 글 하나가 한 줄이고 그 안의 문장만 줄을 바꿉니다 (한계).
+    """
+    out = []
+    for text in texts:
+        parts = [s for line in str(text).split(LINE_BREAK) for s in sentences(line)]
+        if split:
+            out += [f"- {md(s)}" for s in parts]
+        elif parts:
+            out.append("- " + (LINE_BREAK + "  ").join(md(s) for s in parts))
+    return chr(10).join(out)
+
+
+FLAT_PCT = 0.05  # 소수 첫째 자리로 0.0%가 되는 증감률: 0.0% 늘었다고 하지 않고 거의 같았다고 말함
+
+
+def way(pct: float) -> str:
+    """증감률의 방향 말 (pct% way습니다 꼴의 틀에 넣음). 0.0%면 차이로 거의 같았다고 말합니다."""
+    if abs(pct) < FLAT_PCT:
+        return "차이로 거의 같았"
+    return "늘었" if pct >= 0 else "줄었"
+
+
+def signed(pct: float) -> str:
+    """타일·표·한눈에 보기의 증감률. 전에는 변화가 없을 때도 더하기 부호가 붙어 나왔음 (2026-11-17 사용자)."""
+    return "0.0% (거의 같음)" if abs(pct) < FLAT_PCT else f"{pct:+.1f}%"
+
+
 def lines(text: str) -> str:
     """긴 안내를 문장마다 줄을 나눠 화면(마크다운)에 냅니다 («~»도 글자 그대로).
 
@@ -444,9 +480,9 @@ FACT_GROWTH_PARTIAL_DOC = (
     "보는 기간 {of}개 달 가운데 두 해 모두 자료가 있는 {n}개 달만 비교하면, "
     "전년 같은 달보다 {pct:.1f}% {way}습니다."
 )
-GLANCE_STATUS_PARTIAL = "전년 같은 달 대비 {pct:+.1f}% ({n}개 달만 비교)"
+GLANCE_STATUS_PARTIAL = "전년 같은 달 대비 {pct} ({n}개 달만 비교)"  # pct는 signed()
 REGION_TEXT_PARTIAL = " 자료가 있는 {n}개 달만 비교하면 전년 같은 달보다 {pct:.1f}% {way}습니다."
-FACT_GROWTH_PARTIAL_CELL = "{pct:+.1f}% ({n}개 달)"
+FACT_GROWTH_PARTIAL_CELL = "{pct} ({n}개 달)"
 # 효과 판정은 사건 앞 비교 기간부터 사건이 든 달까지만 읽음. 전년 대비는 그 조회 기간 전체로 내는데 그 전년은
 # 읽지 않아 늘 없음. 전에는 이때도 «내장 데이터에 전년 같은 기간이 없어»라고 해, 내장 데이터에 전년 같은 달이
 # 있는 사건(2025-10 등)에서 사실과 달랐음 (2026-11-16)
@@ -467,7 +503,9 @@ GATE_PASSED = "사전 점검을 통과했어요. 반출 승인은 센터가 해�
 GATE_BLOCKED = "반출 점검에 걸려 파일을 만들지 않았어요"
 FILES_SAVED = "저장한 곳: {path}"
 REVISIT_TITLE = "재방문 코드"
-REVISIT_NOTE = "다음에 이 코드를 넣으면 같은 계획이 다시 나와요."
+REVISIT_NOTE = (
+    "다음에 이 코드를 넣으면 같은 계획이 다시 나와요. 만든 보고서(Word·PDF)에도 같은 코드가 적혀 있어요."
+)
 REVISIT_FILTERS = (
     "재방문 코드에는 «일부만 보기» 조건이 담기지 않아요. 다시 올 때 계획 확인 화면에서 넣어 주세요: {items}"
 )
@@ -687,7 +725,7 @@ STRIP_NOTE_NONE = " 실제 사건만큼 크게 벌어진 가짜 사건은 없어
 STRIP_NOTE_SOME = " 실제 사건만큼 크게 벌어진 가짜 사건이 {m}개 있어요."
 # 가로 위치의 단위와 마우스 올리기 (2026-11-13: 점이 어느 지역인지, 가로축이 무엇인지 화면에 없었음)
 STRIP_NOTE_AXIS = " 가로 위치는 평소 흔들림의 몇 배로 벌어졌는지이고, 위아래 위치에는 뜻이 없어요."
-STRIP_NOTE_HOVER = " 점에 마우스를 올리면 어느 것인지와 숫자가 보여요."
+STRIP_NOTE_HOVER = "점에 마우스를 올리면 어느 지역(시기)인지와 숫자가 보여요."
 STRIP_TIP = "{who}: 비교 지역보다 {pct:+.1f}%, 평소 흔들림의 {z:+.1f}배"
 STRIP_TIP_REAL = "실제 사건 ({target})"
 STRIP_TIP_WHEN = "{start}에 시작했다고 친 경우"
@@ -732,7 +770,7 @@ GLANCE_HOW = "방법"
 GLANCE_RESULT = "결과"
 GLANCE_CAUTION = "주의"
 GLANCE_VERDICT = "{verdict}: {text}"
-GLANCE_STATUS_GROWTH = "전년 같은 기간 대비 {pct:+.1f}%"
+GLANCE_STATUS_GROWTH = "전년 같은 기간 대비 {pct}"
 GLANCE_STATUS_RANK = "{of}곳 중 {rank}위"
 # 네 줄은 oreum.report.render.glance_lines 한 곳에서 만들고, 화면은 해요체·보고서 문서는 _DOC의 합니다체를 씀.
 # 전에는 화면과 보고서가 따로 만들어 대상·방법·결과 줄이 서로 달랐음 (2026-11-16)
@@ -757,7 +795,7 @@ GLANCE_UNDECIDABLE_DOC = "이 데이터로는 판단할 수 없습니다."
 # 지역이 여럿인 현황: 결과 줄을 지역마다 «애월읍 전년 대비 +2.1%, 43곳 중 6위»로, 지역 사이는 « / ».
 # 전에는 지역을 더한 값 하나(«전년 같은 기간 대비 +1.3%»)만 나와 지역을 비교할 수 없었음
 GLANCE_REGION = "{emd} {numbers}"
-GLANCE_REGION_GROWTH = "전년 대비 {pct:+.1f}%"
+GLANCE_REGION_GROWTH = "전년 대비 {pct}"
 GLANCE_REGION_NO_GROWTH = "전년 대비 없음"
 GLANCE_REGION_SEP = " / "
 GLANCE_CAUTION_UNDECIDABLE = "판단할 수 없는 까닭: {why}"
@@ -844,7 +882,10 @@ TAKE_FIGURES = (
     "회의나 발표에서 한 장으로 보여 줄 때 써요.",
 )
 TAKE_REASON = ("반출 신청 문안", "센터에 반출을 신청할 때 파일마다 적을 사유를 미리 써 둔 글이에요.")
-TAKE_CODE = ("재방문 코드", "다음에 와서 같은 분석을 다시 할 때 넣는 코드예요. 이 화면 아래에 있어요.")
+TAKE_CODE = (
+    "재방문 코드",
+    "다음에 와서 같은 분석을 다시 할 때 넣는 코드예요. 이 화면 아래와 보고서에 적혀 있어요.",
+)
 CARD_EXPLAIN = "한마디로?"
 TILE_EFFECT_Q = "얼마나 달라졌나?"
 TILE_CHANCE_Q = "우연일 가능성은?"
@@ -857,9 +898,12 @@ FORM_WHERE_HINT = "읍면동을 고르세요"
 # 유동인구 값은 사람 수가 아님: 허브 설명에 단위가 없고, 내국인 거주인구를 제주 전체로 더하면 하루 약
 # 1,186만(제주 인구의 18배쯤), 허브 견본도 «성산읍 60대 여성 거주인구 18,964». 그래서 값에 «명»을 붙이지
 # 않음 (oreum.analysis.facts.UNITS, 2026-11-17)
+# 무엇을 센 값인지까지 (2026-11-17 사용자: «명»이 없으면 이 숫자는 무엇인가). 허브 명세에는 셈법이 없어
+# 값으로 확인한 사실만 적음: 거주인구를 제주 전체로 더하면 주민 수의 18배쯤 (docs/idea.md)
 LIMIT_POP_ESTIMATE = (
-    "유동인구는 사람 수를 직접 센 값이 아니라, 이동통신사의 통신 자료를 바탕으로 추정한 값입니다. "
-    "실제 인원보다 크게 나오므로 지역끼리, 시기끼리 많고 적음을 비교하는 데 써 주세요."
+    "유동인구는 사람 수를 직접 센 값이 아니라, 이동통신사가 통신 자료로 그 지역에 머문 양을 추정한 값입니다. "
+    "실제 인원의 여러 배로 나옵니다 (제주 전체의 거주인구 값은 주민 수의 약 18배). "
+    "«몇 명»으로 읽지 말고, 지역끼리 시기끼리 많고 적음을 비교하는 눈금으로 써 주세요."
 )
 LIMIT_CN_ONLY = "외국인 전체가 아니라, 중국 국적의 단기체류 방문자만 센 값입니다."
 LIMIT_FOREIGN_SHORT = (
@@ -891,7 +935,7 @@ STATUS_NO_YOY_GAP_DOC = (
 # 지역이 여럿인 현황: 카드에 지역마다 전년 대비와 순위를 나란히 (2026-11-16). 합친 값은 아래 한 줄로 남김
 STATUS_GROWTH = "전년 같은 기간 대비"
 STATUS_REGION_NONE = "없음"
-STATUS_REGIONS_SUM = "{n}곳을 합친 값으로는 전년 같은 기간 대비 {pct:+.1f}%예요."
+STATUS_REGIONS_SUM = "{n}곳을 합친 값으로는 전년 같은 기간 대비 {pct}예요."
 # 보고서 «결과»의 틀 문장 (지역마다 한 문장, 읍·면·동은 모두 받침으로 끝나 «은»). way는 «늘었»·«줄었»
 REGION_TEXT_BOTH = (
     "{emd}은 전년 같은 기간보다 {pct:.1f}% {way}고, 조회 기간 합계로 {of}곳 가운데 {rank}위입니다."
@@ -906,8 +950,11 @@ REGIONS_SUM_TEXT = "{n}곳을 합치면 전년 같은 기간보다 {pct:.1f}% {w
 # 문장은 보고서 «결과» 구획에 쓰는 합니다체이고, 화면은 타일로 보여 줍니다
 FACT_MONTH = "{y}년 {m}월"
 # 유동인구 값 뒤에 붙이는 말 (단위가 빈 글자인 지표: oreum.analysis.facts.UNITS)
-FACT_NOT_PEOPLE_DOC = " 사람 수가 아니라 통신 자료로 추정한 유동인구 값입니다."
-FACT_NOTE_NOT_PEOPLE = "합계와 평균은 사람 수가 아니라 통신 자료로 추정한 유동인구 값이에요."
+FACT_NOT_PEOPLE_DOC = " 사람 수가 아니라 통신 자료로 추정한 유동인구 값이며, 크기를 비교하는 눈금입니다."
+FACT_NOTE_NOT_PEOPLE = (
+    "합계와 평균은 사람 수가 아니라, 통신 자료로 그 지역에 머문 양을 추정한 유동인구 값이에요. "
+    "실제 인원의 여러 배로 나오니 «몇 명»이 아니라 다른 지역·다른 시기와 비교하는 눈금으로 봐 주세요."
+)
 FACT_SIZE_D_DOC = "조회 기간 합계는 {total}{unit}이고, 하루 평균 {mean}{unit}입니다."
 FACT_SIZE_M_DOC = "조회 기간 합계는 {total}{unit}이고, 한 달 평균 {mean}{unit}입니다."
 FACT_MEAN_D_DOC = "조회 기간의 하루 평균은 {mean}{unit}입니다."

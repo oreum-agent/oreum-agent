@@ -453,7 +453,9 @@ def test_공개_데이터_화면에_합계_평균_가장_많은_달_주말_배�
         (msg.FACT_TILE_DOW, f"{f.weekend_ratio:.2f}배"),
     ]
     notes = " ".join(c.value for c in at.caption)
-    assert msg.md(msg.FACT_NOTE_DOW) in notes and msg.FACT_NOTE_R not in notes
+    # 풀이는 문장마다 한 줄 (2026-11-17: 한 문단에 붙어 읽기 어려웠음)
+    assert all(f"- {msg.md(s)}" in notes for s in msg.sentences(msg.FACT_NOTE_DOW))
+    assert msg.sentences(msg.FACT_NOTE_R)[0] not in notes
     assert [e.label for e in at.expander if e.label in (msg.FACT_MONTHS_OPEN, msg.FACT_DOW_OPEN)] == [
         msg.FACT_MONTHS_OPEN, msg.FACT_DOW_OPEN,
     ]  # fmt: skip
@@ -462,7 +464,7 @@ def test_공개_데이터_화면에_합계_평균_가장_많은_달_주말_배�
 def test_센터_데이터_화면에는_값이_없고_까닭을_알린다(center_one):
     at = _screen(center_one)
     shown = " ".join([*(f"{m.label} {m.value}" for m in at.metric), *(c.value for c in at.caption)])
-    assert msg.FACT_TILE_PEAK in shown and msg.FACT_NOTE_R in shown
+    assert msg.FACT_TILE_PEAK in shown and all(s in shown for s in msg.sentences(msg.FACT_NOTE_R))
     assert msg.FACT_TILE_TOTAL not in [m.label for m in at.metric]
     assert not [n for n in _level_strings(center_one) if n in shown]
     assert msg.FACT_MONTHS_OPEN not in [e.label for e in at.expander]
@@ -598,3 +600,15 @@ def test_통째로_없는_달이_있으면_달_비교_문장에_알린다():
     assert f.gaps == 1
     want = "2025년 2월이 가장 많았고 2025년 4월이 가장 적었습니다." + msg.FACT_PEAK_GAPS_DOC
     assert fact_texts(_inp(f, "R", "원")) == [(want, [])]
+
+
+def test_풀이_글은_문장마다_한_줄이고_변화가_없는_증감률은_거의_같다고_말한다():
+    """타일 풀이·한계·그림 풀이가 한 문단에 붙어 읽기 어려웠고, 변화가 없으면 «+0.0%»,
+    «0.0% 늘었습니다»로 나왔음 (2026-11-17 사용자가 패키지 2.9를 시험하며 제보)."""
+    text = msg.bullets("가는 2024.11.28~12.1이에요. 나는 1.5배예요.", "다예요.")
+    assert text.split(chr(10)) == [r"- 가는 2024.11.28\~12.1이에요.", "- 나는 1.5배예요.", "- 다예요."]
+    kept = msg.bullets("한계 하나입니다. 둘째 문장입니다.", "한계 둘입니다.", split=False)
+    assert kept.count("- ") == 2 and "둘째 문장입니다." in kept.split(chr(10))[1]
+    assert msg.signed(0.04) == msg.signed(-0.04) == "0.0% (거의 같음)"
+    assert (msg.signed(0.06), msg.signed(-3.21)) == ("+0.1%", "-3.2%")
+    assert (msg.way(0.01), msg.way(2.0), msg.way(-2.0)) == ("차이로 거의 같았", "늘었", "줄었")

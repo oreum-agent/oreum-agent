@@ -217,7 +217,7 @@ def ask_view(rules) -> None:
                 ss.pop(k, None)
             st.rerun()
         # 영리 여부(R등급 반출 안내)는 AI 질문·입력 폼 어느 길에서도 여기서 정함
-        st.checkbox(msg.ASK_COMMERCIAL, key="commercial", help=msg.ASK_COMMERCIAL_HELP)
+        st.checkbox(msg.ASK_COMMERCIAL, key="commercial", help=msg.lines(msg.ASK_COMMERCIAL_HELP))
         # 단추는 질문 카드 안에 (카드 밖 아래에 따로 있어 한 묶음으로 보이지 않았음, 2026-11-15 사용자 제보).
         # 빈 칸이면 잠그지 않음: 글자를 치는 동안엔 값이 아직 안 넘어가 잠긴 버튼이 눌리지 않음
         go = ai and st.button(msg.ASK_BUTTON, type="primary", disabled=jobs.busy())
@@ -349,7 +349,7 @@ def form_view(rules, question: str) -> None:
     rain = False
     if ds.period == "D":  # 강수는 하루 단위 데이터만
         ss.setdefault("f_rain", rain_default(ds.period))  # AI 계획도 같은 함수로 켬 (oreum.plan.loop)
-        rain = st.checkbox(msg.FORM_RAIN, key="f_rain", help=msg.FORM_RAIN_HELP)
+        rain = st.checkbox(msg.FORM_RAIN, key="f_rain", help=msg.lines(msg.FORM_RAIN_HELP))
     if st.button(msg.FORM_SUBMIT, type="primary"):
         empty = [r for r in regions if kind == "staggered" and starts.get(r) is None]
         if empty:
@@ -492,7 +492,7 @@ def _focus_box(draft, check) -> None:
         options,
         format_func=msg.FOCUS_TEXT.get,
         key="focus_pick",
-        help=msg.REVIEW_FOCUS_HELP,
+        help=msg.lines(msg.REVIEW_FOCUS_HELP),
         placeholder=msg.FORM_PICK,  # 기본 자리 글은 영어 («Choose an option»)
     )
     loop = ss.get("loop")

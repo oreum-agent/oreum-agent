@@ -254,9 +254,9 @@ def region_numbers(r) -> str:
     s = r.status
     growth, pg = s.total_growth_pct, s.partial_growth
     if growth is not None:
-        parts = [msg.GLANCE_REGION_GROWTH.format(pct=growth)]
+        parts = [msg.GLANCE_REGION_GROWTH.format(pct=msg.signed(growth))]
     elif pg is not None:
-        parts = [msg.GLANCE_STATUS_PARTIAL.format(pct=pg.pct, n=pg.months)]
+        parts = [msg.GLANCE_STATUS_PARTIAL.format(pct=msg.signed(pg.pct), n=pg.months)]
     else:
         parts = [msg.GLANCE_REGION_NO_GROWTH]
     if s.rank is not None:
@@ -284,10 +284,10 @@ def _glance_result(
         return anomaly.wording
     parts = []
     if status is not None and status.total_growth_pct is not None:
-        parts.append(msg.GLANCE_STATUS_GROWTH.format(pct=status.total_growth_pct))
+        parts.append(msg.GLANCE_STATUS_GROWTH.format(pct=msg.signed(status.total_growth_pct)))
     elif status is not None and status.partial_growth is not None:
         pg = status.partial_growth
-        parts.append(msg.GLANCE_STATUS_PARTIAL.format(pct=pg.pct, n=pg.months))
+        parts.append(msg.GLANCE_STATUS_PARTIAL.format(pct=msg.signed(pg.pct), n=pg.months))
     if status is not None and status.rank is not None:
         parts.append(msg.GLANCE_STATUS_RANK.format(of=status.rank.of, rank=status.rank.value))
     numbers = ", ".join(parts)
@@ -405,9 +405,11 @@ def template_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
         out += _region_texts(inp)
     elif s is not None:
         if s.total_growth_pct is not None:
-            way = "늘었습니다" if s.total_growth_pct >= 0 else "줄었습니다"
+            from oreum.report import messages as msg
+
             pct = abs(s.total_growth_pct)
-            out.append((f"전년 같은 기간보다 {pct:.1f}% {way}.", [Number(value=pct, kind="growth")]))
+            text = f"전년 같은 기간보다 {pct:.1f}% {msg.way(s.total_growth_pct)}습니다."
+            out.append((text, [Number(value=pct, kind="growth")]))
         if s.rank is not None:
             nums = [Number(value=s.rank.value, kind="rank"), Number(value=s.rank.of, kind="scalar")]
             out.append((f"조회 기간 합계로 {s.rank.of}곳 가운데 {s.rank.value}위입니다.", nums))
@@ -424,8 +426,7 @@ def _region_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     """
     from oreum.report import messages as msg
 
-    def way(pct: float) -> str:
-        return "늘었" if pct >= 0 else "줄었"
+    way = msg.way
 
     each, nums = [], []
     for r in inp.regions:
@@ -551,7 +552,7 @@ def keyed_facts(inp: ReportInput) -> list[tuple[str, str, list[Number]]]:
     out: list[tuple[str, str, list[Number]]] = []
     pg = inp.status.partial_growth if inp.status is not None else None
     if pg is not None:  # «늘었나»의 답: 기간 전체는 못 내도 남은 달끼리 비교한 값
-        way = "늘었" if pg.pct >= 0 else "줄었"
+        way = msg.way(pg.pct)
         text = msg.FACT_GROWTH_PARTIAL_DOC.format(of=pg.of, n=pg.months, pct=abs(pg.pct), way=way)
         nums = [Number(value=pg.of, kind="scalar"), Number(value=pg.months, kind="scalar"),
                 Number(value=abs(pg.pct), kind="growth")]  # fmt: skip
@@ -725,13 +726,17 @@ def _fact_tables(inp: ReportInput, src: str) -> list[tuple[str, bytes, list[str]
         def row(name: str, status: StatusResult, ff: StatusFacts, total: float, mean: float) -> list[str]:
             growth, rank, ratio = status.total_growth_pct, status.rank, ff.weekend_ratio
             pg = status.partial_growth
-            some = none if pg is None else msg.FACT_GROWTH_PARTIAL_CELL.format(pct=pg.pct, n=pg.months)
+            some = (
+                none
+                if pg is None
+                else msg.FACT_GROWTH_PARTIAL_CELL.format(pct=msg.signed(pg.pct), n=pg.months)
+            )
             size = [*([fmt_level(total)] if inp.sum_ok else []), fmt_level(mean)]
             size = size if inp.unit is not None else []
             return [
                 name,
                 *size,
-                some if growth is None else f"{growth:+.1f}%",
+                some if growth is None else msg.signed(growth),
                 none if rank is None else msg.FACT_RANK_CELL.format(of=rank.of, rank=rank.value),
                 none if ff.peak is None else month_label(ff.peak.month),
                 none if ratio is None else msg.FACT_TILE_DOW_VALUE.format(ratio=ratio),
