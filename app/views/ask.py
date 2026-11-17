@@ -27,6 +27,7 @@ from oreum.plan.loop import PlanSession
 from oreum.plan.mask import mask_numbers
 from oreum.plan.notes import plan_notes
 from oreum.report import messages as msg
+from oreum.schema.common import MAX_TARGETS
 from oreum.schema.plan import DimFilter
 from oreum.spec import filter_columns, get_spec, load_spec, metric_label, series, series_name
 
@@ -109,6 +110,26 @@ def _use_example(label: str, text: str, fill: bool) -> None:
     ss.question = text
     if fill and label in PRESETS:
         _fill_form(*PRESETS[label])
+        ss.example = (label, text)  # 폼을 낼 때 이 사례에서 바뀌었는지 봄 (_changed_example)
+
+
+def _changed_example(question: str, ds, metric: str, kind: str, regions: list[str], start, end) -> bool:
+    """질문 칸은 추천 사례의 글 그대로인데 폼은 그 사례와 달라졌나.
+
+    AI 없이 폼으로 분석하면 질문 글을 보고서 제목으로만 쓰는데, «애월 추석 연휴»를 고른 뒤 지역을 구좌읍으로
+    바꾸면 제목은 «… 애월읍 방문객이 늘었나»인 채 구좌읍을 분석했음 (2026-11-17 사용자 제보).
+    이때는 질문 대신 실제 계획 한 줄을 제목으로 씁니다 (재방문 코드로 연 계획과 같은 꼴).
+    """
+    label, text = ss.get("example") or (None, None)
+    if label not in PRESETS or question.strip() != text:
+        return False
+    p_ds, p_metric, p_kind, p_regions, p_start, p_end = PRESETS[label]
+    same = (
+        p_ds in {d.id for d in series(ds.id)}
+        and (p_metric, p_kind, p_start, p_end) == (metric, kind, start, end)
+        and sorted(p_regions) == sorted(regions)
+    )
+    return not same
 
 
 def _after_loop(res) -> None:
@@ -264,6 +285,12 @@ def form_view(rules, question: str) -> None:
         regions = st.multiselect(
             msg.FORM_WHERE_BY_KIND[kind], names, key="f_regions", placeholder=msg.FORM_WHERE_HINT
         )
+        # 고르는 자리에서 바로 알림: 전에는 «계획 확인»을 눌러야 알았음 (2026-11-17 사용자 제보).
+        # 고를 때 막는 기능(max_selections)은 안내가 영어로 떠서 쓰지 않음
+        if len(regions) > MAX_TARGETS:
+            st.warning(
+                msg.FORM_TOO_MANY.format(max=MAX_TARGETS, n=len(regions), over=len(regions) - MAX_TARGETS)
+            )
 
     lo, hi = cov if cov else (None, None)
     st.write(msg.FORM_WHEN)
@@ -328,8 +355,11 @@ def form_view(rules, question: str) -> None:
         kept_ds, kept = ss.get("keep_filters") or ([], [])
         if kept and kept_ds == [ds.id]:
             form["filters"] = [f.model_dump() for f in kept]
+        title = question
+        if _changed_example(question, ds, metric, kind, regions, start, end):
+            title = ""  # 추천 사례의 질문인데 폼을 바꿨음: 제목은 질문 대신 실제 계획으로
         try:
-            draft = draft_from_form(form, question or "(폼 입력)")
+            draft = draft_from_form(form, title or "(폼 입력)")
         except FormError as e:
             st.error(str(e))
             return
