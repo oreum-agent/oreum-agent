@@ -111,14 +111,14 @@ def fmt_level(v: float) -> str:
 # «명»을 붙이거나, 천원 단위 금액에 «원»을 붙이는 일이 없게 (2026-11-17 검토). 명단에 없으면 값을 말하지 않음
 UNITS = {
     "pop_visit": "명", "pop_visit_cn": "명", "pop_visit_fs": "명",
-    "pop_resident": "명", "pop_worker": "명", "bus_users": "명",
+    "pop_resident": "명", "pop_resident_fl": "명", "pop_worker": "명", "bus_users": "명",
     "card_amt": "원", "pos_amt": "원", "amount": "원",
     "card_cnt": "건", "pos_cnt": "건", "cnt": "건",
     "card_user": "명", "pos_user": "명",
 }  # fmt: skip
 # 평균은 말해도 기간 합계는 뜻이 없는 지표: 날마다 그곳에 있는 사람 수(거주·근무인구)를 날 수만큼 더한 값,
 # 달마다 센 이용자 수를 더한 값(같은 사람을 여러 번 셈)
-NO_TOTAL = {"pop_resident", "pop_worker", "card_user", "pos_user"}
+NO_TOTAL = {"pop_resident", "pop_resident_fl", "pop_worker", "card_user", "pos_user"}
 
 
 def llm_facts(f: StatusFacts | None, unit: str | None, levels: bool, sum_ok: bool = True) -> dict | None:

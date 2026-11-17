@@ -116,7 +116,12 @@ def limits_for(dataset_id: str, kind: str) -> list[str]:
     from oreum.report import messages as msg
 
     # 허브 유동인구마다 «추정값» 한 줄 뒤에 붙는 한계: 누구를 센 값인지 헷갈리지 않게
-    who = {"hub:583": [], "hub:589": [msg.LIMIT_CN_ONLY], "hub:589-all": [msg.LIMIT_FOREIGN_SHORT]}
+    who = {
+        "hub:583": [],
+        "hub:589": [msg.LIMIT_CN_ONLY],
+        "hub:589-all": [msg.LIMIT_FOREIGN_SHORT],
+        "hub:590": [msg.LIMIT_FOREIGN_LONG],
+    }
     out = [msg.LIMIT_POP_ESTIMATE, *who[dataset_id]] if dataset_id in who else []
     if kind in EFFECT_KINDS:
         out += [msg.LIMIT_OTHER_EVENTS, msg.LIMIT_SPILLOVER]

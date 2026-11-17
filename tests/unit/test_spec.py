@@ -17,11 +17,11 @@ PLAN_CASES = [
 ]
 
 
-def test_명세_사전은_허브_5종과_센터_71종():
+def test_명세_사전은_허브_6종과_센터_71종():
     specs = load_spec()
     ids = [d.id for d in specs]
-    assert len(ids) == len(set(ids)) == 76
-    assert sum(i.startswith("hub:") for i in ids) == 5
+    assert len(ids) == len(set(ids)) == 77
+    assert sum(i.startswith("hub:") for i in ids) == 6
     assert sum(i.startswith("center:") for i in ids) == 71  # 데이터 목록 v12
 
 
@@ -62,7 +62,7 @@ def test_포스_계열은_조회_화면에서_확인한_끝_달이_있다():
     # 끝 달을 넣어도 명세의 순번은 그대로 (재방문 코드가 순번을 씀)
     ids = [d.id for d in load_spec()]
     assert ids.index("center:1-19") == 21 and ids[:3] == ["hub:583", "hub:613", "hub:612"]
-    assert ids.index("hub:589") == 74 and len(ids) == 76
+    assert ids.index("hub:589") == 74 and len(ids) == 77
 
 
 def test_제공처가_바뀐_유동인구_v01도_끝난_달이_있다():

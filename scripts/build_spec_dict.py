@@ -200,6 +200,34 @@ HUB_LATER = [
         ],
         "metrics": ["pop_visit_fs"],
     },
+    {
+        # 장기체류 외국인 가운데 거주인구만 내장 (oreum.data.bundle.FOREIGN, 2026-11-17). 근무·방문인구 칼럼은
+        # 적지 않음: 값 칼럼으로 적으면 내국인 지표(pop_worker·pop_visit)로 읽혀 폼에 없는 지표가 뜸
+        "id": "hub:590",
+        "name_ko": "읍면동 단위 외국인 장기체류 유동인구",
+        "provider": "제주데이터허브",
+        "period": "D",
+        "available_from": "2017-11",
+        "region_level": "emd",
+        "keywords": [
+            "외국인 주민",
+            "거주 외국인",
+            "외국인 거주",
+            "이주민",
+            "장기체류",
+            "유동인구",
+            "거주인구",
+            "내장",
+        ],
+        "columns": [
+            ("baseDate", "기준일자", "STRING", "date", "YYYYMMDD"),
+            ("nationality", "국가", "STRING", "dim", None),
+            ("city", "시군구", "STRING", "region_attr", None),
+            ("emd", "행정동", "STRING", "region", None),
+            ("resdPop", "장기체류 외국인 거주인구", "DOUBLE", "value", None),
+        ],
+        "metrics": ["pop_resident_fl"],
+    },
 ]
 
 

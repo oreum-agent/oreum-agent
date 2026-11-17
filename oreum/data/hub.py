@@ -62,6 +62,14 @@ DATASETS = {
         "params": {},
         "fields": ["baseDate", "nationality", "city", "emd", "visitPop"],
     },
+    # 읍면동 단위 외국인 장기체류 유동인구 (hub data/590), 국가를 고르지 않음 (국가 40여 종, 하루 약 10회).
+    # 한도가 하루 15,000회로 늘어 전체 기간을 받음 (2026-11-17). 내장에는 거주인구만 씀
+    "pop_fl": {
+        "id": "hub:590",
+        "api": "1aabbD515b0t9ataDD055551D5b0t1t1",
+        "params": {},
+        "fields": ["baseDate", "nationality", "city", "emd", "resdPop", "workPop", "visitPop"],
+    },
 }
 
 

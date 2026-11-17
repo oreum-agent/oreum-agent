@@ -41,6 +41,7 @@ METRIC_NAMES = {
 DATASET_METRICS = {
     "hub:589": {"visitPop": "pop_visit_cn"},
     "hub:589-all": {"visitPop": "pop_visit_fs"},
+    "hub:590": {"resdPop": "pop_resident_fl"},  # 장기체류 외국인 거주인구
 }
 
 # 필드별 가중치: 이름에 맞으면 가장 강하고, 설명문은 약하게.
