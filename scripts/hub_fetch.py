@@ -47,7 +47,17 @@ def main() -> None:
         action="store_true",
         help="허브가 못 내주는 날은 한 번만 다시 불러 보고 건너뜀 (파일을 만들지 않아 다음에 다시 시도)",
     )
+    p.add_argument(
+        "--quota",
+        type=int,
+        help="이 데이터의 승인된 하루 호출 한도. 설정 화면에는 내국인 유동인구 한도 칸만 있어, 외국인 자료는 "
+        "증량이 승인돼도 1,000회로 보고 950회에서 멈췄음 (2026-11-17). 이 실행에만 적용",
+    )
     a = p.parse_args()
+    if a.quota:
+        from oreum.data import hub
+
+        hub.DAILY_QUOTA = a.quota
 
     key = hub_key()
     if not key:

@@ -298,3 +298,18 @@ def test_검사가_헛걸리던_문장은_통과한다(q, effect, status, text):
 def test_직접_쓴_사실은_계속_막는다(q, effect, status, text, problem):
     payload = build_payload(q, effect, status)
     assert any(problem in p for p in raw_problems(text, payload, q, slots(payload)))
+
+
+def test_변화가_없는_전년_대비는_AI_문장에서도_거의_같았다고_말한다():
+    """규칙 문장은 «0.0% 차이로 거의 같았습니다»인데 AI 문장은 «0.0% 늘었습니다»일 수 있었음 (2026-11-18).
+    방향 빈칸의 값만 바꿈: AI에 보내는 글(빈칸 목록의 뜻)은 그대로."""
+    from oreum.llm import explain as ex
+
+    flat = ex.slots(
+        {"status": {"total_growth_pct": 0.02, "by_region": [{"emd_nm": "애월읍", "total_growth_pct": -0.04}]}}
+    )
+    assert flat["growth_direction"][0] == flat["growth_direction_a"][0] == "차이로 거의 같았"
+    text, _ = ex.fill("전년 같은 기간보다 {growth} {growth_direction}습니다.", flat)
+    assert text == "전년 같은 기간보다 0.0% 차이로 거의 같았습니다."
+    moved = ex.slots({"status": {"total_growth_pct": -3.2}})
+    assert moved["growth_direction"][0] == "줄었"

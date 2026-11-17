@@ -181,6 +181,8 @@ def chance_k(effect: dict) -> int | None:
 
 def slots(payload: dict) -> dict[str, tuple[str, list[Number]]]:
     """이번 결과로 쓸 수 있는 빈칸 → (채울 글자, 그 안의 숫자). 값이 없는 빈칸은 만들지 않습니다."""
+    from oreum.report.messages import way  # 문구 모듈은 여기서만 씀 (서로 불러오지 않게 함수 안에서)
+
     out: dict[str, tuple[str, list[Number]]] = {}
     e = payload.get("effect")
     if isinstance(e, dict):
@@ -215,7 +217,7 @@ def slots(payload: dict) -> dict[str, tuple[str, list[Number]]]:
         if s.get("total_growth_pct") is not None:
             g = s["total_growth_pct"]
             out["growth"] = (f"{abs(g):.1f}%", [Number(value=round(abs(g), 1), kind="growth")])
-            out["growth_direction"] = ("늘었" if g >= 0 else "줄었", [])
+            out["growth_direction"] = (way(g), [])  # 0.0%면 «차이로 거의 같았» (규칙 문장과 같은 말)
         if s.get("rank"):
             r = s["rank"]
             nums = [Number(value=r["value"], kind="rank"), Number(value=r["of"], kind="scalar")]
@@ -225,7 +227,7 @@ def slots(payload: dict) -> dict[str, tuple[str, list[Number]]]:
             if region.get("total_growth_pct") is not None:
                 g = region["total_growth_pct"]
                 out[f"growth_{suffix}"] = (f"{abs(g):.1f}%", [Number(value=round(abs(g), 1), kind="growth")])
-                out[f"growth_direction_{suffix}"] = ("늘었" if g >= 0 else "줄었", [])
+                out[f"growth_direction_{suffix}"] = (way(g), [])
             if region.get("rank"):
                 r = region["rank"]
                 nums = [Number(value=r["value"], kind="rank"), Number(value=r["of"], kind="scalar")]

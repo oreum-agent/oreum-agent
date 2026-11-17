@@ -763,3 +763,21 @@ def test_폼으로_넘기는_까닭마다_화면_문장이_있다():
         if code != "LLM_UNAVAILABLE":  # AI를 켜지 않은 것: 실패가 아님
             assert msg.plan_fail_text(code, seconds=60).strip(), code
             assert "입력 폼으로 이어가요" in msg.plan_fail_text(code, seconds=60)
+
+
+def test_달_범위와_분기는_날짜라_가리지_않는다():
+    """«7~8월», «3-5월», «1~2분기»의 앞 숫자가 [수치]로 가려져 AI가 «시작 달이 가려져 있다»며 되물었음
+    (2026-11-17 추천 문구를 실제 AI로 돌리다 확인). 달·분기가 아닌 숫자는 그대로 가림."""
+    from oreum.plan.mask import MASK, mask_numbers
+
+    for kept in (
+        "2026년 7~8월 추이",
+        "2025년 3-5월 한림읍",
+        "10~12월 방문객",
+        "2025년 1~2분기",
+        "2분기 매출",
+    ):
+        assert mask_numbers(kept) == kept
+    assert mask_numbers("3~5월에 2억 들인 사업") == f"3~5월에 {MASK} 들인 사업"
+    for hidden in ("예산 3~5억", "5분기", "3~5개월 동안", "13~14월"):
+        assert MASK in mask_numbers(hidden), hidden
