@@ -137,7 +137,7 @@ def test_명세의_지표와_이름_단위(name):
     assert ds.metrics == [metric] and ds.source == "hub" and ds.grade == "O" and analyzable(ds)
     assert metric_column(ds, metric) == bundle.FOREIGN[name].src
     assert metric_label(dataset, metric) == label
-    assert unit_of(metric) == "명"
+    assert unit_of(metric) == ""  # 값은 말하되 «명»을 붙이지 않음
     # 중국인·내국인 데이터의 지표는 그대로
     assert metric_label("hub:589", "pop_visit_cn") == "중국인 방문인구"
     assert metric_label("hub:583", "pop_visit") == "방문인구"
@@ -265,3 +265,112 @@ def test_국가를_합친_묶음이_없는_PC에서는_머리말이_전처럼_�
     monkeypatch.setattr(bundle, "coverage", without_fs)
     lines = "\n".join(loop.cn_lines())
     assert "hub:589-all" not in lines and "ask_user로 묻습니다: 중국인만 바로 보기(hub:589)" in lines
+
+
+# ---------------------------------------------------------------- 2026-11-17 저녁에 고친 네 가지
+
+
+def test_빈_달이_낀_기간은_자료가_있는_달끼리_비교한_전년_대비를_낸다():
+    """2025-04~05가 비어, 그 달이 낀 기간(올해든 전년이든)은 전년 대비가 통째로 없었음."""
+    d, c = checked("pop_fs", "status", "2026-01-01", "2026-06-30")
+    a = pipeline.analyze(d, c, default_rules())
+    s = a.status
+    assert s.total_growth_pct is None and s.partial_growth is not None
+    assert (s.partial_growth.months, s.partial_growth.of) == (4, 6)  # 1~3월, 6월
+    # 손으로 다시 계산: 두 해 모두 자료가 있는 달의 합끼리
+    panel = bundle.load_pop("pop_visit_fs")
+    one = panel[panel["emd_nm"] == "성산읍"].set_index("date")["value"]
+
+    def months_sum(year: int) -> float:
+        return sum(
+            one[date(year, m, 1) : date(year, m, 28 if m == 2 else 30)].sum() for m in (1, 2, 3, 6)
+        ) + sum(one.get(date(year, m, 31), 0) for m in (1, 3))
+
+    want = 100 * (months_sum(2026) / months_sum(2025) - 1)
+    assert s.partial_growth.pct == pytest.approx(want, abs=0.001)
+    assert pipeline.no_yoy_reason(a, doc=True) == msg.STATUS_NO_YOY_PARTIAL_DOC
+
+
+def test_전체_전년_대비가_나오는_기간과_효과_판정에는_달끼리_비교한_값을_내지_않는다():
+    d, c = checked("pop_fs", "status", "2026-07-01", "2026-08-31")
+    a = pipeline.analyze(d, c, default_rules())
+    assert a.status.total_growth_pct is not None and a.status.partial_growth is None
+    d, c = checked("pop_fs", "single", "2024-10-01", "2024-10-07")
+    a = pipeline.analyze(d, c, default_rules())
+    assert a.status.partial_growth is None  # 효과 판정의 결과·기록은 그대로
+
+
+def test_달끼리_비교한_전년_대비가_보고서와_지역_비교에_나온다(tmp_path):
+    d, c = checked("pop_fl", "status", "2026-01-01", "2026-06-30", region="한림읍")
+    a = pipeline.analyze(d, c, default_rules())
+    res, _ = pipeline.finish(a, default_rules(), runs_dir=tmp_path, run_id="one")
+    assert res.gate.passed
+    from docx import Document
+
+    text = "\n".join(p.text for p in Document(tmp_path / "one/report.docx").paragraphs)
+    pg = a.status.partial_growth
+    way = "늘었" if pg.pct >= 0 else "줄었"
+    assert msg.FACT_GROWTH_PARTIAL_DOC.format(of=6, n=4, pct=abs(pg.pct), way=way) in text
+    assert msg.STATUS_NO_YOY_PARTIAL_DOC in text and msg.STATUS_NO_YOY_DOC not in text
+
+
+def test_유동인구_값에는_명을_붙이지_않고_사람_수가_아님을_알린다(tmp_path):
+    import re
+
+    from docx import Document
+
+    for name, region in (("pop_fs", "성산읍"), ("pop_fl", "대정읍")):
+        d, c = checked(name, "status", "2026-07-01", "2026-08-31", region=region)
+        a = pipeline.analyze(d, c, default_rules())
+        pipeline.finish(a, default_rules(), runs_dir=tmp_path, run_id=name)
+        doc = Document(tmp_path / name / "report.docx")
+        text = "\n".join(p.text for p in doc.paragraphs)
+        assert not re.search(r"\d명", text), re.findall(r"\S*\d명\S*", text)
+        assert msg.FACT_NOT_PEOPLE_DOC.strip() in text and "실제 인원보다 크게 나오므로" in text
+
+
+def test_거주인구로_효과를_판정하면_맞지_않는_지표라고_알린다():
+    def steady(check):
+        return [(p.severity, p.field) for p in check.problems if p.code == "STEADY_METRIC"]
+
+    _, c = checked("pop_fl", "single", "2024-11-28", "2024-12-01", region="대정읍")
+    assert c.ok and steady(c) == [("warn", "metric_id")]
+    _, c = checked("pop_fl", "status", "2026-07-01", "2026-08-31")
+    assert steady(c) == []
+    _, c = checked("pop_fs", "single", "2024-11-28", "2024-12-01", region="대정읍")
+    assert steady(c) == []
+    form = {"kind": "single", "metric_id": "pop_resident", "dataset_ids": ["hub:583"], "period": "D",
+            "targets": [{"emd_nm": "대정읍", "start": "2024-11-28", "end": "2024-12-01"}],
+            "direction": "two", "commercial": False, "rain_use": False}  # fmt: skip
+    c = plan_check(draft_from_form(form, "시험"), default_rules(), today=TODAY)
+    assert steady(c) == [("warn", "metric_id")]  # 내국인 거주인구도 같게
+    assert msg.PROBLEM_LABEL["STEADY_METRIC"]
+
+
+def test_홀드아웃의_외국인_문항은_내장_외국인_데이터도_정답으로_받는다():
+    import json
+
+    from oreum.config import ROOT
+
+    seen = {}
+    for f in ("cases.jsonl", "cases2.jsonl", "cases3.jsonl"):
+        for line in (ROOT / "tests/holdout" / f).read_text(encoding="utf-8").splitlines():
+            c = json.loads(line)
+            seen[c["id"]] = c
+    for cid in ("H-09", "H-17", "S-13", "T-04", "T-14"):
+        c = seen[cid]
+        assert {"hub:589-all", "hub:589"} <= set(c["dataset_ids"]) and "pop_visit_fs" in c["metric_id"]
+        assert (
+            c["dataset_ids"][0].startswith("center:") and c["metric_id"][0] == "pop_visit"
+        )  # 폼 경로는 그대로
+
+
+def test_AI에_보내는_요청에_유동인구_값은_사람_수가_아니라는_안내가_붙는다():
+    from oreum.llm import explain as ex
+
+    hub = {"status": {"facts": {"mean": 1.0, "unit": ""}}}
+    regions = {"status": {"by_region": [{"emd_nm": "애월읍", "facts": {"mean": 1.0, "unit": ""}}]}}
+    won = {"status": {"facts": {"mean": 1.0, "unit": "원"}}}
+    assert ex._unitless(hub) and ex._unitless(regions)
+    assert not ex._unitless(won) and not ex._unitless({"status": {"facts": None}}) and not ex._unitless({})
+    assert "사람 수가 아니라" in ex.NOT_PEOPLE_NOTE and "«몇 명»" in ex.NOT_PEOPLE_NOTE

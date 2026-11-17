@@ -28,6 +28,9 @@ HUB_CALLS_PER_DAY = {"hub:583": 7, "hub:589": 0, "hub:589-all": 0, "hub:590": 0,
 HUB_ALT = "hub:583"  # 읍면동별로만 받는 센터 데이터의 대안 지표 (방문인구)
 HUB_READABLE = {"hub:583", "hub:589", "hub:589-all", "hub:590"}  # 내장 묶음이 있어 오름이 읽는 허브 데이터
 ROUTE_OF = {"single": "spatial", "multi": "multi", "staggered": "staggered"}
+# 그곳에 사는 사람을 센 지표: 행사·사업으로 며칠 사이에 움직이는 값이 아님. 장기체류 외국인 거주인구로
+# 방어축제를 판정하니 «근거 강함 +16.7%»가 나왔고, 조건을 바꾼 8가지 가운데 2가지만 같았음 (2026-11-17)
+STEADY_METRICS = {"pop_resident", "pop_resident_fl"}
 
 
 def _months(start: date, end: date) -> int:
@@ -419,6 +422,14 @@ def plan_check(
             "kind",
             "도 전체 사업은 비교 지역이 없어 현황·이례성만 내고, 인과 표현은 쓰지 않습니다",
         )
+
+    if draft.kind in EFFECT_KINDS and draft.metric_id in STEADY_METRICS:
+        add(
+            "STEADY_METRIC", "warn", "metric_id",
+            "거주인구는 그곳에 사는 사람을 센 값이라 행사·사업으로 며칠 사이에 달라지는 지표가 아닙니다. "
+            "판정이 나와도 행사의 효과로 읽기 어렵습니다. 방문인구로 바꿔 보세요",
+            ["행사·사업의 효과는 방문인구로 볼지 사용자에게 묻기"],
+        )  # fmt: skip
 
     # 데이터마다 그 데이터의 하루 한도(설정 «허브 하루 호출 한도», 기본 1,000회)와 비교 (2026-11-10)
     windows = _fetch_windows(draft, rules)

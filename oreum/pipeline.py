@@ -595,7 +595,7 @@ def analyze(
     start, end = status_range(plan, check)
     with clock("status"):
         try:
-            out.status = compute_status(panel, codes, start, end)
+            out.status = compute_status(panel, codes, start, end, partial=plan.kind == "status")
         except NoPeriodData:
             # 전에는 «예상하지 못한 문제»로만 보였음: 필요한 달이 하나도 없는 폴더, 전년 파일만 받은 폴더
             # (2026-11-11 A4를 화면에서 확인하다 발견)
@@ -642,7 +642,7 @@ def _region_status(
     hit = set(gaps.emd_in(start, end)) | set(gaps.emd_in(*back))
     out = []
     for code in codes:
-        status = compute_status(panel, [code], start, end)
+        status = compute_status(panel, [code], start, end, partial=True)
         wide = compute_status(panel, [code], wide_from, end).index_series if wide_from else []
         out.append(
             RegionStatus(
@@ -656,7 +656,9 @@ def _region_status(
     return out
 
 
-def no_yoy_reason(a: Analysis, doc: bool = False, gap: list[str] | None = None) -> str:
+def no_yoy_reason(
+    a: Analysis, doc: bool = False, gap: list[str] | None = None, partial: bool | None = None
+) -> str:
     """전년 대비가 없는 까닭: 빈 날 / 받지 못한 달 / 효과 판정이라 조회 기간 전체의 전년을 읽지 않음 /
     센터 파일에 전년 없음 / 내장 데이터에 전년 없음.
 
@@ -682,6 +684,10 @@ def no_yoy_reason(a: Analysis, doc: bool = False, gap: list[str] | None = None) 
         start, end = status_range(a.plan, a.check)
         text = msg.STATUS_NO_YOY_EFFECT_DOC if doc else msg.STATUS_NO_YOY_EFFECT
         return text.format(start=start, end=end)
+    if partial is None:
+        partial = a.status is not None and a.status.partial_growth is not None
+    if partial:  # 기간 전체는 못 냈지만 남은 달끼리 비교한 값은 냄 (2026-11-17)
+        return msg.STATUS_NO_YOY_PARTIAL_DOC if doc else msg.STATUS_NO_YOY_PARTIAL
     if get_spec(a.plan.dataset_ids[0]).source == "center":
         return msg.STATUS_NO_YOY_CENTER_DOC if doc else msg.STATUS_NO_YOY_CENTER
     return msg.STATUS_NO_YOY_DOC if doc else msg.STATUS_NO_YOY
@@ -689,7 +695,8 @@ def no_yoy_reason(a: Analysis, doc: bool = False, gap: list[str] | None = None) 
 
 def region_no_yoy(a: Analysis, r: RegionStatus, doc: bool = False) -> str:
     """지역이 여럿인 현황에서 한 지역의 전년 대비가 없는 까닭 (그 지역의 빈 날이면 그 지역 이름으로)."""
-    return no_yoy_reason(a, doc, gap=[r.emd_nm] if r.no_yoy_gap else [])
+    part = r.status.partial_growth is not None
+    return no_yoy_reason(a, doc, gap=[r.emd_nm] if r.no_yoy_gap else [], partial=part)
 
 
 def limit_lines(a: Analysis, doc: bool = False) -> list[str]:

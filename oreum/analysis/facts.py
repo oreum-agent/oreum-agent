@@ -109,9 +109,12 @@ def fmt_level(v: float) -> str:
 
 # 값을 말할 수 있는 지표와 그 단위. 이름으로 짐작하지 않고 명단으로 둡니다: «bus_»로 시작한다고 노선 거리에
 # «명»을 붙이거나, 천원 단위 금액에 «원»을 붙이는 일이 없게 (2026-11-17 검토). 명단에 없으면 값을 말하지 않음
+# 유동인구(pop_*)의 단위는 빈 글자: 사람 수가 아니라 통신 자료로 추정한 값이라 «명»을 붙이면 틀림
+# (내국인 거주인구를 제주 전체로 더하면 제주 인구의 18배쯤, 대정읍 외국인 거주인구가 하루 29,291로 나옴.
+# 2026-11-17). 값은 단위 없이 말하고, 사람 수가 아님을 그 자리에서 알림 (messages.FACT_NOT_PEOPLE)
 UNITS = {
-    "pop_visit": "명", "pop_visit_cn": "명", "pop_visit_fs": "명",
-    "pop_resident": "명", "pop_resident_fl": "명", "pop_worker": "명", "bus_users": "명",
+    "pop_visit": "", "pop_visit_cn": "", "pop_visit_fs": "",
+    "pop_resident": "", "pop_resident_fl": "", "pop_worker": "", "bus_users": "명",
     "card_amt": "원", "pos_amt": "원", "amount": "원",
     "card_cnt": "건", "pos_cnt": "건", "cnt": "건",
     "card_user": "명", "pos_user": "명",
@@ -138,7 +141,7 @@ def llm_facts(f: StatusFacts | None, unit: str | None, levels: bool, sum_ok: boo
         out["weekend"] = dow_word(f.weekend_ratio)
         if levels:
             out["weekend_ratio"] = round(f.weekend_ratio, 2)
-    if levels and unit:
+    if levels and unit is not None:
         out |= {"mean": round(f.mean, 1), "unit": unit}
         if sum_ok:
             out["total"] = round(f.total, 1)
@@ -153,7 +156,8 @@ def fit_focus(focus: str, kind: str, n_targets: int) -> str:
 
 
 def unit_of(metric_id: str) -> str | None:
-    """합계·평균을 말할 수 있는 지표의 단위. 명단에 없는 지표(기온·점포 수·단가 등)는 None."""
+    """합계·평균을 말할 수 있는 지표의 단위. 명단에 없는 지표(기온·점포 수·단가 등)는 None.
+    유동인구는 빈 글자(값은 말하되 단위를 붙이지 않음)라, 쓰는 쪽은 `is not None`으로 가릅니다."""
     return UNITS.get(metric_id)
 
 

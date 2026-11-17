@@ -112,6 +112,7 @@ ProblemCode = Literal[
     "SAID_DATE", "SAID_REGION", "SAID_DAYS", "SAID_EVENT",
     "FILTER_WORD",  # 업종 표에 없는 거르기 말 (2026-11-16)
     "DATA_HOLE",  # 허브가 통째로 내주지 않는 구간에 걸림 (중국인 방문인구 2025-04~05, 2026-11-16)
+    "STEADY_METRIC",  # 거주인구처럼 날마다 거의 변하지 않는 지표로 효과를 판정함 (2026-11-17)
 ]  # fmt: skip
 
 
