@@ -267,6 +267,14 @@ def cn_lines() -> list[str]:
         "자료가 있는 기간으로 바꾸는 선택지를 줍니다.",
     ]
     fs = bundle.coverage(name="pop_fs")
+    resident = []
+    if bundle.coverage(name="pop_fl") is not None:
+        resident = [
+            "- 장기체류 외국인 거주인구(hub:590, 지표 pop_resident_fl): 그 지역에 머물러 사는 외국인"
+            "(주민·근로자 등)입니다. 질문이 «외국인 주민·거주 외국인·사는 외국인»이면 이 데이터를 씁니다. "
+            "날마다 거의 변하지 않는 값이라 행사·축제 효과를 물으면 이 데이터가 아니라 "
+            "단기체류 외국인 방문인구를 씁니다.",
+        ]
     if fs is None:
         return [
             f"허브 중국인 방문인구(hub:589, 지표 pop_visit_cn) 기간: {cov[0]} ~ {cov[1]} {fixed}",
@@ -284,6 +292,7 @@ def cn_lines() -> list[str]:
         "이 데이터를 씁니다.",
         "- 중국이 아닌 한 국가(일본인·미국인 등)만 센 자료는 없습니다. 그런 질문은 ask_user로 "
         "외국인 전체(hub:589-all)로 볼지 묻습니다.",
+        *resident,
         *tail,
     ]
 

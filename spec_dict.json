@@ -2304,6 +2304,29 @@
    ],
    "metrics": ["pop_visit_fs"],
    "fingerprint": ["baseDate", "nationality", "city", "emd", "visitPop"]
+  },
+  {
+   "id": "hub:590",
+   "name_ko": "읍면동 단위 외국인 장기체류 유동인구",
+   "source": "hub",
+   "grade": "O",
+   "provider": "제주데이터허브",
+   "period": "D",
+   "available_from": "2017-11",
+   "available_to": null,
+   "region_level": "emd",
+   "whole_region_one_file": true,
+   "keywords": ["외국인 주민", "거주 외국인", "외국인 거주", "이주민", "장기체류", "유동인구", "거주인구", "내장"],
+   "description": "",
+   "columns": [
+    {"en": "baseDate", "ko": "기준일자", "type": "STRING", "role": "date", "format": "YYYYMMDD"},
+    {"en": "nationality", "ko": "국가", "type": "STRING", "role": "dim"},
+    {"en": "city", "ko": "시군구", "type": "STRING", "role": "region_attr"},
+    {"en": "emd", "ko": "행정동", "type": "STRING", "role": "region"},
+    {"en": "resdPop", "ko": "장기체류 외국인 거주인구", "type": "DOUBLE", "role": "value"}
+   ],
+   "metrics": ["pop_resident_fl"],
+   "fingerprint": ["baseDate", "nationality", "city", "emd", "resdPop"]
   }
  ]
 }

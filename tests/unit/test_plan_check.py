@@ -37,11 +37,12 @@ def check(form: dict, **kw):
     return plan_check(draft(form), R, today=TODAY, hub_coverage=kw.pop("hub_coverage", FULL_HUB), **kw)
 
 
-def test_골든_계획_문항은_39개():
+def test_골든_계획_문항은_40개():
     # P-31 업종 거르기 (2026-11-04), P-32·33 중국인 방문인구 (2026-11-16), P-34~38 보고서 초점 (2026-11-17)
     # P-33은 국가를 합친 외국인 방문인구가 생긴 뒤로 되묻지 않고 바로 계획, P-39는 한 국가만 물을 때
-    assert [c["id"] for c in CASES] == [f"P-{i:02d}" for i in range(1, 40)]
-    assert len(FORM_CASES) == 31  # 나머지 8개(P-21~25, 29, 30, 39)는 되묻기·안내라 LLM 경로에서만
+    # P-40은 장기체류 외국인 거주인구 (2026-11-17)
+    assert [c["id"] for c in CASES] == [f"P-{i:02d}" for i in range(1, 41)]
+    assert len(FORM_CASES) == 32  # 나머지 8개(P-21~25, 29, 30, 39)는 되묻기·안내라 LLM 경로에서만
 
 
 # 포스 계열은 센터 조회 화면에서 2025-10에 끝남 (2026-11-16 확인). P-16·P-31은 그에 맞춰 2025년 상반기로

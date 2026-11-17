@@ -22,6 +22,7 @@ HOLE = "2025-04-01 ~ 2025-05-31"
 # 묶음 이름 → (지표, 명세 id, 화면 이름, 한계 한 줄)
 CASES = {
     "pop_fs": ("pop_visit_fs", "hub:589-all", "단기체류 외국인 방문인구", msg.LIMIT_FOREIGN_SHORT),
+    "pop_fl": ("pop_resident_fl", "hub:590", "장기체류 외국인 거주인구", msg.LIMIT_FOREIGN_LONG),
 }
 NAMES = list(CASES)
 
@@ -142,8 +143,31 @@ def test_명세의_지표와_이름_단위(name):
     assert metric_label("hub:583", "pop_visit") == "방문인구"
 
 
-def test_방문인구는_기간_합계를_말한다():
-    assert has_total("pop_visit_fs")
+def test_방문인구는_기간_합계를_말하고_거주인구는_말하지_않는다():
+    """거주인구는 같은 사람을 날마다 다시 세는 값이라 더하면 뜻이 없음 (내국인 거주인구와 같게)."""
+    assert has_total("pop_visit_fs") and not has_total("pop_resident_fl")
+    d, c = checked("pop_fl", "status", "2026-01-01", "2026-06-30")
+    a = pipeline.analyze(d, c, default_rules())
+    assert a.facts is not None and a.facts.mean > 0
+
+
+def test_거주인구에는_근무_방문_칼럼이_지표로_뜨지_않는다():
+    assert get_spec("hub:590").metrics == ["pop_resident_fl"]
+    assert [c.en for c in get_spec("hub:590").columns if c.role == "value"] == ["resdPop"]
+
+
+def test_외국인_주민으로_찾으면_거주인구가_나온다():
+    assert search_spec("한림읍 외국인 주민이 늘었나")[0].id == "hub:590"
+    assert search_spec("외국인")[0].id == "hub:589-all"
+
+
+def test_AI_머리말에_거주인구와_효과_질문에는_쓰지_않는다는_말이_있다():
+    from oreum.plan.loop import _header
+
+    head = _header(TODAY, bundle.coverage())
+    assert "hub:590, 지표 pop_resident_fl" in head and "외국인 주민" in head
+    assert "행사·축제 효과를 물으면 이 데이터가 아니라" in head
+    assert head.index("hub:589-all") < head.index("hub:590") < head.index("센터 데이터 기간")
 
 
 def test_외국인으로_찾으면_나오고_중국인과_방문객은_전과_같다():

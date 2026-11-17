@@ -3,6 +3,7 @@
 - data/hub/pop_daily.csv.gz  유동인구(data/583) 행정동·일 합계: date, emd_cd, visit, resident, worker
 - data/hub/pop_cn_daily.csv.gz  외국인 단기체류 유동인구(data/589) 가운데 중국: date, emd_cd, visit
 - data/hub/pop_fs_daily.csv.gz  같은 589를 국가를 고르지 않고 받아 국가 10종을 더한 것: date, emd_cd, visit
+- data/hub/pop_fl_daily.csv.gz  외국인 장기체류 유동인구(data/590) 거주인구 (국가 합): date, emd_cd, resident
 - data/hub/manifest.json     기간·빠진 날·검사 결과 (뺀 날 rejected, 그날만 뺀 행정동 partial)
 
 같은 캐시면 같은 파일이 나오도록(gzip 시각 0) 만듭니다. 하루치 표가 이상하면 그날은 빼고, 어느 행정동의 칸이

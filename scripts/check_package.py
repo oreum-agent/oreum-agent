@@ -50,6 +50,7 @@ NEED = [
     "python/python.exe", "app/launch.py", "app/main.py", "app/static/oreum-ping.png",
     "lib/streamlit/static/index.html", "oreum/pipeline.py", "rules.yaml",
     "data/hub/pop_daily.csv.gz", "data/hub/pop_cn_daily.csv.gz", "data/hub/pop_fs_daily.csv.gz",
+    "data/hub/pop_fl_daily.csv.gz",
     "data/hub/manifest.json",
     ".streamlit/config.toml", "사용설명서.md",
 ]  # fmt: skip
