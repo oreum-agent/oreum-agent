@@ -291,7 +291,10 @@ def form_view(rules, question: str) -> None:
     cov = bundle.coverage(name=hub_name(metric)) if builtin_only else None
 
     def how(k: str) -> str:
-        need = msg.FORM_NEED_PAST if fixed else msg.FORM_NEED_NET
+        # 내장 데이터가 예년(직전 N년)까지 덮을 만큼 길면 «인터넷 보충 필요» 대신 «예년 자료가 있는 기간만»:
+        # 내국인 유동인구를 2019년부터 넣은 뒤에도 «내장 데이터에 예년 자료 없음»이라고 했음 (2026-11-18)
+        long_enough = cov is not None and (cov[1] - cov[0]).days >= 365 * (rules.anomaly.years + 1)
+        need = msg.FORM_NEED_PAST if fixed or long_enough else msg.FORM_NEED_NET
         return msg.FORM_HOW_OPTIONS[k] + (need if k == "islandwide" and builtin_only else "")
 
     ss.setdefault("f_kind", "single")

@@ -74,7 +74,9 @@ def test_내장_중국인_방문인구는_표준_패널로_읽힌다():
 
 def test_기간은_내국인과_같고_빈_구간이_manifest와_맞는다():
     """허브가 내주지 않는 구간은 «가장 긴 기간»으로 자르지 않고 holes에 적음 (자르면 뒤 15개월이 빠짐)."""
-    assert bundle.coverage(name="pop_cn") == bundle.coverage()
+    # 끝 날짜는 내국인과 같고, 첫날은 같거나 늦음: 내국인만 앞 기간(2019년~)을 먼저 넣었음 (2026-11-18)
+    assert bundle.coverage(name="pop_cn")[1] == bundle.coverage()[1]
+    assert bundle.coverage(name="pop_cn")[0] >= bundle.coverage()[0]
     m = bundle.manifest()["pop_cn"]
     start, end = bundle.coverage(name="pop_cn")
     assert m["n_days"] + len(m["missing_days"]) == (end - start).days + 1
