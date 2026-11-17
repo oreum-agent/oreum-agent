@@ -905,12 +905,18 @@ def result_view(rules) -> None:
         st.error(msg.problem(err))
     render = ss.get("render")
     if render is not None:
-        if render.gate.passed:
-            st.success(msg.GATE_PASSED)
-            if render.files:
-                _files_card(render.files)
-        else:
-            st.error(msg.md(f"{msg.GATE_BLOCKED}: {render.gate.label}"))
+        # 점검 결과 줄을 이름 붙인 상자에 두고 그 자리로 한 번 내림: 전에는 만들기가 끝나도 화면이 거의
+        # 그대로라 점검 결과·만든 파일·재방문 코드가 화면 밖이었음 (2026-11-17 사용자 제보)
+        with st.container(key="or_made"):
+            if render.gate.passed:
+                st.success(msg.GATE_PASSED)
+            else:
+                st.error(msg.md(f"{msg.GATE_BLOCKED}: {render.gate.label}"))
+        if render.gate.passed and render.files:
+            _files_card(render.files)
+        if not jobs.busy():
+            run = _run_dir(render.files).name if render.files else "blocked"
+            ui.scroll_to("or_made", once=f"made:{run}:{ss.get('render_key')}")
         pngs = [p for p in render.files if p.suffix == ".png"]
         if pngs:  # 추이 그림은 위에 이미 있어 펼치기 안에 (화면이 너무 길어지지 않게)
             with st.expander(msg.FIGURES_TITLE):

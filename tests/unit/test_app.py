@@ -2226,7 +2226,7 @@ def test_소개에_다녀와도_남길_칸과_남기지_않을_칸이_모두_정
         # 값이 이 PC의 설정 파일에 있는 칸, 브라우저만 들고 있는 파일 칸
         "hub_quota_pop", "center_upload",
         # 칸이 아니라 이름 붙인 상자
-        "or_land_hero", "or_land_end", "or_notice", "or_notice_mini", "or_ask_box", "or_note",
+        "or_land_hero", "or_land_end", "or_notice", "or_notice_mini", "or_ask_box", "or_note", "or_made",
     }  # fmt: skip
     src = "".join(p.read_text(encoding="utf-8") for p in MAIN.parent.rglob("*.py"))
     keys = set(re.findall(r"""key=f?["']([a-z_]+)""", src))
