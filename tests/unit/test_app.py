@@ -2582,3 +2582,15 @@ def test_AI가_켜진_채_폼에_와_있으면_AI로_돌아가는_단추가_있�
     at.button(key="back_to_ai").click().run(timeout=30)
     assert any(b.label == msg.ASK_BUTTON for b in at.button)
     assert not at.warning and at.text_area(key="question").value.startswith("성산읍")
+
+
+def test_암호와_키_칸은_브라우저의_비밀번호_제안을_끄고_암호_정하기는_한_양식이다():
+    """암호·키 칸에서 브라우저가 «안전한 비밀번호 만들기»를 권했고, «암호 정하기»는 둘째 칸에 치고 바로
+    누르면 같은 암호도 다르다고 나올 때가 있었음 (2026-11-17 사용자 제보). 소스로 확인."""
+    src = MAIN.read_text(encoding="utf-8")
+    boxes = re.findall(
+        r"st\.text_input\((?:[^()]|\([^()]*\))*?type=\"password\"(?:[^()]|\([^()]*\))*?\)", src, re.S
+    )
+    assert len(boxes) >= 6 and all("autocomplete=PW_AUTO" in b for b in boxes), boxes
+    at = _start()
+    assert at.sidebar.text_input(key="lock_new").form_id and at.sidebar.text_input(key="lock_again").form_id

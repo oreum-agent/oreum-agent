@@ -165,6 +165,12 @@ def _new_password() -> str | None:
     return None
 
 
+# 암호·키 칸의 자동 완성: Streamlit의 기본값(new-password)은 브라우저가 «안전한 비밀번호 만들기»를 권하게 함.
+# 이 칸들은 웹사이트 계정의 암호가 아니라 이 PC의 담당자 암호와 API 키라서 끔 (2026-11-17 사용자 제보).
+# 브라우저가 이 값을 따르지 않을 수 있음 (Chrome은 암호 칸의 off를 무시하기도 함): 그때는 그대로 둠
+PW_AUTO = "off"
+
+
 def _set_lock() -> None:
     """«암호 정하기» 콜백: 담당자 암호를 처음 정합니다. 글자 그대로 있던 키는 암호화해 옮깁니다."""
     if (new := _new_password()) is None:
@@ -332,15 +338,18 @@ def sidebar() -> None:
                 st.caption(msg.LOCK_SET_NOTE)
                 if n_plain := len(saved_keys()):
                     st.caption(msg.LOCK_SET_PLAIN.format(n=n_plain))
-                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new")
-                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again")
-                st.button(msg.LOCK_SET_GO, key="lock_set", on_click=_set_lock)
+                # 한 양식(form): 둘째 칸에 치고 바로 단추를 눌러도 두 칸의 값이 함께 넘어감. 전에는 같은
+                # 암호를 넣어도 «서로 다르다»가 나올 때가 있었음 (2026-11-17 사용자 제보)
+                with st.form("lock_set_form", border=False):
+                    st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new", autocomplete=PW_AUTO)
+                    st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again", autocomplete=PW_AUTO)
+                    st.form_submit_button(msg.LOCK_SET_GO, key="lock_set", on_click=_set_lock)
                 st.caption(msg.LOCK_FORGOT)
             elif lock == "broken":
                 st.error(msg.LOCK_BROKEN)
             else:
                 st.caption(msg.LOCK_OPEN if lock == "open" else msg.LOCK_LOCKED)
-                st.text_input(msg.LOCK_PW, type="password", key="lock_pw")
+                st.text_input(msg.LOCK_PW, type="password", key="lock_pw", autocomplete=PW_AUTO)
                 if lock == "locked":
                     st.button(msg.LOCK_UNLOCK, key="lock_unlock", on_click=_unlock)
                 else:
@@ -354,7 +363,10 @@ def sidebar() -> None:
                 else:
                     shown = msg.SETTING_AI_KEY_SAVED.format(masked=mask_key(read_env(name)))
                 st.caption(f"{label}: {shown}")
-                st.text_input(label, type="password", key=f"key_{provider}", label_visibility="collapsed")
+                st.text_input(
+                    label, type="password", key=f"key_{provider}", label_visibility="collapsed",
+                    autocomplete=PW_AUTO,
+                )  # fmt: skip
                 # 저장은 on_click으로: 화면을 그리기 전에 저장해야 «저장된 키»·머리글·모델 목록이 바로 바뀜
                 st.button(
                     msg.SETTING_AI_KEY_SAVE,
@@ -385,8 +397,8 @@ def sidebar() -> None:
                 st.success(msg.SETTING_HUB_QUOTA_DONE.format(n=ss.pop("quota_saved")))
             # 키 지우기 (담당자용): «기록 지우기»처럼 확인 뒤에만. 지울 키가 없으면 보이지 않음
             if lock in ("locked", "open") and st.checkbox(msg.LOCK_CHANGE, key="lock_change"):
-                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new")
-                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again")
+                st.text_input(msg.LOCK_PW_NEW, type="password", key="lock_new", autocomplete=PW_AUTO)
+                st.text_input(msg.LOCK_PW_AGAIN, type="password", key="lock_again", autocomplete=PW_AUTO)
                 st.button(msg.LOCK_CHANGE_GO, key="lock_change_go", on_click=_change_password)
                 st.caption(msg.LOCK_FORGOT)
             if n_keys := len(saved_keys()):
