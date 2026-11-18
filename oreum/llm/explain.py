@@ -565,6 +565,7 @@ def _slot_list(allowed: dict[str, tuple[str, list[Number]]]) -> str:
     return "\n".join(f"- {{{k}}}: {meaning[k]} → «{v}»" for k, (v, _) in allowed.items())
 
 
+REGION_PROMPT = "explain_regions.v1"  # 지역이 여럿일 때 사용자 글 끝에 붙이는 안내
 NOT_PEOPLE_NOTE = (
     "\n\n합계와 평균은 사람 수가 아니라 통신 자료로 추정한 유동인구 값입니다. "
     "«몇 명»이라고 쓰거나 사람 수·방문객 수라고 풀이하지 않습니다."
@@ -595,6 +596,11 @@ def _ask(
             user += f" answer는 {{{lead}}}를 넣어 한 문장으로 씁니다. 예: «{FOCUS_EXAMPLE[payload['focus']]}»"
         else:
             user += " 이 초점의 답이 든 빈칸이 목록에 없으니, 목록에 있는 빈칸으로 답합니다."
+    if "region_a" in allowed:
+        # 지역별 빈칸을 쓰는 법은 지역이 여럿일 때만 보냄. 설명 프롬프트에 늘 넣었더니(explain.v4) 지역이
+        # 하나인 현황에서 AI가 없는 빈칸({growth_direction_a})을 쓰고 방향 빈칸 뒤 말을 틀려, 처음 쓴 문장이
+        # 통과하는 비율이 6/6에서 2/10로 떨어졌음 (2026-11-18 실제 AI, 애월읍 외식업 현황)
+        user += "\n\n" + load_prompt(REGION_PROMPT).strip()
     if _unitless(payload):  # 유동인구 값을 «찾은 사람의 대략적인 규모»처럼 사람 수로 풀이했음 (2026-11-17)
         user += NOT_PEOPLE_NOTE
     if feedback:
