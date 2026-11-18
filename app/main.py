@@ -3,6 +3,7 @@
 화면은 소개(landing) → ① 묻기(ask → review) → ② 받기(get) → ③ 받아 가기(result). 상태는 st.session_state.step.
 """
 
+import html
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -102,6 +103,9 @@ def header() -> None:
     ui.steps(STEP_INDEX[ss.step])
 
 
+PAST_RUNS_SHOWN = 5  # 사이드바 «만든 보고서»에 보이는 건수 (새것부터). 전에는 10건이라 사이드바가 길어졌음
+
+
 def _past_runs() -> None:
     """만든 보고서 (고도화 3): 같은 날 여러 분석을 해도 앞에서 보고서를 만든 계획으로 돌아갈 수 있게.
     보고서를 만들 때 생기는 run.json으로 목록을 만들므로, 분석만 한 것은 남지 않습니다.
@@ -109,18 +113,28 @@ def _past_runs() -> None:
     보이지 않게 (2026-11-11. 전에는 «오름을 켠 뒤 만든 것 전부»였음).
     단추는 «계획 다시 보기» 하나를 사이드바 폭 전체로 (두 칸이면 글자가 잘렸음, 2026-11-11 사용자 시험).
     docx는 runs 폴더에 그대로 있어, 다시 열 때는 탐색기로 엽니다."""
-    runs = list_runs(only=ss.get("my_runs", []))
+    mine = ss.get("my_runs", [])
+    runs = list_runs(only=mine, limit=PAST_RUNS_SHOWN)
     if not runs:
         return
     with st.expander(msg.PAST_RUNS.format(n=len(runs))):
         for i, r in enumerate(runs):
-            st.markdown(f"**{r.outcome}** ({r.created_at:%m-%d %H:%M})  \n{msg.md(r.title)}")
-            if r.code:  # 코드는 제 줄에, 가운데서 끊기지 않게 (전에는 «…0GG4-» / «00YT»로 쪼개졌음)
-                st.caption(msg.PAST_CODE_LABEL)
-                st.markdown(f'<span class="or-code">{format_code(r.code)}</span>', unsafe_allow_html=True)
-            if st.button(msg.PAST_PLAN, key=f"past_plan_{i}", width="stretch"):
-                state.set_plan(r.plan, plan_check(r.plan, rules), loaded=True)
-                st.rerun()
+            # 한 건이 한 상자: 어디까지가 한 건인지 보이게 (전에는 줄만 이어져 경계가 안 보였음).
+            # 판정·때·대상·코드를 한 덩어리로 써서 세로 길이를 줄임 (전에는 네 덩어리, 2026-11-18 사용자)
+            with st.container(border=True):
+                # 코드는 제 줄에, 가운데서 끊기지 않게 (전에는 «…0GG4-» / «00YT»로 쪼개졌음)
+                code = f'<br><span class="or-code">{format_code(r.code)}</span>' if r.code else ""
+                st.markdown(
+                    f'<div class="or-past"><b>{html.escape(r.outcome)}</b> '
+                    f'<span class="or-past-when">{r.created_at:%m-%d %H:%M}</span><br>'
+                    f"{html.escape(r.title)}{code}</div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button(msg.PAST_PLAN, key=f"past_plan_{i}", width="stretch"):
+                    state.set_plan(r.plan, plan_check(r.plan, rules), loaded=True)
+                    st.rerun()
+        if len(mine) > len(runs):  # 더 만든 것이 있음: 파일은 그대로 있고 목록에서만 내림
+            st.caption(msg.PAST_RUNS_MORE.format(n=PAST_RUNS_SHOWN))
 
 
 def _refresh_model() -> None:

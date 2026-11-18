@@ -679,3 +679,36 @@ def test_전년_대비가_없는_까닭은_분석_종류에_맞게_말한다(eff
     gap = dataclasses.replace(effect_run, no_yoy_gap=["추자면"])
     assert no_yoy_reason(gap) == msg.STATUS_NO_YOY_GAP.format(emds="추자면")
     assert no_yoy_reason(gap, doc=True) == msg.STATUS_NO_YOY_GAP_DOC.format(emds="추자면")
+
+
+def _png_size(png: bytes) -> tuple[int, int]:
+    import struct
+
+    return struct.unpack(">II", png[16:24])
+
+
+def test_표_그림의_높이는_줄_수에_맞는다():
+    """2026-11-18: 두 줄짜리 «전년 같은 달 대비» 표가 다른 그림과 같은 높이(4인치)라 위아래가 비어 보였음."""
+    from oreum.report import figures
+    from oreum.schema.results import PctPoint
+
+    two = figures.growth_table(
+        [PctPoint(date=date(2026, 7, 1), pct=-3.7), PctPoint(date=date(2026, 8, 1), pct=-2.4)], "제목", "출처"
+    )
+    many = figures.text_table([["a", "1"]] * 12, ["월", "값"], "제목", "출처")
+    (w2, h2), (w12, h12) = _png_size(two), _png_size(many)
+    assert w2 == w12 == figures.SIZE[0] * figures.DPI  # 폭은 다른 그림과 같음 (보고서에서 같은 폭으로 넣음)
+    row = figures.TABLE_ROW_H * figures.DPI
+    assert h2 < figures.SIZE[1] * figures.DPI / 2  # 전에는 4인치
+    assert round((h12 - h2) / row) == 10  # 줄이 늘어난 만큼만 커짐
+
+
+def test_PDF_머리띠의_로고는_원래_화소_그대로_들어간다():
+    """2026-11-18: 로고를 쪽 해상도(72dpi)로 다시 그려 가로 77화소로 줄어 흐렸음."""
+    from oreum.report.pdf import Frame, report_pdf
+    from oreum.report.render import LOGO_PATH
+
+    logo = LOGO_PATH.read_bytes()
+    pdf = report_pdf([("h1", "제목"), ("p", "본문")], Frame(kicker="오름", provider="데이터 제공", logo=logo))
+    # 그림과 그 투명도 칸이 따로 들어가 두 번 나옴. 전에는 77
+    assert set(re.findall(rb"/Width (\d+)", pdf)) == {str(_png_size(logo)[0]).encode()}

@@ -346,6 +346,7 @@ GET_FOLDER_HINT = r"예) C:\Users\사용자\Downloads\오름"
 GET_FOLDER_CHECK = "폴더 확인"
 GET_UPLOAD = "또는 CSV 파일을 여기에 끌어다 놓기"
 GET_UPLOAD_HELP = "여러 파일을 한 번에 넣을 수 있어요. 파일은 이 PC 안에서만 읽고, 따로 복사해 두지 않아요."
+GET_UPLOAD_CLEAR = "올린 파일 {n}개 모두 지우기"  # 하나씩 ×를 누르지 않게 (2026-11-18 사용자)
 GET_SKIPPED = {  # 읽어 볼 수조차 없는 파일 (docs/센터_CSV_시험.md A1·A3)
     "EMPTY_FILE": "{name}: 빈 파일이라 뺐어요. 센터에서 다시 받아 주세요.",
     "UNREADABLE": "{name}: CSV로 읽을 수 없는 파일이라 뺐어요 (엑셀 파일이면 CSV로 저장해 넣어 주세요).",
@@ -1210,7 +1211,7 @@ LEAVE_DONE = "이번 결과 파일 {n}개를 지웠어요."
 # «보고서 열기»는 따로 필요 없음, 두 칸이면 글자가 잘림)
 PAST_RUNS = "만든 보고서 ({n})"
 PAST_PLAN = "계획 다시 보기"
-PAST_CODE_LABEL = "재방문 코드"
+PAST_RUNS_MORE = "최근 {n}건만 보여요. 앞에 만든 것은 재방문 코드로 다시 열 수 있고, 파일은 그대로 있어요."
 APP_LOADING = (
     "오름을 불러오고 있어요… PC 사양에 따라 처음 실행할 때는 최대 1분까지 걸릴 수 있어요. "
     "«오름 서버» 창을 닫지 말고 기다려 주세요."

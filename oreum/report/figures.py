@@ -25,6 +25,7 @@ from oreum.schema.results import IndexPoint, LevelPoint, PctPoint
 FONTS = ["Malgun Gothic", "NanumGothic", "AppleGothic", "Noto Sans CJK KR", "DejaVu Sans"]
 SIZE = (8, 4)
 DPI = 120
+TABLE_ROW_H = 0.3  # 표 그림의 한 줄 높이 (인치)
 ACCENT = "#0F6E56"  # 화면 강조색과 같게 (app/views/ui.py ACCENT, 2026-11-06)
 MUTED = "#b8c4c0"
 EVENT = "#f3c969"
@@ -269,17 +270,24 @@ def placebo_figure(
 
 def text_table(cells: list[list[str]], labels: list[str], title: str, source: str, *,
                synthetic: bool = False) -> bytes:  # fmt: skip
-    """글자 칸으로 된 표 그림 (월별·요일별·지역 비교). 줄이 많으면 그림을 세로로 늘립니다."""
+    """글자 칸으로 된 표 그림 (전년 대비·월별·요일별·지역 비교). 그림 높이를 줄 수에 맞춥니다.
+
+    전에는 줄이 적어도 다른 그림과 같은 높이(4인치)라, 두 줄짜리 표가 위아래 빈 곳 한가운데에 떠 있었음
+    (2026-11-18 사용자 제보). 제목·표·출처가 붙어 보이게 줄 높이만큼만 잡습니다.
+    """
     _style()
-    height = max(SIZE[1], 0.3 * (len(cells) + 1) + 1.4)
+    rows = max(len(cells), 1) + 1  # 머리 줄 포함
+    head, foot = 0.5, 0.4  # 제목 줄과 출처 줄의 자리 (인치)
+    height = TABLE_ROW_H * rows + head + foot
     fig, ax = plt.subplots(figsize=(SIZE[0], height))
-    fig.subplots_adjust(bottom=0.6 / height + 0.04, top=1 - 0.7 / height)
-    ax.set_title(title, fontsize=12, loc="left", pad=10)
+    fig.subplots_adjust(bottom=foot / height, top=1 - head / height)
+    ax.set_title(title, fontsize=12, loc="left", pad=8)
     ax.axis("off")
     table = ax.table(
-        cellText=cells or [["-"] * len(labels)], colLabels=labels, loc="center", cellLoc="center"
+        cellText=cells or [["-"] * len(labels)], colLabels=labels, cellLoc="center", bbox=[0, 0, 1, 1]
     )
-    table.scale(1, 1.3)
+    table.auto_set_font_size(False)
+    table.set_fontsize(10)
     return _finish(fig, source, synthetic)
 
 
@@ -293,8 +301,6 @@ def growth_table(
 
     regions: 지역이 여럿인 현황. 지역마다 한 열, 마지막 열은 지역을 더한 값(rows). 값이 없는 칸은 «-».
     """
-    fig, ax = _new(title)
-    ax.axis("off")
     if regions:
         cols = [*regions, (SUM_COLUMN, rows)]
         by = [{p.date: p.pct for p in series} for _, series in cols]
@@ -306,6 +312,4 @@ def growth_table(
     else:
         cells = [[p.date.strftime("%Y-%m"), f"{p.pct:+.1f}%"] for p in rows] or [["-", "-"]]
         labels = ["월", "전년 같은 달 대비"]
-    table = ax.table(cellText=cells, colLabels=labels, loc="center", cellLoc="center")
-    table.scale(1, 1.3)
-    return _finish(fig, source, synthetic)
+    return text_table(cells, labels, title, source, synthetic=synthetic)
