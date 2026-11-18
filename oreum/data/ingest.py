@@ -116,6 +116,20 @@ def _ko_map(ds: SpecDataset, header: list[str]) -> dict[str, str] | None:
     return m if set(ds.fingerprint) <= set(m) else None
 
 
+# 센터가 실제로 내주는 파일의 칼럼 이름이 데이터 명세서(v12)와 다른 것 (데이터 → 명세 이름 → 실제 이름).
+# 센터의 «예시데이터 및 컬럼확인용» 파일(2026-11-15 제공)과 대조해 찾았습니다. 두 이름을 모두 알아봅니다.
+COLUMN_ALIASES: dict[str, dict[str, str]] = {
+    "center:1-04": {"emd": "eupmyeondong"},
+    "center:1-32": {"base_ymd": "base_date"},
+}
+
+
+def _alias_map(ds: SpecDataset, have: set[str]) -> dict[str, str] | None:
+    """명세 이름 대신 실제 이름으로 온 칼럼이 있으면 (명세 이름 → 파일 칼럼). 지문 칼럼이 다 있어야 함."""
+    m = {k: v for k, v in COLUMN_ALIASES.get(ds.id, {}).items() if k not in have and v in have}
+    return m if m and {m.get(c, _norm(c)) for c in ds.fingerprint} <= have else None
+
+
 def identify(header: list[str], prefer: list[str] | None = None) -> SpecDataset | None:
     """헤더 → 데이터. 여러 개가 맞으면 계획에 있는 것, 그다음 지문 칼럼이 많은 것."""
     return identify_map(header, prefer)[0]
@@ -135,6 +149,10 @@ def identify_map(
     hits = [d for d in centers if {_norm(c) for c in d.fingerprint} <= have]
     if hits:
         return best(hits), {}
+    alias = [(d, m) for d in centers if (m := _alias_map(d, have))]
+    if alias:
+        d = best([d for d, _ in alias])
+        return d, dict(next(m for x, m in alias if x is d))
     ko = [(d, m) for d in centers if (m := _ko_map(d, header))]
     if ko:
         d = best([d for d, _ in ko])

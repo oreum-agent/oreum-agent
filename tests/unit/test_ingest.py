@@ -199,3 +199,43 @@ def test_시연_S02_애월_외식업_현황(plan, tmp_path):
     assert not (tmp_path / "b").exists()
     b, _ = finish(a, R, runs_dir=tmp_path, run_id="c", bundle_choice="B")
     assert b.gate.passed and any(p.name == "fig_level.png" for p in b.files)
+
+
+@pytest.mark.parametrize(
+    "ds_id, metric, start, end",
+    [
+        ("center:1-04", "card_amt", "2025-01-01", "2025-02-28"),
+        ("center:1-32", "amount", "2025-01-01", "2025-02-28"),
+    ],
+)
+def test_실제_파일의_칼럼_이름이_명세와_달라도_알아본다(ds_id, metric, start, end, tmp_path):
+    """실제 이름(eupmyeondong, base_date)으로 온 파일이 명세 이름 파일과 같은 값으로 읽힙니다."""
+    from oreum.data.ingest import COLUMN_ALIASES, profile_paths
+    from oreum.data.synthetic_center import write_center
+
+    ds = get_spec(ds_id)
+    form = {**FORM, "metric_id": metric, "dataset_ids": [ds_id], "period": ds.period,
+            "targets": [{"emd_nm": "애월읍", "start": start, "end": end}]}  # fmt: skip
+    d = draft_from_form(form, "시험")
+    check = plan_check(d, R, today=date(2026, 11, 4))
+    spec_named = write_center(tmp_path / "spec", ds_id, ["2025-01", "2025-02"], seed=1)
+    real = tmp_path / "real"
+    real.mkdir()
+    for p in spec_named:
+        df = pd.read_csv(p, dtype=str, encoding="utf-8-sig")
+        assert set(COLUMN_ALIASES[ds_id]) <= set(df.columns)
+        df.rename(columns=COLUMN_ALIASES[ds_id]).to_csv(real / p.name, index=False, encoding="utf-8-sig")
+    want, _ = center_panel(profile_paths(spec_named, d, check), ds_id, metric)
+    m = profile_paths(sorted(real.glob("*.csv")), d, check)
+    assert m.unknown_files == [] and [f.dataset_id for f in m.files] == [ds_id] * len(spec_named)
+    assert all(f.match == "fingerprint" and f.column_map == COLUMN_ALIASES[ds_id] for f in m.files)
+    got, unmapped = center_panel(m, ds_id, metric)
+    assert unmapped == 0 and len(got) and got["value"].sum() == want["value"].sum()
+
+
+def test_칼럼_별칭은_명세에_있는_칼럼만_가리킨다():
+    from oreum.data.ingest import COLUMN_ALIASES
+
+    for ds_id, names in COLUMN_ALIASES.items():
+        cols = {c.en for c in get_spec(ds_id).columns}
+        assert set(names) <= cols and not set(names.values()) & cols
