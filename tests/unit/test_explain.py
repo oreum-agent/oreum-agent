@@ -313,3 +313,44 @@ def test_변화가_없는_전년_대비는_AI_문장에서도_거의_같았다�
     assert text == "전년 같은 기간보다 0.0% 차이로 거의 같았습니다."
     moved = ex.slots({"status": {"total_growth_pct": -3.2}})
     assert moved["growth_direction"][0] == "줄었"
+
+
+def test_도_전체에서는_읍면동_이름을_쓰지_못한다():
+    """2026-11-18 실제 AI: «읍면동별로는 구좌읍 등 일부 지역의 편차가 크게 나타났습니다». 읍면동별 값은
+    화면과 보고서에 내지 않는 값이고, 실제로 값이 큰 곳은 구좌읍이 아니었음."""
+    from oreum.llm.explain import raw_problems, slots
+
+    payload = build_payload("2026 여름 도 전체 관광 캠페인 뒤 방문객", anomaly=ANOMALY)
+    allowed = slots(payload)
+    bad = "예년보다 {anomaly_direction}습니다. 읍면동별로는 구좌읍 등 일부 지역의 편차가 크게 나타났습니다."
+    assert any(
+        "읍면동 이름" in p and "구좌읍" in p for p in raw_problems(bad, payload, payload["question"], allowed)
+    )
+    assert (
+        raw_problems("도 전체는 예년보다 {anomaly_direction}습니다.", payload, payload["question"], allowed)
+        == []
+    )
+    # 질문이 말한 지역은 쓸 수 있음
+    asked = build_payload("성산읍 축제 뒤 도 전체 방문객", anomaly=ANOMALY)
+    ok = "성산읍 축제 기간의 도 전체 방문객은 예년보다 {anomaly_direction}습니다."
+    assert raw_problems(ok, asked, asked["question"], slots(asked)) == []
+    # 효과 판정·현황에서는 이 검사가 걸리지 않음 (비교 지역 이름 등)
+    effect = build_payload(Q, EFFECT)
+    assert not any(
+        "읍면동 이름" in p
+        for p in raw_problems("대정읍은 {effect} {direction}습니다.", effect, Q, slots(effect))
+    )
+
+
+@pytest.mark.parametrize(
+    "tail", ["나타났습니다", "보였습니다", "확인됐습니다", " 나타났습니다", "집계됐습니다"]
+)
+def test_방향_빈칸_뒤에_고_나타났습니다를_붙이면_다시_쓰게_한다(tail):
+    """2026-11-18 실제 AI: «1.7만큼 두드러지게 {anomaly_direction}고 나타났습니다» → «낮았고 나타났습니다»."""
+    from oreum.llm.explain import raw_problems, slots
+
+    payload = build_payload("2026 여름 도 전체 관광 캠페인 뒤 방문객", anomaly=ANOMALY)
+    bad = f"예년보다 {{anomaly_z}}만큼 두드러지게 {{anomaly_direction}}고{tail}."
+    assert any("고 나타났" in p for p in raw_problems(bad, payload, payload["question"], slots(payload)))
+    ok = "예년보다 {anomaly_direction}고, 이 분석으로는 원인을 말할 수 없습니다."
+    assert raw_problems(ok, payload, payload["question"], slots(payload)) == []

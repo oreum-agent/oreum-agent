@@ -667,11 +667,22 @@ def lead_fact(inp: ReportInput) -> tuple[str, list[Number]] | None:
 
 def rest_facts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     """«결과» 본문 뒤에 붙이는 규칙 문장. 본문이 틀 문장이면 맨 앞에 이미 쓴 초점 문장은 뺍니다
-    (AI가 쓴 본문 뒤에는 모두 붙임: AI 문장과 따로, 규칙이 낸 값을 그대로 볼 수 있게)."""
+    (AI가 쓴 본문 뒤에는 AI가 쓰지 않은 값의 규칙 문장만 붙임: 같은 값을 두 번 말하지 않게)."""
     lead = lead_fact(inp)
     by_rule = inp.explanation is None or inp.explanation.source != "llm"
     skip = lead[0] if lead is not None and by_rule else None
-    return [(text, nums) for text, nums in fact_texts(inp) if text != skip]
+    said = set() if by_rule else _said_by_ai(inp.explanation.slots_used)
+    return [(text, nums) for key, text, nums in keyed_facts(inp) if text != skip and key not in said]
+
+
+# 규칙 문장의 꼭지 → 같은 값을 말하는 AI 빈칸의 이름 머리 (지역별 빈칸은 뒤에 _a·_b가 붙음)
+FACT_SLOT = {"size": "size_fact", "peak": "peak_fact", "dow": "weekend_fact"}
+
+
+def _said_by_ai(slots_used) -> set[str]:
+    """AI가 문장에 이미 쓴 값의 꼭지. 전에는 AI 문장 뒤에 규칙 문장을 모두 붙여, 합계·평균과 주말 배수가
+    두 번 나왔음 (2026-11-18 사용자). AI가 쓰지 않은 값은 지금처럼 규칙 문장으로 남습니다."""
+    return {key for key, slot in FACT_SLOT.items() if any(s.startswith(slot) for s in slots_used)}
 
 
 def focus_glance(focus, facts, regions, region_facts, unit, grade, sum_ok) -> str:
