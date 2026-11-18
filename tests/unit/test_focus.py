@@ -189,11 +189,11 @@ def test_AI가_맞지_않는_초점을_골라도_계획은_제출되고_추세�
 def test_새_계획_프롬프트가_초점을_설명하고_견주다를_쓰지_않는다():
     from oreum.llm import load_prompt
 
-    assert R.llm.plan_prompt == "plan.v9" and R.llm.explain_prompt == "explain.v4"
+    assert R.llm.plan_prompt == "plan.v9" and R.llm.explain_prompt == "explain.v5"
     plan = load_prompt("plan.v9")
     assert all(w in plan for w in ("focus", "when", "where", "size", "trend"))
     assert "초점을 고르려고 되묻지 않습니다" in plan
-    assert "견주" not in plan and "견준" not in load_prompt("explain.v4")
+    assert "견주" not in plan and "견준" not in load_prompt("explain.v5")
 
 
 # ---------------------------------------------------------------- 보고서: 초점에 따른 첫 줄과 순서
@@ -850,3 +850,22 @@ def test_규모_초점의_지역별_합계가_Word_본문_첫_문장이고_반�
     text = _docx_text(tmp_path / "s" / "report.docx")
     lead = lead_fact(_inp(four, "size"))[0]
     assert text.index(lead) < text.index("애월읍은 전년 같은 기간보다")
+
+
+def test_지역별_빈칸_안내는_지역이_여럿일_때만_AI에_보낸다(one, two, tmp_path):
+    """2026-11-18: 안내를 설명 프롬프트에 늘 넣었더니(explain.v4) 지역이 하나인 현황에서 AI가 없는 빈칸
+    {growth_direction_a}를 쓰는 등, 처음 쓴 문장이 통과하는 비율이 6/6에서 2/10로 떨어졌음."""
+    from oreum.llm import load_prompt
+
+    assert "{growth_direction_a}" not in load_prompt(R.llm.explain_prompt)  # 본문에는 그 안내가 없음
+    note = load_prompt(ex.REGION_PROMPT).strip()
+    assert "{growth_direction_a}" in note
+
+    def sent(a, run):
+        client = FakeExplain("전년 같은 기간보다 {growth} {growth_direction}습니다.", "")
+        finish(a, R, runs_dir=tmp_path, run_id=run, client=client)
+        content = client.requests[0]["messages"][0]["content"]
+        return content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+
+    assert note.splitlines()[0] not in sent(one, "one")
+    assert note.splitlines()[0] in sent(two, "two")
