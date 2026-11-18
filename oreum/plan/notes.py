@@ -132,6 +132,25 @@ def _said_dates(said: str) -> tuple[set[int], set[int]]:
     return years, months
 
 
+# 앞 해에서 시작하는 것이 맞을 수 있는 말: «2025년 1월까지 여섯 달», «2월 기준 최근 1년», «11월부터 …»
+_SPAN_WORDS = re.compile(r"까지|부터|최근|동안|개월|반년|분기|년간|년\s*치")
+
+
+def _earlier_year(draft: PlanDraft, said: str, years: set[int]) -> tuple[int, int] | None:
+    """사용자가 말한 해보다 앞선 해부터 계획 기간을 잡았으면 (말한 가장 이른 해, 계획이 시작한 해).
+
+    골든 P-37 «2025년 구좌읍 방문객은 전년보다 늘었나»: AI가 «전년»을 기간에 넣어 2024-01-01 ~ 2025-12-31로
+    잡았음 (6번 중 4번, 2026-11-18). 오름은 보는 기간을 그 앞의 같은 길이와 비교하므로 물은 것과 다른 비교가
+    됨. 전에는 말한 해가 계획에 하나라도 들어 있으면 통과였음. «~까지 여섯 달»처럼 기간의 끝이나 길이를
+    말한 글은 앞 해에서 시작하는 것이 맞을 수 있어 보지 않습니다.
+    뒤 해로 넘어가는 것(«2024년 겨울»)도 보지 않습니다.
+    """
+    if not years or not draft.targets or _SPAN_WORDS.search(said):
+        return None
+    first, stated = min(t.start.year for t in draft.targets), min(years)
+    return (stated, first) if first < stated else None
+
+
 def _plan_months(draft: PlanDraft) -> set[tuple[int, int]]:
     out = set()
     for t in draft.targets:
@@ -257,6 +276,8 @@ def said_issues(draft: PlanDraft, said: str, asked: str = "") -> list[tuple[str,
     ):
         said_txt = ", ".join([*(f"{y}년" for y in sorted(years)), *(f"{m}월" for m in sorted(months))])
         out.append(("SAID_DATE", msg.NOTE_DATE_MISMATCH.format(said=said_txt)))
+    elif early := _earlier_year(draft, said, years):  # 말한 해는 들어 있지만 그보다 앞선 해부터 잡음
+        out.append(("SAID_DATE", msg.NOTE_YEAR_EARLIER.format(said=early[0], first=early[1])))
     known = f"{said} {asked}"
     guessed = [t.emd_nm for t in draft.targets if _stem(t.emd_nm) not in known]
     if guessed:

@@ -189,8 +189,8 @@ def test_AI가_맞지_않는_초점을_골라도_계획은_제출되고_추세�
 def test_새_계획_프롬프트가_초점을_설명하고_견주다를_쓰지_않는다():
     from oreum.llm import load_prompt
 
-    assert R.llm.plan_prompt == "plan.v9" and R.llm.explain_prompt == "explain.v5"
-    plan = load_prompt("plan.v9")
+    assert R.llm.plan_prompt == "plan.v10" and R.llm.explain_prompt == "explain.v5"
+    plan = load_prompt("plan.v10")
     assert all(w in plan for w in ("focus", "when", "where", "size", "trend"))
     assert "초점을 고르려고 되묻지 않습니다" in plan
     assert "견주" not in plan and "견준" not in load_prompt("explain.v5")
