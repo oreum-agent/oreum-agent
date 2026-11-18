@@ -615,11 +615,52 @@ def fact_texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return [(text, nums) for _, text, nums in keyed_facts(inp)]
 
 
-LEAD_KEY = {"when": "peak", "size": "size"}  # 초점 → 그 초점에 답하는 꼭지 (지역 비교·추세는 지금 문장이 답)
+LEAD_KEY = {"when": "peak", "size": "size"}  # 초점 → 그 초점에 답하는 꼭지 (추세는 지금 문장이 답)
+
+
+def _regions_size_lead(inp: ReportInput) -> tuple[str, list[Number]] | None:
+    """지역이 여럿인 규모 초점의 첫 문장: 지역마다의 합계 (더하면 뜻이 없는 지표는 평균). 공개 데이터만."""
+    from oreum.report import messages as msg
+
+    pairs = _region_facts(inp)
+    if not pairs or inp.unit is None or not shows_levels(inp.grade):
+        return None
+    values = [(r.emd_nm, f.total if inp.sum_ok else f.mean) for r, f in pairs]
+    items = ", ".join(
+        msg.GLANCE_FOCUS_SIZE_ITEM.format(emd=e, value=fmt_level(v), unit=inp.unit) for e, v in values
+    )
+    if inp.sum_ok:
+        text = msg.FACT_REGIONS_SIZE_DOC.format(items=items)
+    else:
+        text = msg.FACT_REGIONS_MEAN_DOC.format(label=msg.FACT_TILE_MEAN[pairs[0][1].period], items=items)
+    if inp.unit == "":  # 유동인구: 지역이 하나일 때처럼 사람 수가 아님을 그 자리에서 알림
+        text += msg.FACT_NOT_PEOPLE_DOC
+    return text, [Number(value=v, kind="level") for _, v in values]
+
+
+def _regions_top_lead(inp: ReportInput) -> tuple[str, list[Number]] | None:
+    """지역 비교 초점의 첫 문장: 어디가 가장 많고 적었나. 순위로 정하고 값은 쓰지 않음 (AI용 빈칸
+    top_fact와 같은 규칙: 모든 지역에 순위가 있고 서로 달라야 함)."""
+    from oreum.report import messages as msg
+
+    ranked = sorted((r.status.rank.value, r.emd_nm) for r in inp.regions if r.status.rank is not None)
+    if len(ranked) < 2 or len(ranked) != len(inp.regions) or len({v for v, _ in ranked}) != len(ranked):
+        return None
+    form = msg.FACT_REGIONS_TOP_TWO_DOC if len(ranked) == 2 else msg.FACT_REGIONS_TOP_DOC
+    return form.format(top=ranked[0][1], bottom=ranked[-1][1]), []
 
 
 def lead_fact(inp: ReportInput) -> tuple[str, list[Number]] | None:
-    """초점에 답하는 규칙 문장 (틀 문장의 첫 줄이 됨). 초점이 추세·지역 비교이거나 답할 값이 없으면 None."""
+    """초점에 답하는 규칙 문장 (틀 문장의 첫 줄이 됨). 초점이 추세이거나 답할 값이 없으면 None.
+
+    지역이 여럿이면 규모는 지역마다의 합계, 지역 비교는 어디가 많았는지가 첫 줄입니다 (2026-11-18:
+    요약과 표 순서만 초점을 따르고 본문은 추세와 같았음). 이 두 문장은 규칙 문장 목록(keyed_facts)에는
+    넣지 않아, 초점이 다른 보고서와 AI가 쓴 본문 뒤에는 붙지 않습니다.
+    """
+    if inp.kind == "status" and inp.regions and inp.focus == "size":
+        return _regions_size_lead(inp)
+    if inp.kind == "status" and inp.regions and inp.focus == "where":
+        return _regions_top_lead(inp)
     key = LEAD_KEY.get(inp.focus)
     return next(((text, nums) for k, text, nums in keyed_facts(inp) if k == key), None) if key else None
 
