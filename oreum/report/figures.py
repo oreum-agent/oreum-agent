@@ -253,17 +253,58 @@ def _level_regions(ax, regions: Regions, bars: bool, min_cell: int, small_label:
     return drawn
 
 
+PLACEBO_NOTE = "위의 점을 같은 자리끼리 쌓으면 아래 막대가 됩니다. 초록이 실제 사건입니다."
+PLACEBO_ROWS = (
+    -2.5,
+    -1.5,
+    -0.5,
+    0.5,
+    1.5,
+    2.5,
+)  # 회색 점을 흩는 세로 자리 (뜻 없음, 화면 점 그림과 같은 순서)
+
+
 def placebo_figure(
     placebo_z: list[float], real_z: float, title: str, source: str, *, synthetic: bool = False
 ) -> bytes:
-    """가짜 사건 분포 위에 실제 값 위치 («실제는 여기»). y축은 개수, x축은 평소 변동 대비 두드러짐."""
-    fig, ax = _new(title)
+    """가짜 사건들 사이에서 실제 사건이 어디쯤인지. 위 칸은 화면과 같은 점 그림, 아래 칸은 그 점을 쌓은 막대.
+
+    전에는 막대만 있어, 화면에서 본 점 그림이 보고서에는 없는 것처럼 보였음 (2026-11-18 사용자). 그림 두 장을
+    따로 넣으면 «같은 내용을 왜 둘이나»가 되므로, 가로축을 함께 쓰는 한 그림으로 그려 위의 점 바로 아래에
+    그 점이 든 막대가 오게 합니다. 실제 사건의 세로선이 두 칸을 꿰뚫습니다.
+    """
+    _style()
+    fig, (top, ax) = plt.subplots(
+        2, 1, figsize=(SIZE[0], 4.8), sharex=True, gridspec_kw={"height_ratios": [1, 2], "hspace": 0.08}
+    )
+    fig.subplots_adjust(bottom=0.16, top=0.84)
+    fig.suptitle(title, fontsize=12, x=0.125, ha="left", y=0.97)
+    fig.text(0.125, 0.885, PLACEBO_NOTE, fontsize=8.5, color="#555555", ha="left", va="bottom")
+    # 위: 점. 가운데 줄은 실제 사건 자리로 비움
+    ys = [PLACEBO_ROWS[i * 5 % len(PLACEBO_ROWS)] for i in range(len(placebo_z))]
+    top.scatter(placebo_z, ys, s=42, color=MUTED, edgecolor="white", linewidth=0.8, zorder=2)
+    top.scatter([real_z], [0], s=170, color=ACCENT, edgecolor="white", linewidth=1.5, zorder=3)
+    top.set_ylim(-3.6, 3.6)
+    top.set_yticks([])
+    for side in ("top", "right", "left", "bottom"):
+        top.spines[side].set_visible(False)
+    top.tick_params(axis="x", length=0)
+    top.set_ylabel("점 하나가\n가짜 사건 하나", fontsize=8.5, rotation=0, ha="right", va="center", labelpad=6)
+    # 아래: 같은 점을 쌓은 막대
     ax.hist(placebo_z, bins=min(20, max(5, len(placebo_z) // 2)), color=MUTED, edgecolor="white")
-    ax.axvline(real_z, color=ACCENT, lw=2.2)
-    top = ax.get_ylim()[1]
-    ax.annotate("실제는 여기", xy=(real_z, top * 0.9), xytext=(8, 0), textcoords="offset points",
-                color=ACCENT, fontsize=10, va="center")  # fmt: skip
-    ax.set_xlabel("평소 변동 대비 두드러짐 (가짜 사건 = 회색)", fontsize=9)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for a in (top, ax):  # 실제 사건의 세로선이 두 칸을 꿰뚫음
+        a.axvline(real_z, color=ACCENT, lw=2.2, zorder=1)
+    # 글자는 막대 위 빈 줄에, 세로선에서 자리가 넓은 쪽으로 (가운데에 있으면 막대와 겹쳤음)
+    high = ax.get_ylim()[1]
+    ax.set_ylim(0, high * 1.25)
+    lo, hi = ax.get_xlim()
+    left = real_z > (lo + hi) / 2
+    ax.annotate("실제 사건은 여기", xy=(real_z, high * 1.14), xytext=(-8 if left else 8, 0),
+                textcoords="offset points", color=ACCENT, fontsize=10, va="center",
+                ha="right" if left else "left")  # fmt: skip
+    ax.set_xlabel("평소 변동 대비 두드러짐 (오른쪽일수록 비교 지역보다 많음)", fontsize=9)
     ax.set_ylabel("가짜 사건 수", fontsize=9)
     return _finish(fig, source, synthetic)
 
