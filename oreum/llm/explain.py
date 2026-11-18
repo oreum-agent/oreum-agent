@@ -371,6 +371,54 @@ def _drop_soft_directions(text: str, payload: dict, question: str) -> str:
     return _ECHO.sub(lambda m: " " if m.group(1) in question else m.group(0), text)
 
 
+_REGION_SLOT = re.compile(rf"^(growth_direction|growth|rank|peak_fact|size_fact)_([{REGION_SUFFIXES}])$")
+_GROWTH_SLOT = re.compile(rf"\{{growth(?:_direction)?_([{REGION_SUFFIXES}])\}}")
+
+
+def _region_problems(raw: str, allowed: dict) -> list[str]:
+    """지역이 여럿인 현황에서 AI가 한 지역만 골라 쓴 것을 찾습니다 (2026-11-18 실제 AI).
+
+    네 곳을 물었는데 «{peak_fact_a}습니다. {size_fact_a}습니다.»처럼 첫 지역만 자세히 쓰고 나머지 지역의
+    전년 대비는 본문에 없었고, «{growth_direction_a}고 … {growth_a} 달라졌습니다»처럼 어느 지역인지 없는
+    문장이 나왔음. 숫자는 맞아 다른 검사는 모두 통과했음.
+    - 지역별 빈칸 한 종류(전년 대비·순위·가장 많은 달·합계)를 쓰면 그 빈칸이 있는 모든 지역의 것을 써야 함.
+      아예 안 쓰는 것은 괜찮음 (표와 규칙 문장에 있음).
+    - 지역별 전년 대비 빈칸은 같은 문장에서 그 지역 이름 뒤에 써야 함.
+    """
+    problems = []
+    families: dict[str, set[str]] = {}
+    for name in allowed:
+        if m := _REGION_SLOT.match(name):
+            families.setdefault(m.group(1).replace("growth_direction", "growth"), set()).add(m.group(2))
+    used: dict[str, set[str]] = {}
+    for name in SLOT.findall(raw):
+        if m := _REGION_SLOT.match(name):
+            used.setdefault(m.group(1).replace("growth_direction", "growth"), set()).add(m.group(2))
+    missing = [
+        f"{{{family}_{s}}}"
+        for family, have in families.items()
+        for s in sorted(have - used.get(family, set()))
+        if used.get(family)
+    ]
+    if missing:
+        problems.append(
+            f"지역별 빈칸을 일부 지역만 씀 ({', '.join(missing)} 없음): "
+            "한 종류를 쓰면 모든 지역의 것을 쓰고, 길면 그 종류를 통째로 뺌"
+        )
+    nameless = []
+    for sentence in _SENTENCE.findall(raw):
+        for m in _GROWTH_SLOT.finditer(sentence):
+            s = m.group(1)
+            before = sentence[: m.start()]
+            name = allowed.get(f"region_{s}", ("", []))[0]
+            if f"{{region_{s}}}" not in before and not (name and name in before):
+                nameless.append(f"{{region_{s}}}")
+    if nameless:
+        names = ", ".join(dict.fromkeys(nameless))
+        problems.append(f"지역별 전년 대비 빈칸 앞에 어느 지역인지 없음: 같은 문장에서 {names} 뒤에 씀")
+    return problems
+
+
 def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[str]:
     """빈칸을 채우기 전 AI 문장에서 «직접 쓴 사실»을 찾습니다. 비어 있으면 통과."""
     problems = []
@@ -414,6 +462,7 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
         problems.append(
             f"같은 지역 이름을 이어서 두 번 씀 ({', '.join(twice)}): 이름을 직접 쓰지 말고 빈칸만"
         )
+    problems += _region_problems(raw, allowed)
     e = payload.get("effect")
     strong = isinstance(e, dict) and e.get("verdict") == "strong" and "anomaly" not in payload
     if not strong and CAUSAL.search(bare):
