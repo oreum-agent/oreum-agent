@@ -228,7 +228,9 @@ class _Pages:
                     w = LOGO_H * arr.shape[1] / arr.shape[0]
                     ax = fig.add_axes(((PAGE_W - MARGIN_X - w) / PAGE_W, (HEAD_Y - 3) / PAGE_H, w / PAGE_W,
                                        LOGO_H / PAGE_H))  # fmt: skip
-                    ax.imshow(arr, interpolation="bilinear", aspect="auto")
+                    # 본문 그림처럼 원래 화소 그대로 넣음. «bilinear»는 쪽 해상도(72dpi)로 다시 그려 로고가
+                    # 가로 77화소로 줄어 흐렸음 (2026-11-18 사용자 제보)
+                    ax.imshow(arr, interpolation="none", aspect="auto")
                     ax.axis("off")
                     x = (PAGE_W - MARGIN_X - w - 6) / PAGE_W
                 fig.text(x, HEAD_Y / PAGE_H, frame.provider, fontproperties=small, color=FOOT, va="bottom",

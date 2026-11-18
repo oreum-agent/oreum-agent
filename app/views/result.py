@@ -67,6 +67,12 @@ log = logging.getLogger("oreum")  # 예상 못 한 오류의 자세한 내용은
 ss = st.session_state
 
 
+def _clear_uploaded() -> None:
+    """«올린 파일 모두 지우기»: 올리기 칸을 빈 칸으로 새로 그리게 함. 읽은 결과는 칸이 빈 것을 보고
+    _center_box가 지움 (하나씩 지워 다 없어졌을 때와 같은 길)."""
+    ss.upload_gen = ss.get("upload_gen", 0) + 1
+
+
 def _center_box(draft, check) -> None:
     """센터 데이터: 조회표 + 폴더 넣기 → profile_csv (화면 설계 4.2). 행 내용은 보여 주지 않습니다."""
     st.markdown(msg.GET_CENTER_HOW)
@@ -107,8 +113,17 @@ def _center_box(draft, check) -> None:
     # 끌어다 놓기 (2026-11-08): 폴더 경로와 같은 읽기 코드(profile_paths)를 탑니다.
     # 같은 PC의 브라우저 → 같은 PC의 앱이라 파일은 밖으로 나가지 않고,
     # 디스크에 복사하지 않고 메모리에만 둡니다.
-    ups = st.file_uploader(msg.GET_UPLOAD, type=["csv"], accept_multiple_files=True, key="center_upload")
+    # 칸의 키에 번호를 붙임: «올린 파일 모두 지우기»가 번호를 올리면 빈 칸으로 새로 그려짐
+    # (올린 파일은 브라우저 칸이 들고 있어, 값을 지우는 방법이 칸을 새로 만드는 것뿐)
+    ups = st.file_uploader(
+        msg.GET_UPLOAD,
+        type=["csv"],
+        accept_multiple_files=True,
+        key=f"center_upload_{ss.get('upload_gen', 0)}",
+    )
     st.caption(msg.GET_UPLOAD_HELP)
+    if ups and len(ups) > 1:  # 많이 올렸을 때 하나씩 ×를 누르지 않게 (2026-11-18 사용자)
+        st.button(msg.GET_UPLOAD_CLEAR.format(n=len(ups)), key="upload_clear", on_click=_clear_uploaded)
     if not ups and ss.get("upload_sig"):  # 올린 파일을 다 지우면 그 읽기 결과도 지움 (안내가 남았음)
         for k in ("upload_sig", "manifest"):
             ss.pop(k, None)

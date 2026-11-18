@@ -2223,14 +2223,14 @@ def test_소개에_다녀와도_남길_칸과_남기지_않을_칸이_모두_정
         "help", "intro_ok", "to_landing", "landing_start", "landing_start_end", "end_use_go", "revisit_go",
         "keys_remove_go", "lock_change_go", "lock_relock", "lock_set", "lock_unlock", "old_runs_go",
         "old_runs_keep", "old_runs_more", "old_runs_less", "open_dir", "back_get", "back_result",
-            "back_to_ai",
+            "back_to_ai", "upload_clear",
         "ex_", "opt_", "open_", "past_plan_", "save_", "map_go_",
         # 지우기 전 확인 칸: 다녀오면 체크가 풀려 있는 쪽이 안전함
         "clear_ok", "leave_ok", "old_runs_ok", "end_use_delete", "keys_remove_ok",
         # 암호·키: 화면에 남기지 않음
         "lock_pw", "lock_new", "lock_again", "lock_change", "key_",
         # 값이 이 PC의 설정 파일에 있는 칸, 브라우저만 들고 있는 파일 칸
-        "hub_quota_pop", "center_upload",
+        "hub_quota_pop", "center_upload_",
         # 칸이 아니라 이름 붙인 상자
         "or_land_hero", "or_land_end", "or_notice", "or_notice_mini", "or_ask_box", "or_note", "or_made",
     }  # fmt: skip
@@ -2610,3 +2610,50 @@ def test_암호와_키_칸은_브라우저의_비밀번호_제안을_끄고_암�
     # «암호 바꾸기»의 새 암호 칸도 같은 꼴 (암호를 정한 뒤 «암호 바꾸기»를 펼쳐야 나오는 칸이라 소스로 확인)
     assert src.count("st.form(") >= 3 and 'st.form("lock_change_form"' in src
     assert "st.form_submit_button(msg.LOCK_CHANGE_GO" in src
+
+
+def test_만든_보고서_목록은_다섯_건까지_한_건씩_상자에_담아_보인다(tmp_path, monkeypatch):
+    """2026-11-18 사용자: 목록이 길어지면 지저분하고, 한 건이 세로로 길고, 어디까지가 한 건인지 안 보였음."""
+    import shutil
+
+    from app import main as app_main
+
+    old = _old_run(monkeypatch, tmp_path)
+    names = [old.name]
+    for i in range(app_main.PAST_RUNS_SHOWN + 1):  # 모두 7건
+        shutil.copytree(old, old.with_name(f"more{i}"))
+        names.append(f"more{i}")
+    at = _app()
+    at.session_state["my_runs"] = names
+    at.run(timeout=30)
+    (box,) = [e for e in at.sidebar.expander if e.label == msg.PAST_RUNS.format(n=app_main.PAST_RUNS_SHOWN)]
+    assert [b.label for b in box.button] == [msg.PAST_PLAN] * app_main.PAST_RUNS_SHOWN
+    items = [m.value for m in box.markdown if 'class="or-past"' in m.value]
+    assert len(items) == app_main.PAST_RUNS_SHOWN  # 한 건의 글은 한 덩어리 (판정·때·대상·코드)
+    assert all('class="or-code"' in v for v in items)
+    assert msg.PAST_RUNS_MORE.format(n=app_main.PAST_RUNS_SHOWN) in [c.value for c in box.caption]
+    # 다섯 건 이하면 안내가 없음
+    few = _app()
+    few.session_state["my_runs"] = names[:2]
+    few.run(timeout=30)
+    (box,) = [e for e in few.sidebar.expander if e.label == msg.PAST_RUNS.format(n=2)]
+    assert not box.caption
+
+
+def test_올린_파일_모두_지우기는_올리기_칸을_새로_그리게_한다():
+    """올린 CSV가 많을 때 하나씩 ×를 누르지 않게 (2026-11-18 사용자). 파일은 브라우저 칸이 들고 있어
+    칸의 키를 바꿔 빈 칸으로 새로 그림. 읽은 결과는 칸이 빈 것을 보고 지움 (하나씩 다 지웠을 때와 같은 길)."""
+    import inspect
+
+    from app.views import result
+
+    src = inspect.getsource(result._center_box)
+    assert "center_upload_{ss.get('upload_gen', 0)}" in src and "on_click=_clear_uploaded" in src
+    at = _app().run(timeout=30)
+    assert "upload_gen" not in at.session_state
+    result.ss["upload_gen"] = 3
+    try:
+        result._clear_uploaded()
+        assert result.ss["upload_gen"] == 4
+    finally:
+        del result.ss["upload_gen"]
