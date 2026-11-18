@@ -31,7 +31,7 @@
 | 폴더 | 내용 |
 | --- | --- |
 | `python/` | Python 3.11.16 독립 실행형 배포판 (python-build-standalone, uv가 설치한 것을 그대로 복사) |
-| `lib/` | 실행 패키지 56개. 버전·해시는 `requirements.lock` 그대로 |
+| `lib/` | 실행 패키지 59개. 버전·해시는 `requirements.lock` 그대로 |
 | `app/`, `oreum/` | 오름 코드 |
 | `data/` | 내장 허브 데이터, 참조표, 가상 데이터 (센터 데이터 없음) |
 | `runs/` | 실행 결과(보고서·그림·run.json). 실행하면 생깁니다 |
@@ -82,9 +82,9 @@ uv run python scripts/build_package.py                                          
 
 ## 권리 표기
 
-이 프로젝트는 「제주 AI·빅데이터 활용 AI Agent 개발 챌린지」 제출작입니다. 대회 동의사항에 따라 제출물은 제주빅데이터센터에 비독점적으로 이용 허락되며, 대회 후 계속 개발하거나 다른 용도로 쓸 때도 이 표기를 함께 남깁니다.
+이 프로젝트는 「제주 AI·빅데이터 활용 AI Agent 개발 챌린지」 제출작입니다. 대회 규칙(2026-11-10 갱신)에 따라 제출한 결과물은 모두 제주빅데이터센터에 소속되며, 수상작은 제작자의 이름(팀명)으로 센터에서 제공될 수 있습니다.
 
-- 데이터 출처: 제주데이터허브(공개 데이터), 제주빅데이터센터(명세서 구조를 따른 가상 데이터)
-- 사용 AI: Anthropic Claude (계획·설명 단계), 개발 도구 Claude Code
+- 데이터 출처: 제주데이터허브(공개 데이터 583·589·590·612), 기상청(ASOS 일강수), 제주빅데이터센터(명세서 구조를 따른 가상 데이터. 실제 센터 데이터는 들어 있지 않음)
+- 사용 AI: 앱 안에서는 Anthropic Claude 또는 OpenAI GPT (계획·설명 단계, 선택), 개발 도구는 Claude Code
 - 화면 글꼴: Pretendard 1.3.9 (Kil Hyung-jin, SIL Open Font License 1.1) — `app/static/fonts/`, 라이선스 전문은 `Pretendard-LICENSE.txt`
 - AI 모델별 역할, 데이터별 이용 조건, 오픈소스 패키지 전체와 라이선스는 [`출처와_라이선스.md`](출처와_라이선스.md)에 있습니다. 패키지를 바꾸면 `uv run python scripts/build_notice.py`로 표를 다시 만듭니다.
