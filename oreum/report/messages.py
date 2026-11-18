@@ -1004,6 +1004,12 @@ FACT_DOW_WORD_DOC = {
 }
 FACT_DOW_WORD = {"more": "주말이 많음", "less": "평일이 많음", "same": "비슷함"}  # 타일 값 (R등급)
 FACT_REGIONS_PEAK_DOC = "가장 많은 달은 {items}입니다."
+# 지역이 여럿인 현황에서 초점(규모, 지역 비교)에 답하는 본문 첫 문장. 전에는 요약과 표 순서만 초점을 따랐음
+# (2026-11-18 사용자). 값은 공개 데이터에서만 씀
+FACT_REGIONS_SIZE_DOC = "조회 기간 합계는 {items}입니다."
+FACT_REGIONS_MEAN_DOC = "{label}은 {items}입니다."
+FACT_REGIONS_TOP_DOC = "조회 기간 합계로 보면 {top}이 가장 많았고 {bottom}이 가장 적었습니다."
+FACT_REGIONS_TOP_TWO_DOC = "조회 기간 합계로 보면 {top}이 {bottom}보다 많았습니다."
 FACT_REGIONS_PEAK_ITEM = "{emd} {month}"
 FACT_REGIONS_DOW_DOC = "주말 하루 평균을 평일 하루 평균으로 나누면 {items}입니다."
 FACT_REGIONS_DOW_ITEM = "{emd} {ratio:.2f}배"

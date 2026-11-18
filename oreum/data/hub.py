@@ -11,6 +11,7 @@ scripts/hub_fetch.py(개발용 대량 수집)와 앱의 보충(fetch_hub)이 같
 from __future__ import annotations
 
 import csv
+import http.client
 import json
 import time
 import urllib.error
@@ -104,6 +105,11 @@ def call(api: str, key: str, params: dict, waits: tuple[float, ...] = RETRY_WAIT
         except (urllib.error.URLError, TimeoutError):
             if last:
                 raise HubError(f"허브에 연결하지 못했습니다 (키 {mask_key(key)})") from None
+        except (OSError, http.client.HTTPException, ValueError):
+            # 응답 머리는 왔는데 본문을 읽다 끊기거나(IncompleteRead, 연결 끊김) 잘려서 JSON이 아닌 경우.
+            # 전에는 잡지 않아 받기가 다시 부르지 않고 그대로 죽었음 (2026-11-18, 장기체류 외국인 받기)
+            if last:
+                raise HubError(f"허브 응답이 중간에 끊겼습니다 (키 {mask_key(key)})") from None
         time.sleep(waits[attempt])
     raise HubError("허브 호출 실패")
 

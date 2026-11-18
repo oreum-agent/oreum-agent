@@ -34,6 +34,7 @@ from oreum.report.render import (
     report_blocks,
     rest_facts,
     template_explanation,
+    template_texts,
 )
 from oreum.report.revisit import decode, encode
 from oreum.rules import default_rules
@@ -763,3 +764,60 @@ def test_지역이_하나인_현황은_지역별_검사와_상관없다(one):
     assert (
         _problems(one, "trend", "전년 같은 기간보다 {growth} {growth_direction}습니다. {rank}입니다.") == []
     )
+
+
+# ---------------------------------------------------------------- 지역이 여럿일 때 본문도 초점을 따름
+
+
+@pytest.fixture(scope="module")
+def four():
+    return _hub(["애월읍", "한림읍", "성산읍", "대정읍"], "trend")
+
+
+def _body(a, focus) -> list[str]:
+    """AI 없이 쓴 «분석 결과» 본문 (틀 문장 + 규칙 문장), 보고서에 나오는 순서대로."""
+    inp = _inp(a, focus)
+    return [t for t, _ in [*template_texts(inp), *rest_facts(inp)]]
+
+
+def test_여러_지역의_규모_초점은_본문도_지역마다의_합계로_시작한다(two):
+    """2026-11-18: 요약과 표 순서는 초점을 따르는데 본문은 추세와 같은 순서(전년 대비부터)였고,
+    지역마다의 합계는 본문 문장에 아예 없었음."""
+    a, h = two.region_facts
+    text, nums = lead_fact(_inp(two, "size"))
+    assert text.startswith(
+        f"조회 기간 합계는 애월읍 {fmt_level(a.total)}, 한림읍 {fmt_level(h.total)}입니다."
+    )
+    assert text.endswith(msg.FACT_NOT_PEOPLE_DOC)  # 유동인구: 사람 수가 아님을 그 자리에서
+    assert [(n.value, n.kind) for n in nums] == [(a.total, "level"), (h.total, "level")]
+    body = _body(two, "size")
+    assert body[0] == text and body.count(text) == 1
+    assert body[1:] == _body(two, "trend")  # 나머지는 추세와 같은 문장, 같은 순서
+
+
+def test_여러_지역의_지역_비교_초점은_본문이_어디가_많았는지로_시작한다(two, four):
+    assert lead_fact(_inp(two, "where")) == ("조회 기간 합계로 보면 애월읍이 한림읍보다 많았습니다.", [])
+    text, nums = lead_fact(_inp(four, "where"))
+    assert text == "조회 기간 합계로 보면 애월읍이 가장 많았고 대정읍이 가장 적었습니다." and nums == []
+    body = _body(four, "where")
+    assert body[0] == text and body[1:] == _body(four, "trend")
+
+
+def test_추세와_시기_초점의_여러_지역_본문은_그대로다(two):
+    assert lead_fact(_inp(two, "trend")) is None
+    when = _body(two, "when")
+    assert when[0].startswith("가장 많은 달은 애월읍") and sorted(when) == sorted(_body(two, "trend"))
+
+
+def test_센터_데이터_여러_지역의_규모_초점은_본문에_합계를_쓰지_않는다():
+    a = _center(["애월읍", "한림읍"], "size")
+    assert lead_fact(_inp(a, "size")) is None
+    assert _body(a, "size") == _body(a, "trend")
+
+
+def test_규모_초점의_지역별_합계가_Word_본문_첫_문장이고_반출_점검을_통과한다(four, tmp_path):
+    rr, _ = finish(_with(four, "size"), R, runs_dir=tmp_path, run_id="s")
+    assert rr.gate.passed
+    text = _docx_text(tmp_path / "s" / "report.docx")
+    lead = lead_fact(_inp(four, "size"))[0]
+    assert text.index(lead) < text.index("애월읍은 전년 같은 기간보다")
