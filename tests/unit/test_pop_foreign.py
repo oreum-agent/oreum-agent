@@ -114,12 +114,22 @@ def test_내장_파일은_표준_패널로_읽히고_내국인과_같은_기간�
     assert set(panel["source_id"]) == {dataset} and set(panel["grade"]) == {"O"}
     assert set(panel["metric_id"]) == {metric} and not panel["synthetic"].any()
     assert panel["value"].notna().all() and (panel["value"] >= 0).all()
-    # 끝 날짜는 내국인과 같고, 첫날은 같거나 늦음: 내국인만 앞 기간(2019년~)을 먼저 넣었음 (2026-11-18)
-    assert bundle.coverage(name=name)[1] == bundle.coverage()[1]
-    assert bundle.coverage(name=name)[0] >= bundle.coverage()[0]
-    assert bundle.holes(name=name) == [(date(2025, 4, 1), date(2025, 5, 31))]
+    # 내국인과 같은 기간 (2026-11-18 오전: 외국인도 2019-01-01부터 넣음. 전에는 2023-07-01부터)
+    assert bundle.coverage(name=name) == bundle.coverage() == (date(2019, 1, 1), date(2026, 8, 31))
+    # 허브가 통째로 비운 날: 2022-08-31, 2023-01-29 ~ 31 (0줄), 2025-04 ~ 05 (응답 500)
+    assert bundle.holes(name=name) == [
+        (date(2022, 8, 31), date(2022, 8, 31)),
+        (date(2023, 1, 29), date(2023, 1, 31)),
+        (date(2025, 4, 1), date(2025, 5, 31)),
+    ]
     m = bundle.manifest()[name]
-    assert m["dataset_id"] == dataset and m["n_days"] == 1097 and m["rejected"] == []
+    assert m["dataset_id"] == dataset and m["n_days"] == 2735
+    assert [r["file"] for r in m["rejected"]] == [
+        "20220831.csv",
+        "20230129.csv",
+        "20230130.csv",
+        "20230131.csv",
+    ]
     assert bundle.bundle_name(metric) == name and hub.dataset_name(dataset) == name
 
 
@@ -127,8 +137,14 @@ def test_국가를_합친_방문인구는_같은_날_중국인_방문인구보�
     """같은 589를 중국만 받은 것과 열 국가를 더한 것: 모든 날·행정동에서 합이 중국보다 크거나 같아야 함."""
     cn = bundle.load_pop("pop_visit_cn").set_index(["date", "emd_cd"])["value"]
     fs = bundle.load_pop("pop_visit_fs").set_index(["date", "emd_cd"])["value"]
+    # 중국인 칸이 있는 날·행정동에는 합친 값도 있음. 거꾸로는 아님: 2020 ~ 2022년에는 다른 나라 방문자만
+    # 있고 중국인 줄이 없는 날이 많음 (2026-11-18 앞 기간을 넣으며 확인)
     both = cn.index.intersection(fs.index)
-    assert len(both) == len(cn) == len(fs) and (fs[both] >= cn[both] - 0.01).all()
+    assert len(both) == len(cn) <= len(fs) and (fs[both] >= cn[both] - 0.01).all()
+    recent = cn.index.get_level_values("date") >= date(2023, 7, 1)
+    assert (
+        recent.sum() == (fs.index.get_level_values("date") >= date(2023, 7, 1)).sum()
+    )  # 2023-07부터는 짝이 맞음
     assert 0.55 < cn.sum() / fs.sum() < 0.75  # 중국 비중 약 64% (2026-11-17 점검)
 
 
