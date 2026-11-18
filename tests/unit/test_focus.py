@@ -189,11 +189,11 @@ def test_AI가_맞지_않는_초점을_골라도_계획은_제출되고_추세�
 def test_새_계획_프롬프트가_초점을_설명하고_견주다를_쓰지_않는다():
     from oreum.llm import load_prompt
 
-    assert R.llm.plan_prompt == "plan.v9" and R.llm.explain_prompt == "explain.v3"
+    assert R.llm.plan_prompt == "plan.v9" and R.llm.explain_prompt == "explain.v4"
     plan = load_prompt("plan.v9")
     assert all(w in plan for w in ("focus", "when", "where", "size", "trend"))
     assert "초점을 고르려고 되묻지 않습니다" in plan
-    assert "견주" not in plan and "견준" not in load_prompt("explain.v3")
+    assert "견주" not in plan and "견준" not in load_prompt("explain.v4")
 
 
 # ---------------------------------------------------------------- 보고서: 초점에 따른 첫 줄과 순서
@@ -457,9 +457,14 @@ def test_덩어리를_뒤집거나_낱개로_조립한_문장은_버린다(one, 
 def test_지역_비교는_덩어리로만_말할_수_있다(two):
     """AI가 «애월읍이 한림읍보다 많았습니다»를 이름으로 직접 써서 문장이 버려졌음 (2026-11-17 실제 AI)."""
     assert (
-        _problems(two, "where", "조회 기간 합계로 보면 {top_fact}습니다. {region_a}은 {rank_a}입니다.") == []
+        _problems(
+            two,
+            "where",
+            "조회 기간 합계로 보면 {top_fact}습니다. {region_a}은 {rank_a}, {region_b}은 {rank_b}입니다.",
+        )
+        == []
     )
-    assert _problems(two, "where", "{peak_fact_a}습니다. {size_fact_b}습니다.") == []
+    assert _problems(two, "where", "{peak_fact_a}습니다. {peak_fact_b}습니다.") == []
     assert any("방향 표현" in p for p in _problems(two, "where", "애월읍이 한림읍보다 많았습니다."))
     assert any("바로 뒤에는" in p for p in _problems(two, "where", "{top_fact}다고 보기 어렵습니다."))
     twice = _problems(two, "where", "{region_a}은 {peak_fact_a}습니다.")  # «애월읍은 애월읍은 …»
@@ -709,6 +714,56 @@ def test_계획_고치기로_폼에_갔다_오면_AI_표시는_두_화면_모두
     assert at.session_state.step == "review" and at.session_state.draft.focus == "when"
     assert msg.AI_CHIP not in " ".join(m.value for m in at.markdown)
     assert "keep_focus" not in at.session_state  # 낸 뒤에는 지움
+
+
+# ---------------------------------------------------------------- 지역이 여럿이면 한 지역만 골라 쓰지 않음
+
+
+def test_지역별_빈칸을_일부_지역만_쓴_문장은_다시_쓰게_한다(two):
+    """2026-11-18 실제 AI: 네 곳을 물었는데 «{peak_fact_a}습니다. {size_fact_a}습니다.»처럼 첫 지역만
+    자세히 쓰고 나머지 지역의 전년 대비는 본문에 없었음 (세 번 가운데 세 번)."""
+    some = _problems(two, "where", "{peak_fact_a}습니다. {size_fact_a}습니다.")
+    assert sum("일부 지역만" in p for p in some) == 1
+    assert "{peak_fact_b}" in "".join(some) and "{size_fact_b}" in "".join(some)
+    part = _problems(two, "where", "{region_a}은 전년 같은 기간보다 {growth_a} {growth_direction_a}습니다.")
+    assert any("일부 지역만" in p and "{growth_b}" in p for p in part)
+    full = (
+        "{region_a}은 {rank_a}, {region_b}은 {rank_b}입니다. {region_a}은 전년 같은 기간보다 {growth_a} "
+        "{growth_direction_a}고, {region_b}은 {growth_b} {growth_direction_b}습니다. "
+        "{peak_fact_a}습니다. {peak_fact_b}습니다."
+    )
+    assert _problems(two, "where", full) == []
+    # 지역 이름만 쓰거나 지역별 빈칸을 아예 안 쓰는 것은 괜찮음 (그 내용은 표와 규칙 문장에 있음)
+    assert _problems(two, "where", "조회 기간 합계로 보면 {top_fact}습니다.") == []
+
+
+def test_순위가_없는_지역은_빠져도_일부만_쓴_것이_아니다():
+    chuja = _hub(["추자면", "한림읍"], "trend")  # 추자면은 빈 날이 있어 순위 빈칸이 없음
+    assert "rank_a" not in ex.slots(_payload(chuja, "trend"))
+    assert _problems(chuja, "trend", "{region_b}은 {rank_b}입니다.") == []
+
+
+def test_지역별_증감_빈칸은_그_지역_이름과_같은_문장에_쓴다(two):
+    """2026-11-18 실제 AI: «{growth_direction_a}고 전년 같은 기간과 비교해 {growth_a} 달라졌습니다.» →
+    «줄었고 전년 같은 기간과 비교해 0.8% 달라졌습니다.» (어느 지역인지 없음)"""
+    bad = (
+        "{growth_direction_a}고 전년 같은 기간과 비교해 {growth_a} 달라졌습니다. "
+        "{region_b}은 {growth_b} {growth_direction_b}습니다."
+    )
+    assert any("어느 지역" in p and "{region_a}" in p for p in _problems(two, "where", bad))
+    late = (
+        "전년보다 {growth_a} {growth_direction_a}고 {region_a}입니다. "
+        "{region_b}은 {growth_b} {growth_direction_b}습니다."
+    )
+    assert any("어느 지역" in p for p in _problems(two, "where", late))  # 이름이 뒤에 오면 주어가 아님
+    named = "애월읍은 {growth_a} {growth_direction_a}고, 한림읍은 {growth_b} {growth_direction_b}습니다."
+    assert _problems(two, "where", named) == []  # 질문에 있던 이름을 직접 써도 됨
+
+
+def test_지역이_하나인_현황은_지역별_검사와_상관없다(one):
+    assert (
+        _problems(one, "trend", "전년 같은 기간보다 {growth} {growth_direction}습니다. {rank}입니다.") == []
+    )
 
 
 # ---------------------------------------------------------------- 지역이 여럿일 때 본문도 초점을 따름
