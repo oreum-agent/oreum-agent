@@ -502,16 +502,26 @@ _RANK_HEAD = re.compile(
 _OPEN_SLOT_END = re.compile(r"(\{\w*(?:direction|fact)\w*\})(?=\s*\.|\s*$)", re.MULTILINE)
 
 
+# 방향·사실 빈칸 뒤에 «고 나타났습니다»로 문장을 맺은 것 → «습니다». «많았고 나타났습니다»는 «많았습니다»와
+# 뜻이 같고 문법만 틀린 꼴이라 바로잡아 받습니다. 다시 쓰게 해도 AI가 같은 꼴로 써서, 방어축제 효과 판정의
+# 설명이 10번 중 4번 규칙 문장으로 떨어졌음 (2026-11-18 실제 AI). 문장을 맺지 않은 꼴(«…고 나타났으며»)은
+# 손대지 않고 raw_problems가 다시 쓰게 합니다.
+_SEEN_ENDING = re.compile(
+    r"(\{\w*(?:direction|fact)\w*\})고\s*(?:나타났습니다|보였습니다|확인됐습니다|확인되었습니다|관찰됐습니다|관찰되었습니다)"
+)
+
+
 def tidy(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> str:
-    """AI 문장의 뜻을 바꾸지 않는 손질 둘: 순위 빈칸 앞에 겹쳐 쓴 «N곳 가운데»를 지우고 (N이 그 빈칸에 든
-    곳 수와 같을 때만), 끝이 열린 빈칸으로 끝난 문장에 «습니다»를 붙입니다."""
+    """AI 문장의 뜻을 바꾸지 않는 손질 셋: 순위 빈칸 앞에 겹쳐 쓴 «N곳 가운데»를 지우고 (N이 그 빈칸에 든
+    곳 수와 같을 때만), 끝이 열린 빈칸으로 끝난 문장에 «습니다»를 붙이고, 빈칸 뒤 «고 나타났습니다»를
+    «습니다»로 바로잡습니다."""
 
     def drop(m: re.Match) -> str:
         nums = allowed.get(m.group(2), ("", []))[1]
         same = any(n.kind == "scalar" and int(n.value) == int(m.group(1)) for n in nums)
         return "" if same else m.group(0)
 
-    return _OPEN_SLOT_END.sub(r"\1습니다", _RANK_HEAD.sub(drop, raw))
+    return _OPEN_SLOT_END.sub(r"\1습니다", _SEEN_ENDING.sub(r"\1습니다", _RANK_HEAD.sub(drop, raw)))
 
 
 def fill(raw: str, allowed: dict[str, tuple[str, list[Number]]]) -> tuple[str, list[Number]]:
