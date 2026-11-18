@@ -105,6 +105,9 @@ class ReportInput:
     unit: str | None = None  # 지표의 단위 («명»·«원»·«건»). 모르면 합계·평균을 말하지 않음
     sum_ok: bool = True  # 기간 합계를 말해도 되는 지표인가 (거주·근무인구 등은 평균만)
     focus: str = "trend"  # 현황 보고서의 초점 (계획의 focus): 첫 줄과 순서를 정함
+    # 사건 앞뒤 그림의 값 (Analysis.event_path: 날짜, 대상 지수, 비교 지수, 차이 %). 한 사건의 효과 판정만
+    event_path: list[tuple[date, float, float, float]] | None = None
+    metric_name: str = ""  # 지표 이름 («방문인구»). 그림의 세로축 이름에 씀
     ai_work: str = ""  # AI가 계획을 세우며 한 일 한 줄 (화면이 넘김. 없으면 적지 않음)
 
 
@@ -858,6 +861,18 @@ def _texts(inp: ReportInput) -> list[tuple[str, list[Number]]]:
     return [(ex.answer, ex.numbers), (ex.detail, [])] if ex.detail else [(ex.answer, ex.numbers)]
 
 
+def _index_title(inp: ReportInput) -> str:
+    """지수 추이 그림 안의 제목: 그 그림이 말하는 것. 효과 판정이면 참고 그림임을, 현황이면 전년 대비를."""
+    from oreum.report import messages as msg
+
+    if inp.effect is not None:
+        return msg.FIG_TITLE_WHOLE
+    g = inp.status.total_growth_pct if inp.status is not None else None
+    if g is not None and not inp.regions:
+        return msg.FIG_TITLE_GROWTH.format(pct=abs(g), way=msg.way(g))
+    return msg.FIG_TITLE_TREND
+
+
 def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list[str]]:
     """메모리에서 그림·표를 만들고 메타데이터를 남깁니다. 돌려주는 값: {id: png}, 산출물 목록, 범주화 기록."""
     src = source_label(inp, rules)
@@ -867,19 +882,37 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     s = inp.status
     # 지역이 여럿인 현황: 같은 파일 이름·같은 종류(지수·증감률·수준)로, 지역마다 선·열·막대를 따로 그림.
     # 반출 점검이 보는 것(그림의 축 종류, 표의 계열 종류, 그린 칸의 최솟값)은 지역이 하나일 때와 같음
+    from oreum.report import messages as msg
+
     regs = inp.regions if s is not None else []
-    want_level = inp.bundle == "B" or inp.add_level_figure or inp.grade == "O"
-    if s is not None and (inp.bundle == "A" or inp.grade == "O"):
+    e = inp.effect
+    # 수준 그림: 효과 판정 보고서에는 넣지 않음 (지수 그림과 같은 모양이라 새로 알게 되는 것이 없었음,
+    # 2026-11-18 사용자). 센터 데이터의 묶음 B와 시연용은 그대로
+    want_level = inp.bundle == "B" or inp.add_level_figure or (inp.grade == "O" and e is None)
+    index_ok = s is not None and (inp.bundle == "A" or inp.grade == "O")
+    if index_ok and e is not None and e.effect_pct is not None and inp.event_path and inp.event:
+        title = msg.FIG_TITLE_EVENT.format(
+            pct=abs(e.effect_pct), more="많았" if e.effect_pct >= 0 else "적었"
+        )
+        pngs["fig_event"] = figures.event_figure(
+            inp.event_path, title, src, event=inp.event, effect_pct=e.effect_pct, synthetic=inp.synthetic,
+            what=inp.metric_name, ticks=inp.grade == "O",
+        )  # fmt: skip
+        arts.append(
+            FigureArtifact(id="fig_event", path="figures/fig_event.png", y_axis="index", source_label=src)
+        )
+    if index_ok:
         wide = bool(inp.wide_index)
         pngs["fig_index"] = figures.index_figure(
             inp.wide_index or s.index_series,
-            "추이 (지수)",
+            _index_title(inp),
             src,
             event=inp.event,
             synthetic=inp.synthetic,
             compare=inp.compare_index,
             view=inp.view if inp.wide_index else None,
             ticks=inp.grade == "O",  # 공개 데이터만 지수 눈금 (센터 데이터는 눈금 없음)
+            what=inp.metric_name,
             **({"regions": [(r.emd_nm, r.wide_index if wide else r.status.index_series) for r in regs]}
                if regs else {}),
         )  # fmt: skip
@@ -901,7 +934,7 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
     if s is not None and want_level:
         g = rules.gate
         png, drawn_min = figures.level_figure(
-            s.level_series, "추이 (수준)", src,
+            s.level_series, msg.FIG_TITLE_LEVEL, src,
             min_cell=g.min_cell_count, small_label=g.small_cell_label, synthetic=inp.synthetic,
             **({"regions": [(r.emd_nm, r.status.level_series) for r in regs]} if regs else {}),
         )  # fmt: skip
@@ -914,11 +947,14 @@ def _build(inp: ReportInput, rules: Rules) -> tuple[dict[str, bytes], list, list
             notes.append(
                 f"fig_level: {g.min_cell_count} 미만 칸 {hidden}개를 «{g.small_cell_label}»으로 표시"
             )
-    e = inp.effect
     if e is not None and e.placebo_z and e.z is not None:
-        pngs["fig_placebo"] = figures.placebo_figure(
-            e.placebo_z, e.z, "가짜 사건과 비교", src, synthetic=inp.synthetic
+        k = chance_k(e)
+        title = (
+            msg.FIG_TITLE_PLACEBO.format(n=e.n_placebo + 1, k=k)
+            if k is not None
+            else msg.FIG_TITLE_PLACEBO_PLAIN
         )
+        pngs["fig_placebo"] = figures.placebo_figure(e.placebo_z, e.z, title, src, synthetic=inp.synthetic)
         arts.append(
             FigureArtifact(id="fig_placebo", path="figures/fig_placebo.png", y_axis="stat", source_label=src)
         )
@@ -985,11 +1021,14 @@ def doc_sections(effect: bool, limits: bool) -> dict[str, int]:
 
 
 def report_frame(inp: ReportInput, src: str) -> Frame:
-    """쪽마다 되풀이되는 머리띠·바닥글. 로고는 허브 데이터일 때만 «데이터 제공» 자리에 (발행 기관이 아님)."""
+    """쪽마다 되풀이되는 머리띠·바닥글. 로고는 «데이터 제공» 자리에 (발행 기관이 아님).
+
+    허브 데이터든 센터 데이터든 같은 로고를 씁니다: 제주데이터허브와 제주빅데이터센터는 같은 곳이라
+    센터 CSV로 만든 보고서에만 로고가 빠져 보였음 (2026-11-18 사용자)."""
     from oreum.report import messages as msg
 
     who = src.split(",")[0].strip()
-    logo = LOGO_PATH.read_bytes() if who == msg.REPORT_HUB and LOGO_PATH.exists() else None
+    logo = LOGO_PATH.read_bytes() if LOGO_PATH.exists() else None
     foot = msg.REPORT_FOOT.format(code=format_code(inp.revisit_code), run=inp.run_id)
     return Frame(
         kicker=msg.REPORT_KICKER, provider=msg.REPORT_PROVIDER.format(who=who), logo=logo, footer=foot
@@ -1044,11 +1083,20 @@ def report_blocks(
     overview += [(msg.REPORT_ROW_DATA, src), (msg.REPORT_ROW_CODE, format_code(inp.revisit_code))]
     out += [("h2", head["overview"]), ("rows", overview)]
 
-    order = ("fig_placebo", "fig_index", "fig_level", "tbl_yoy", "tbl_regions", "tbl_month", "tbl_dow")
+    order = (
+        "fig_event",
+        "fig_placebo",
+        "fig_index",
+        "fig_level",
+        "tbl_yoy",
+        "tbl_regions",
+        "tbl_month",
+        "tbl_dow",
+    )
     first = (
         FOCUS_FIRST.get(inp.focus, ()) if inp.kind == "status" else ()
     )  # 초점의 표·그림을 추이 그림 바로 뒤에
-    order = ("fig_placebo", "fig_index", *first, *(k for k in order[2:] if k not in first))
+    order = (*order[:3], *first, *(k for k in order[3:] if k not in first))
     # 나눈 표(tbl_month_2 …)는 첫 장 바로 뒤에. 그림·표마다 번호 붙은 제목과 출처 줄
     figs: list[tuple[str, object]] = []
     count = {"fig": 0, "tbl": 0}
@@ -1062,6 +1110,9 @@ def report_blocks(
                 n=count[kind], title=msg.FILE_KIND.get(k, k)
             )
             figs += [("img", pngs[k]), ("cap", label)]  # 출처는 그림 안에 이미 적혀 있음
+            read = msg.FIG_READ.get("fig_index_whole" if k == "fig_index" and inp.effect is not None else k)
+            if read:  # 그림 바로 아래에 읽는 법 (번호 줄 다음)
+                figs.append(("src", read))
     robust = [("p", inp.robust_line)] if inp.robust_line else []
     out.append(("h2", head["result"]))
     out += [("p", t) for t in texts]
@@ -1213,6 +1264,7 @@ def _docx(
 def _export_reason(inp: ReportInput, files: list[str], src: str) -> str:
     """반출 신청 사유 문안 (파일마다 «파일명 / 출처 / 분석 방식 / 활용 사유»)."""
     how = {
+        "fig_event": "응용집계(지수와 지역 간 차이 %) 시각화",
         "fig_index": "응용집계(지수) 시각화",
         "fig_level": "단순집계 시각화(10 미만 범주처리)",
         "tbl_yoy": "응용집계(증감률) 표 그림",

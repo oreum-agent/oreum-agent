@@ -851,6 +851,8 @@ def finish(
         event=analysis.event,
         add_level_figure=add_level_figure,
         compare_index=analysis.compare_index,
+        event_path=analysis.event_path,
+        metric_name=metric_label(analysis.plan.dataset_ids[0], analysis.plan.metric_id),
         wide_index=analysis.wide_index,
         view=analysis.view,
         summary=target_line(analysis.plan),

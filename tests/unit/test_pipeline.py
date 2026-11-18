@@ -486,3 +486,40 @@ def test_제주_전체는_허브에서_예년_같은_기간만_받아_끝까지_
         "2023-09" in n or "2023-10" in n for n in a.notes
     )  # 받지 않은 사이 기간을 빈 날로 알리지 않음
     assert hub_gap(d, c, R) == (None, None)  # 받아 둔 뒤에는 보충을 꺼도 됨
+
+
+def test_효과_판정_보고서의_그림은_결론을_제목으로_하고_읽는_법이_붙는다(tmp_path):
+    """2026-11-18 사용자: 그림만 보고는 무슨 내용인지 알기 어려웠음. 제목이 «추이 (지수)»였고, 13개월을 그린
+    그림에서 나흘짜리 사건 기간은 가는 띠 하나였고, 수준 그림은 지수 그림과 같은 모양이었음."""
+    from docx import Document
+
+    from oreum.report import messages as msg
+
+    a = analyze(*planned(SINGLE), R, synthetic=True)
+    assert a.event_path
+    result, _ = finish(a, R, runs_dir=tmp_path, run_id="f")
+    names = {p.name for p in result.files}
+    # 사건 앞뒤만 크게 그린 그림이 들어가고, 수준 그림은 빠짐
+    assert {"fig_event.png", "fig_placebo.png", "fig_index.png"} <= names and "fig_level.png" not in names
+    texts = [p.text for p in Document(str(tmp_path / "f" / "report.docx")).paragraphs if p.text.strip()]
+    caps = [t for t in texts if t.startswith("[그림 ")]
+    assert caps == [
+        msg.REPORT_FIG.format(n=i, title=msg.FILE_KIND[k])
+        for i, k in enumerate(("fig_event", "fig_placebo", "fig_index"), 1)
+    ]
+    # 그림 번호 줄 바로 아래에 읽는 법 (전체 기간 그림은 참고 그림이라고 밝힘)
+    for cap, key in zip(caps, ("fig_event", "fig_placebo", "fig_index_whole"), strict=True):
+        assert texts[texts.index(cap) + 1] == msg.FIG_READ[key]
+    assert result.gate.passed
+
+
+def test_그림_안의_제목과_축_이름은_읽는_사람의_말이다():
+    from oreum.report import figures
+    from oreum.report import messages as msg
+
+    assert figures.index_label("방문인구") == "기간 평균을 100으로 본 방문인구"
+    assert figures.index_label("방문인구", each=True) == "지역마다 자기 기간 평균을 100으로 본 방문인구"
+    assert figures.index_label() == "기간 평균을 100으로 본 값"
+    assert msg.FIG_TITLE_EVENT.format(pct=28.4, more="많았") == "사건 기간에 비교 지역보다 28.4% 많았습니다"
+    for text in (*msg.FIG_READ.values(), msg.FIG_TITLE_WHOLE, msg.FIG_TITLE_TREND, msg.FIG_TITLE_LEVEL):
+        assert "지수" not in text and "수준" not in text  # 분석하는 사람의 말을 쓰지 않음

@@ -327,9 +327,10 @@ def test_보고서는_docx와_같은_내용의_PDF로도_나온다(tmp_path, mon
     pdf = (tmp_path / "r_test/report.pdf").read_bytes()
     assert pdf.startswith(b"%PDF-") and len(re.findall(rb"/Type /Page\b", pdf)) >= 1
     pngs = [p for p in res.files if p.suffix == ".png"]
-    assert pdf.count(b"/Subtype /Image") == len(pngs) > 0  # 그림이 빠지지 않음
-    # 그림은 다시 그리지 않고 원래 화소 그대로 (줄여 넣으면 글자가 뭉개짐)
-    assert set(re.findall(rb"/Width (\d+)", pdf)) == {b"960"}
+    # 그림이 빠지지 않고, 다시 그리지 않고 원래 화소 그대로 (줄여 넣으면 글자가 뭉개짐).
+    # 폭 360은 쪽마다 머리띠에 들어가는 로고 (센터 데이터 보고서에도 넣음, 2026-11-18)
+    widths = re.findall(rb"/Width (\d+)", pdf)
+    assert widths.count(b"960") == len(pngs) > 0 and set(widths) == {b"960", b"360"}
     assert b"/FontFile2" in pdf  # 글꼴을 파일에 심음: 한글 글꼴이 없는 PC에서도 깨지지 않음
     reason = (tmp_path / "r_test/export_reason.txt").read_text(encoding="utf-8")
     assert "report.pdf" in reason and "report.docx" in reason
@@ -738,3 +739,21 @@ def test_가짜_사건_그림은_점과_막대를_한_그림에_위아래로_그
     for ax in (top, bottom):  # 실제 사건의 세로선이 두 칸 모두에
         assert any(list(line.get_xdata()) == [3.0, 3.0] for line in ax.lines)
     assert figures.PLACEBO_NOTE in [t.get_text() for t in seen["fig"].texts]
+
+
+def test_센터_데이터_보고서의_머리띠에도_로고가_들어간다(tmp_path, monthly_status):
+    """2026-11-18 사용자: 허브 데이터 보고서에는 로고가 있고 센터 CSV 보고서에는 없었음 (같은 곳인데)."""
+    res = render_report(_inp(monthly_status), default_rules(), tmp_path)
+    head = Document(str(tmp_path / "r_test/report.docx")).sections[0].header.paragraphs[0]
+    assert "제주빅데이터센터" in head.text and len(head._p.xpath(".//pic:pic")) == 1
+    assert res.written
+
+
+def test_현황_추이_그림의_제목은_전년_대비를_말한다(monthly_status):
+    from oreum.report import messages as msg
+    from oreum.report.render import _index_title
+
+    g = monthly_status.total_growth_pct
+    assert _index_title(_inp(monthly_status)) == msg.FIG_TITLE_GROWTH.format(pct=abs(g), way=msg.way(g))
+    none = monthly_status.model_copy(update={"total_growth_pct": None})
+    assert _index_title(_inp(none)) == msg.FIG_TITLE_TREND
