@@ -61,7 +61,7 @@ SCENARIOS = {
     },
     "애월 외식업 현황 (센터 CSV 폴더 읽기, 가상 센터 데이터)": {
         "kind": "status", "metric_id": "pos_amt", "dataset_ids": ["center:1-19"], "period": "M",
-        "targets": [{"emd_nm": "애월읍", "start": "2026-01-01", "end": "2026-06-30"}],
+        "targets": [{"emd_nm": "애월읍", "start": "2025-01-01", "end": "2025-06-30"}],  # 포스는 2025-10까지 (추천 카드와 같은 기간)
     },
 }  # fmt: skip
 CENTER_FOLDER = ROOT / "data" / "synthetic" / "center" / "1-19"
