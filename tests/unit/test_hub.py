@@ -165,3 +165,66 @@ def test_허브_서버_오류_502는_기다렸다_다시_시도한다(monkeypatc
     )
     with pytest.raises(hub.HubError, match="502"):
         hub.call("api", "key", {}, waits=(0, 0))
+
+
+class _Cut:
+    """응답 머리는 왔는데 본문을 읽다가 끊기는 연결."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        raise self.error
+
+
+def _cut_errors():
+    import http.client
+
+    return [
+        http.client.IncompleteRead(b"", 12936),  # 2026-11-18 실제로 난 것
+        ConnectionResetError(10054, "원격 호스트가 연결을 끊음"),
+        http.client.RemoteDisconnected("응답 없이 닫힘"),
+    ]
+
+
+@pytest.mark.parametrize("error", _cut_errors(), ids=lambda e: type(e).__name__)
+def test_응답이_중간에_끊겨도_다시_부른다(monkeypatch, error):
+    """2026-11-18: 본문을 읽다 끊기자(IncompleteRead) 다시 부르지 않고 받기가 그대로 죽었음.
+    연결 오류·502처럼 기다렸다 다시 부르고, 끝까지 안 되면 HubError (키는 가려서)."""
+    import io
+
+    tries = []
+
+    def fake_urlopen(url, timeout):
+        tries.append(url)
+        return _Cut(error) if len(tries) < 3 else io.BytesIO(b'{"totCnt": 0, "data": []}')
+
+    monkeypatch.setattr(hub.urllib.request, "urlopen", fake_urlopen)
+    assert hub.call("api", "key", {}, waits=(0, 0, 0)) == {"totCnt": 0, "data": []}
+    assert len(tries) == 3
+    monkeypatch.setattr(hub.urllib.request, "urlopen", lambda url, timeout: _Cut(error))
+    with pytest.raises(hub.HubError, match="끊겼") as e:
+        hub.call("api", "secretkey1234", {}, waits=(0, 0))
+    assert "secretkey1234" not in str(e.value)
+
+
+@pytest.mark.parametrize("body", [b'{"totCnt": 3, "da', b"\xff\xfe<html>"], ids=["잘린 JSON", "JSON 아님"])
+def test_본문이_잘려_와도_다시_부른다(monkeypatch, body):
+    """길이는 맞는데 내용이 잘리거나 JSON이 아닌 응답(중간 장비의 오류 쪽)도 같은 종류."""
+    import io
+
+    tries = []
+
+    def fake_urlopen(url, timeout):
+        tries.append(url)
+        return io.BytesIO(body if len(tries) < 2 else b'{"totCnt": 0, "data": []}')
+
+    monkeypatch.setattr(hub.urllib.request, "urlopen", fake_urlopen)
+    assert hub.call("api", "key", {}, waits=(0, 0)) == {"totCnt": 0, "data": []}
+    assert len(tries) == 2
