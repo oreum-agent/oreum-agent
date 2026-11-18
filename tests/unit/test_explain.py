@@ -354,3 +354,25 @@ def test_방향_빈칸_뒤에_고_나타났습니다를_붙이면_다시_쓰게_
     assert any("고 나타났" in p for p in raw_problems(bad, payload, payload["question"], slots(payload)))
     ok = "예년보다 {anomaly_direction}고, 이 분석으로는 원인을 말할 수 없습니다."
     assert raw_problems(ok, payload, payload["question"], slots(payload)) == []
+
+
+def test_방향_빈칸_뒤의_고_나타났습니다는_습니다로_바로잡아_받는다():
+    """2026-11-18 실제 AI (방어축제 효과 판정): «비 온 날을 제외하면 차이는 … {direction_no_rain}고
+    나타났습니다»를 다시 쓰게 해도 같은 꼴로 써서 10번 중 4번이 규칙 문장으로 떨어졌음. 뜻이 바뀌지 않는
+    손질이라 «…습니다»로 바로잡아 받음 (순위 앞 겹친 곳 수를 지우는 것과 같은 종류)."""
+    from oreum.llm.explain import slots, tidy
+
+    payload = build_payload(Q, EFFECT)
+    allowed = slots(payload)
+    head = "비 온 날을 제외하면 차이는 {effect_no_rain} {direction_no_rain}"
+    raw = head + "고 나타났습니다. 판정은 {verdict}입니다."
+    assert tidy(raw, allowed) == head + "습니다. 판정은 {verdict}입니다."
+    for tail in ("고 보였습니다", "고 확인됐습니다", "고 확인되었습니다", "고  나타났습니다"):
+        assert tidy("차이는 {direction}" + tail + ".", allowed) == "차이는 {direction}습니다."
+    # 문장을 잇는 «고»는 그대로
+    keep = "비교 지역보다 {effect} {direction}고, 우연일 가능성은 {chance}입니다."
+    assert tidy(keep, allowed) == keep
+    client = Fake(reply("사건 기간에 비교 지역보다 {effect} {direction}습니다.", raw))
+    ex = explain(client, R, payload, TEMPLATE)
+    assert ex.source == "llm" and len(client.requests) == 1  # 다시 쓰게 하지 않고 한 번에 받음
+    assert "많았습니다. 판정은" in ex.detail and "나타났" not in ex.detail
