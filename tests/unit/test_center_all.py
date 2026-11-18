@@ -213,3 +213,47 @@ def test_결과에_쓰지_않는_달의_CSV는_요구하지_않는다(ds_id, kin
     m = profile_csv(tmp_path, plan, check)
     assert not m.missing  # 남은 파일만으로 «빠진 달 없음»
     assert result(check) == full
+
+
+def _gen():
+    """scripts/gen_center_csv.py를 모듈로 (시험 CSV 묶음을 만드는 스크립트)."""
+    import importlib.util
+
+    from oreum.config import ROOT
+
+    spec = importlib.util.spec_from_file_location("gen_center_csv", ROOT / "scripts" / "gen_center_csv.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_시험_CSV_묶음에는_센터_CSV가_필요한_추천_카드마다_폴더가_있다():
+    """2026-11-18 사용자: 추천 «애월 외식업 현황»을 눌렀는데 묶음의 포스 파일은 다른 달이라
+    «파일이 없어요»에서 막혔음. 추천이 늘거나 기간이 바뀌면 묶음도 따라가게 화면의 추천 목록과 맞춰 봄."""
+    import sys
+
+    from oreum.config import ROOT
+
+    if str(ROOT / "app") not in sys.path:  # 이 시험만 따로 돌려도 views를 찾게
+        sys.path.insert(0, str(ROOT / "app"))
+    from views.ask import PRESETS
+
+    gen = _gen()
+    center = {
+        name: (ds, metric, list(regions), str(start), str(end))
+        for name, (ds, metric, kind, regions, start, end) in PRESETS.items()
+        if ds.startswith("center:")
+    }
+    assert center and center == gen.PRESET_PLANS
+
+
+def test_추천_카드용_폴더의_파일로_그_추천이_끝까지_분석된다(tmp_path):
+    gen = _gen()
+    (line,) = gen.write_presets(tmp_path)
+    folder = tmp_path / "추천" / "애월_외식업_현황"
+    assert "파일 12개" in line and len(list(folder.glob("*.csv"))) == 12  # 2025-01 ~ 06과 전년 같은 달
+    _, plan, check = gen.preset_plan("애월 외식업 현황")
+    m = profile_csv(folder, plan, check)
+    assert not m.unknown_files and not m.skipped
+    a = analyze(plan, check, R, manifest=m)
+    assert a.status.total_growth_pct is not None and a.status.rank is not None
