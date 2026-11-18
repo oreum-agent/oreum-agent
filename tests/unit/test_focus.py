@@ -545,8 +545,37 @@ def test_AI가_초점에_맞춰_쓴_문장이_빈칸으로_채워져_보고서�
     text = _docx_text(tmp_path / "ai/report.docx")
     assert f"하루 평균은 {fmt_level(f.mean)} 수준이었습니다." in text
     assert msg.AI_WORK_DOC.format(steps="질문 읽기 → 시험") in text
-    # AI 문장 뒤에 규칙 문장 셋이 모두 붙음 (AI 문장과 따로, 규칙이 낸 값을 그대로)
+    # AI가 이미 쓴 값(가장 많은 달·합계·주말)의 규칙 문장은 다시 붙이지 않음 (2026-11-18: 두 번 나왔음)
+    assert res.explanation.slots_used >= {"peak_fact", "size_fact", "weekend_fact"}
+    assert (
+        text.count("조회 기간 합계는") == 1
+        and "하루 평균으로 보면" not in text
+        and "주말 하루 평균(" not in text
+    )
+
+
+def test_AI가_쓰지_않은_값의_규칙_문장은_AI_문장_뒤에_붙는다(one, tmp_path):
+    """AI가 전년 대비만 말하면 합계·가장 많은 달·주말은 규칙 문장으로 (값이 보고서에서 빠지지 않게).
+    하나만 썼으면 그것만 뺌."""
+    only_growth = FakeExplain("전년 같은 기간보다 {growth} {growth_direction}습니다.", "{rank}입니다.")
+    finish(one, R, runs_dir=tmp_path, run_id="g", client=only_growth)
+    text = _docx_text(tmp_path / "g/report.docx")
     assert "조회 기간 합계는" in text and "하루 평균으로 보면" in text and "주말 하루 평균(" in text
+    with_size = FakeExplain("전년 같은 기간보다 {growth} {growth_direction}습니다.", "{size_fact}습니다.")
+    finish(one, R, runs_dir=tmp_path, run_id="s", client=with_size)
+    text = _docx_text(tmp_path / "s/report.docx")
+    assert text.count("조회 기간 합계는") == 1 and "하루 평균으로 보면" in text and "주말 하루 평균(" in text
+
+
+def test_지역이_여럿이면_AI가_지역마다_쓴_가장_많은_달은_다시_붙이지_않는다(two, tmp_path):
+    ai = FakeExplain(
+        "조회 기간 합계로 보면 {top_fact}습니다.",
+        "{region_a}은 {rank_a}, {region_b}은 {rank_b}입니다. {peak_fact_a}습니다. {peak_fact_b}습니다.",
+    )
+    res, _ = finish(_with(two, "where"), R, runs_dir=tmp_path, run_id="p", client=ai)
+    assert res.explanation.source == "llm"
+    text = _docx_text(tmp_path / "p/report.docx")
+    assert "가장 많은 달은 애월읍" not in text and "주말 하루 평균을 평일 하루 평균으로 나누면" in text
 
 
 def test_초점의_답이_든_빈칸이_없으면_AI에게_그렇다고_알린다(center, tmp_path):

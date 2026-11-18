@@ -123,6 +123,8 @@ class Explanation:
     source: str  # llm | template
     reason: str | None = None  # 템플릿으로 간 이유
     llm_calls: list[LlmCall] = field(default_factory=list)
+    # AI가 문장에 쓴 빈칸 이름. 보고서가 같은 값의 규칙 문장을 다시 붙이지 않게 (render.rest_facts)
+    slots_used: frozenset[str] = frozenset()
 
     @property
     def texts(self) -> list[str]:
@@ -340,6 +342,13 @@ _OPEN_SLOT_BAD = re.compile(
 )
 
 
+# «{anomaly_direction}고 나타났습니다» → «낮았고 나타났습니다» (2026-11-18 실제 AI). «고»는 다음 말을 잇는
+# 자리라 받지만, 바로 뒤에 «나타났다·보였다·확인됐다»가 오면 한 문장을 잘못 맺은 것
+_OPEN_SLOT_THEN_SEEN = re.compile(
+    r"\{(\w*(?:direction|fact)\w*)\}고\s*(?:나타났|보였|보입|확인됐|확인되|관찰됐|관찰되|집계됐|집계되)"
+)
+
+
 def _asked_months(question: str) -> set[int]:
     """질문이 영어 달 이름으로 말한 달 (Jan, January → 1)."""
     return {_EN_MONTHS.index(m[:3]) + 1 for m in _EN_MONTH.findall(question.lower())}
@@ -463,6 +472,17 @@ def raw_problems(raw: str, payload: dict, question: str, allowed: dict) -> list[
             f"같은 지역 이름을 이어서 두 번 씀 ({', '.join(twice)}): 이름을 직접 쓰지 말고 빈칸만"
         )
     problems += _region_problems(raw, allowed)
+    if m := _OPEN_SLOT_THEN_SEEN.search(raw):
+        problems.append(
+            f"빈칸 {{{m.group(1)}}} 뒤에 «고 나타났습니다» 꼴을 붙임: «{{{m.group(1)}}}습니다»로 문장을 맺음"
+        )
+    if "anomaly" in payload:  # 제주 전체: 읍면동별 값은 화면과 보고서에 내지 않음
+        text = SLOT.sub(" ", raw)  # bare는 위에서 «결과에 없는 지역»을 이미 지운 글이라 원문으로 봄
+        named = [n for n in _emd_names() if n in text and n not in f"{question} {target}"]
+        if named:
+            problems.append(
+                f"제주 전체 분석에서 읍면동 이름을 씀 ({', '.join(named)}): 읍면동별 값은 빼고 도 전체만"
+            )
     e = payload.get("effect")
     strong = isinstance(e, dict) and e.get("verdict") == "strong" and "anomaly" not in payload
     if not strong and CAUSAL.search(bare):
@@ -625,7 +645,8 @@ def explain(
             answer, n1 = fill(out["answer"], allowed)
             detail, n2 = fill(out["detail"], allowed)
             numbers = list({(n.value, n.kind): n for n in n1 + n2}.values())
-            return Explanation(answer, detail, list(template.limitations), numbers, "llm", None, calls)
+            used = frozenset(SLOT.findall(out["answer"] + " " + out["detail"]))
+            return Explanation(answer, detail, list(template.limitations), numbers, "llm", None, calls, used)
         feedback = " / ".join(problems) + "."
     return _fallback(template, "LLM_CHECK_FAILED", calls)
 
