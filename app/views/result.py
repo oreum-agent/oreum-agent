@@ -316,11 +316,13 @@ def _trend_png(a) -> bytes | None:
     if cached and cached[0] is a:
         return cached[1]
     src = f"{a.dataset_name} ({a.data_start}~{a.data_end})"
-    title = msg.TREND_TITLE.format(metric=metric_label(a.plan.dataset_ids[0], a.plan.metric_id))
+    what = metric_label(a.plan.dataset_ids[0], a.plan.metric_id)  # 세로축 이름에도 씀 (보고서 그림과 같게)
+    title = msg.TREND_TITLE.format(metric=what)
     if a.event_path:  # 한 사건의 효과 판정(일 단위): 판정이 잰 것을 그대로 (사건 직전 = 100, 아래는 차이 %)
         png = figures.event_figure(
-            a.event_path, title, src, event=a.event, effect_pct=a.effect.effect_pct, synthetic=a.synthetic
-        )
+            a.event_path, title, src, event=a.event, effect_pct=a.effect.effect_pct, synthetic=a.synthetic,
+            what=what,
+        )  # fmt: skip
         ss._trend = (a, png)
         return png
     points, compare = a.wide_index or s.index_series, a.compare_index
@@ -334,6 +336,7 @@ def _trend_png(a) -> bytes | None:
     png = figures.index_figure(
         points, title, src, event=a.event, synthetic=a.synthetic, compare=compare, view=view,
         ticks=a.grade == "O",  # 공개 데이터만 지수 눈금 (보고서 그림과 같게)
+        what=what,
         **({"regions": regions} if regions else {}),
     )  # fmt: skip
     ss._trend = (a, png)

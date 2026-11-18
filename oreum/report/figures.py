@@ -100,12 +100,23 @@ def _date_axis(ax) -> None:
     ax.xaxis.set_major_formatter(fmt)
 
 
+def index_label(what: str = "", *, each: bool = False, drawn: bool = False) -> str:
+    """지수 그림의 세로축 이름. each: 지역마다 자기 평균이 100. drawn: 보는 기간보다 길게 그린 그림."""
+    whose = "지역마다 자기 " if each else ""
+    span = "그린 기간" if drawn else "기간"
+    return f"{whose}{span} 평균을 100으로 본 {what or '값'}"
+
+
 def index_figure(
     points: list[IndexPoint], title: str, source: str, *, event: tuple[date, date] | None = None,
     synthetic: bool = False, compare: list[IndexPoint] | None = None,
     view: tuple[date, date] | None = None, regions: Regions | None = None, ticks: bool = False,
+    what: str = "",
 ) -> bytes:  # fmt: skip
     """지수 추이. compare가 있으면 비교 지역 평균 지수를 함께 그립니다.
+
+    what: 지표 이름 («방문인구»). 세로축 이름에 씁니다 («기간 평균을 100으로 본 방문인구»). 전에는
+    «지수 (조회 기간 평균 = 100)»이라 읽는 사람이 쓰는 말이 아니었음 (2026-11-18 사용자).
 
     ticks: 세로축에 지수 눈금(80·100·120 …)을 보일지. 공개 데이터(O등급)만 켭니다 (2026-11-17, 눈금이 없어
     «얼마나 올랐는지»를 읽을 수 없었음). 센터 데이터(R등급)는 지금처럼 눈금 없음 (docs/idea.md 6장 묶음 A).
@@ -132,8 +143,7 @@ def index_figure(
         ax.tick_params(axis="y", labelsize=8)
     else:
         ax.set_yticks([])
-    each = "지역마다 " if regions else ""
-    ax.set_ylabel(f"지수 ({each}{'그린' if view else '조회'} 기간 평균 = 100)", fontsize=9)
+    ax.set_ylabel(index_label(what, each=bool(regions), drawn=bool(view)), fontsize=9)
     if view:
         ax.axvspan(view[0], view[1], color=EVENT, alpha=0.5, lw=0, label="보는 기간")
     _date_axis(ax)
@@ -146,9 +156,13 @@ def index_figure(
 
 def event_figure(
     path: list[tuple[date, float, float, float]], title: str, source: str, *, event: tuple[date, date],
-    effect_pct: float, synthetic: bool = False,
+    effect_pct: float, synthetic: bool = False, what: str = "", ticks: bool = True,
 ) -> bytes:  # fmt: skip
-    """사건 앞뒤 그림 (화면 전용): 위는 대상·비교 지역 지수, 아래는 그 차이(%).
+    """사건 앞뒤 그림 (화면과 보고서): 위는 대상·비교 지역 지수, 아래는 그 차이(%).
+
+    보고서에는 2026-11-18부터 넣음: 13개월을 그린 추이 그림에서는 나흘짜리 사건 기간이 가는 띠 하나라
+    판정이 잰 차이가 보이지 않았음. what은 세로축 이름의 지표 이름, ticks는 위 칸의 지수 눈금
+    (센터 데이터는 지수 그림처럼 눈금 없이. 아래 칸의 차이 %는 두 지역의 비라 원래 값을 알 수 없어 그대로 둠).
 
     판정이 잰 것을 그대로 그립니다 (oreum.analysis.effect.event_path): 두 선 모두 사건 직전 기준 기간
     평균이 100이라 사건 전에는 겹쳐 가고, 아래 칸의 사건 기간 평균이 결론의 %입니다.
@@ -165,7 +179,7 @@ def event_figure(
     top.plot(days, [p[2] for p in path], color=MUTED, lw=1.4, label="비교 지역 평균")
     top.plot(days, [p[1] for p in path], color=ACCENT, lw=1.6, label="대상 지역")
     top.axhline(100, color=MUTED, lw=0.8, ls="--")
-    top.set_ylabel("지수 (사건 직전 평균 = 100)", fontsize=9)
+    top.set_ylabel(f"사건 직전을 100으로 본 {what or '값'}", fontsize=9)
     top.axvspan(event[0], event[1], color=EVENT, alpha=0.5, lw=0, label="사건 기간")
     top.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=9)
     gap = [p[3] for p in path]
@@ -186,6 +200,8 @@ def event_figure(
         ax.tick_params(axis="y", labelsize=8)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
+    if not ticks:
+        top.set_yticks([])
     _date_axis(low)
     return _finish(fig, source, synthetic)
 
@@ -304,7 +320,7 @@ def placebo_figure(
     ax.annotate("실제 사건은 여기", xy=(real_z, high * 1.14), xytext=(-8 if left else 8, 0),
                 textcoords="offset points", color=ACCENT, fontsize=10, va="center",
                 ha="right" if left else "left")  # fmt: skip
-    ax.set_xlabel("평소 변동 대비 두드러짐 (오른쪽일수록 비교 지역보다 많음)", fontsize=9)
+    ax.set_xlabel("평소 흔들림의 몇 배로 벌어졌나 (오른쪽일수록 비교 지역보다 많음)", fontsize=9)
     ax.set_ylabel("가짜 사건 수", fontsize=9)
     return _finish(fig, source, synthetic)
 
