@@ -712,3 +712,29 @@ def test_PDF_머리띠의_로고는_원래_화소_그대로_들어간다():
     pdf = report_pdf([("h1", "제목"), ("p", "본문")], Frame(kicker="오름", provider="데이터 제공", logo=logo))
     # 그림과 그 투명도 칸이 따로 들어가 두 번 나옴. 전에는 77
     assert set(re.findall(rb"/Width (\d+)", pdf)) == {str(_png_size(logo)[0]).encode()}
+
+
+def test_가짜_사건_그림은_점과_막대를_한_그림에_위아래로_그린다(monkeypatch):
+    """2026-11-18 사용자: 화면의 점 그림이 보고서에는 막대로만 있어 없는 것처럼 보였음. 두 장을 따로 넣지 않고
+    가로축을 함께 쓰는 한 그림으로 (위의 점 바로 아래에 그 점이 든 막대)."""
+    import matplotlib.pyplot as plt
+
+    seen = {}
+    real_close = plt.close
+
+    def keep(fig):
+        seen["fig"] = fig
+        real_close(fig)
+
+    monkeypatch.setattr(figures.plt, "close", keep)
+    zs = [-1.2, -0.4, -0.3, 0.1, 0.2, 0.9, 1.5]
+    png = figures.placebo_figure(zs, 3.0, "가짜 사건과 비교", "출처")
+    assert _png_size(png)[0] == figures.SIZE[0] * figures.DPI  # 폭은 다른 그림과 같음
+    top, bottom = seen["fig"].axes
+    assert top.get_shared_x_axes().joined(top, bottom)  # 가로축을 함께 씀
+    dots = [c for c in top.collections if len(c.get_offsets()) == len(zs)]
+    assert len(dots) == 1 and sorted(float(x) for x, _ in dots[0].get_offsets()) == sorted(zs)
+    assert sum(int(p.get_height()) for p in bottom.patches) == len(zs)  # 막대는 같은 점을 쌓은 것
+    for ax in (top, bottom):  # 실제 사건의 세로선이 두 칸 모두에
+        assert any(list(line.get_xdata()) == [3.0, 3.0] for line in ax.lines)
+    assert figures.PLACEBO_NOTE in [t.get_text() for t in seen["fig"].texts]
