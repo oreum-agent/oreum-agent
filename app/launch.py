@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import socket
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -83,6 +84,36 @@ def warm_up(app_dir: Path = ROOT / "app") -> None:
         pass
 
 
+AI_LIBS = ("anthropic", "openai")  # oreum/llm이 키가 생긴 뒤에야 부르는 모듈
+
+
+def _import_all(names=AI_LIBS) -> list[str]:
+    """모듈을 차례로 불러옵니다. 불러온 이름을 돌려줌. 없거나 깨진 모듈은 건너뜀 (오름은 그대로 켜짐)."""
+    import importlib
+
+    done = []
+    for name in names:
+        try:
+            importlib.import_module(name)
+        except Exception:
+            continue
+        done.append(name)
+    return done
+
+
+def preload_ai(names=AI_LIBS) -> threading.Thread:
+    """AI 라이브러리를 뒤에서 미리 불러옵니다 (서버를 켜는 것과 함께, 기다리지 않음).
+
+    오름은 AI 키가 생긴 뒤에야 이 모듈들을 부릅니다 (oreum/llm.make_client). 그래서 «키 저장»을 처음
+    누른 실행이 화면을 그리기도 전에 anthropic을 불러오느라 서버가 3초 묶였고 (패키지 3.7 실측: 처음 2.97초,
+    두 번째 0.17초), 느린 PC에서는 화면이 «응답 없음»처럼 굳어 보였음 (2026-11-19 팀 점검).
+    뒤에서 돌리므로 첫 화면이 뜨는 시간은 그대로이고, 다 불러오기 전에 키를 넣으면 남은 만큼만 기다립니다.
+    """
+    t = threading.Thread(target=_import_all, args=(names,), name="oreum-preload-ai", daemon=True)
+    t.start()
+    return t
+
+
 WINDOW_TITLE = "오름 서버 - 닫지 마세요"  # 안내 글(loading.html·사용설명서)이 이 이름으로 부름
 INTRO = (
     "[오름] 시작합니다. 브라우저에 «불러오고 있습니다» 화면이 뜨고, 준비되면 오름으로 바뀝니다.",
@@ -114,6 +145,7 @@ def main() -> int:
         return 1
     write_port_file(port)
     warm_up()
+    preload_ai()  # 서버가 뜨는 동안 뒤에서 (키 저장 때 멈추지 않게)
     if port != PORTS.start:
         print(f"[오름] {PORTS.start}번 포트를 다른 프로그램이 쓰고 있어 {port}번 포트로 엽니다.")
     print(f"[오름] 주소: http://127.0.0.1:{port}")

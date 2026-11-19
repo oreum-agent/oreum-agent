@@ -274,10 +274,30 @@ def test_실행기는_미리_불러오기_전에_포트_파일부터_쓴다(tmp_
     monkeypatch.setattr(launch, "set_title", lambda *a: True)
     monkeypatch.setattr(launch, "warm_up", lambda *a: seen.update(file=f.read_text(encoding="utf-8")))
     monkeypatch.setattr(launch, "free_port", lambda *a: 8504)
+    monkeypatch.setattr(launch, "preload_ai", lambda *a: seen.update(ai=True))
     monkeypatch.setattr(cli, "main", lambda: 0)
     monkeypatch.setattr(sys, "argv", ["launch"])
     assert launch.main() == 0
     assert "port: 8504" in seen["file"]  # 미리 불러오기 때는 이미 이번 포트가 적혀 있음 (옛 8510 아님)
+    assert seen["ai"]  # AI 라이브러리도 서버를 켜기 전에 뒤에서 불러오기 시작
+
+
+def test_실행기는_AI_라이브러리를_뒤에서_미리_불러온다():
+    """«키 저장»을 처음 누르면 그때 anthropic을 불러오느라 서버가 3초 묶여 화면이 굳어 보였음
+    (2026-11-19 패키지 3.7 실측: 처음 2.97초, 두 번째 0.17초). 기다리지 않고 뒤에서, 실패해도 멈추지 않음."""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import launch
+
+    from oreum.llm import KEY_OF
+
+    assert set(launch.AI_LIBS) == set(KEY_OF)  # oreum/llm이 부르는 회사 모듈과 같은 목록
+    t = launch.preload_ai()
+    assert t.daemon  # 서버 창을 닫을 때 이 스레드가 붙잡지 않음
+    t.join(60)
+    assert not t.is_alive() and all(name in sys.modules for name in launch.AI_LIBS)
+    assert launch._import_all(("oreum_no_such_module", "json")) == ["json"]  # 없는 모듈은 건너뛰고 계속
 
 
 def test_start_bat은_불러오는_중_화면을_열기_전에_옛_포트_파일을_지운다():
