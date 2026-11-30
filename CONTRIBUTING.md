@@ -1,6 +1,8 @@
 # 개발 컨벤션
 
-오름을 함께 만들 때 지키는 규칙입니다. 노션 «개발 컨벤션» 페이지와 내용이 같고, 둘이 다르면 이 파일이 맞습니다.
+오름을 함께 만들 때 지킨 규칙입니다. 대회 기간(2026-11-03 ~ 11-20)에 쓴 문서이고, 실제 진행이 규칙과 달랐던 곳은 1장 끝의 «실제로는»에 적었습니다.
+
+본문에 나오는 노션 문서(«골든셋 설계», «요구사항 명세», 설계 문서)는 팀 내부용이라 공개돼 있지 않습니다.
 
 처음이라면 [docs/setup.md](docs/setup.md)로 개발 환경부터 맞추세요.
 
@@ -12,24 +14,24 @@ gitGraph
   branch develop
   checkout develop
   commit id: "setup"
-  branch feat/#3-gate-rules
-  checkout feat/#3-gate-rules
+  branch "feat/#3-gate-rules"
+  checkout "feat/#3-gate-rules"
   commit id: "gate"
   checkout develop
-  merge feat/#3-gate-rules
-  branch feat/#5-planner
-  checkout feat/#5-planner
+  merge "feat/#3-gate-rules"
+  branch "feat/#5-planner"
+  checkout "feat/#5-planner"
   commit id: "planner"
   checkout develop
-  merge feat/#5-planner
+  merge "feat/#5-planner"
   checkout main
   merge develop tag: "v0.1.0"
 ```
 
 | 브랜치 | 역할 | 분기 → 머지 |
 | --- | --- | --- |
-| `main` | 제출본 | `develop`에서만 머지 |
-| `develop` | 개발 통합 (기본 브랜치) | 작업 브랜치가 모이는 곳 |
+| `main` | 제출본 (기본 브랜치) | `develop`에서만 머지 |
+| `develop` | 개발 통합 | 작업 브랜치가 모이는 곳 |
 | `feat/#이슈-내용` | 기능 개발 | develop → develop |
 | `fix/#이슈-내용` | 버그 수정 | develop → develop |
 | `docs/#이슈-내용` | 문서·기획서 | develop → develop |
@@ -41,11 +43,19 @@ gitGraph
 
 **운영 규칙**
 
-- `main`, `develop`에 직접 push하지 않습니다. PR + 리뷰 1명 + CI 통과가 필수입니다. 무료 플랜이라 GitHub가 막아 주지 않으니 둘이 지킵니다.
+- `main`, `develop`에 직접 push하지 않습니다. PR + 리뷰 1명 + CI 통과가 필수입니다. 무료 플랜이라 GitHub가 막아 주지 않으니 팀이 스스로 지킵니다.
 - 작업 브랜치 → develop, develop → main 모두 **Merge commit**으로 합니다 (Squash·Rebase 안 씀). 머지 후 작업 브랜치는 지웁니다.
 - main에 머지할 때 버전 태그(`v0.1.0`)를 붙입니다. 문제가 생기면 이전 태그로 되돌립니다. 제출본은 `v1.0.0`.
 - 한 이슈에 한 PR, PR은 +1000줄 이내로 합니다. 자동 생성 파일(`uv.lock`, `requirements.lock`)과 데이터 묶음(`data/hub/`, `data/synthetic/`)은 줄 수에서 뺍니다.
 - 이슈 없이 시작한 작은 일은 브랜치명에서 번호를 빼도 됩니다.
+
+**실제로는** (2026-11-30에 적음)
+
+- CI는 2026-11-16에 GitHub Actions 무료 분량이 떨어져 꺼졌습니다. 그 뒤로는 같은 검사(시험, 데이터 위치, 키 검사)를 개발 PC에서 돌린 뒤 머지했습니다.
+- `main`에는 대회가 끝난 뒤 2026-11-30에 한 번 올렸습니다 (PR #195). 버전 태그는 붙이지 않았습니다.
+- 머지한 작업 브랜치를 지우지 않아 그대로 남아 있습니다.
+- 이슈는 만들지 않고 PR만 썼습니다. 그래서 브랜치 이름에 이슈 번호가 없습니다.
+- +1000줄을 넘긴 PR이 있었습니다. 2026-11-11 점검 뒤 «한 PR에 한 가지» 규칙을 [CLAUDE.md](CLAUDE.md)에 따로 적었습니다.
 
 ## 2. 커밋 · PR · 이슈
 
@@ -90,7 +100,7 @@ chore(infra): 제출 zip 패키징 스크립트 추가
 
 **AI 리뷰 (CodeRabbit) — 보류**
 
-> 비공개 레포는 유료라 지금은 설치하지 않았습니다. `.coderabbit.yaml`은 남겨 두어, 나중에 앱만 설치하면 아래대로 동작합니다.
+> 대회 기간에는 레포가 비공개였고, 비공개 레포는 유료라 설치하지 않았습니다. `.coderabbit.yaml`은 남겨 두어, 나중에 앱만 설치하면 아래대로 동작합니다.
 
 - PR을 열면 CodeRabbit이 요약과 줄별 리뷰를 한국어로 답니다. 설정은 `.coderabbit.yaml` (프로젝트 규칙 위반·판정·반출 점검 위주, 데이터 폴더 제외).
 - 리뷰 댓글은 반영하거나, 반영하지 않으면 이유를 답글로 남깁니다. 댓글에 `@coderabbitai`를 붙여 질문할 수 있습니다.
@@ -100,7 +110,7 @@ chore(infra): 제출 zip 패키징 스크립트 추가
 
 ```
 oreum-agent/
-├─ app/                 # Streamlit 화면 (main.py, views/, components/)
+├─ app/                 # Streamlit 화면 (main.py, launch.py, views/, static/)
 ├─ oreum/
 │  ├─ schema/           # pydantic 모델 (스키마 설계 1:1)
 │  ├─ spec/             # spec_dict 로드, search_spec
@@ -110,6 +120,7 @@ oreum-agent/
 │  ├─ gate/             # G1~G6, strip_for_llm·gate_llm(화이트리스트)
 │  ├─ report/           # figures, render, revisit, messages
 │  ├─ llm/              # make_client, providers(Anthropic·OpenAI), explain, models.yaml, prompts/
+│  ├─ keylock.py        # AI·허브 키를 담당자 암호로 잠금
 │  └─ pipeline.py       # 화면이 부르는 실행 흐름 (load_panel → analyze → finish)
 ├─ data/
 │  ├─ hub/  ref/  synthetic/   # 레포에 올림
@@ -117,8 +128,8 @@ oreum-agent/
 ├─ rules.yaml  spec_dict.json
 ├─ scripts/             # 수집·가공·패키징 (앱이 import하지 않음)
 ├─ experiments/         # 실험 코드·노트북 (앱이 import하지 않음)
-├─ tests/  unit/ golden/ fixtures/
-├─ packaging/           # start.bat (standalone Python은 scripts/build_package.py가 복사)
+├─ tests/  unit/ golden/ holdout/ fixtures/
+├─ packaging/           # start.bat, 불러오는 화면, 가림막 (standalone Python은 scripts/build_package.py가 복사)
 └─ docs/
 ```
 
