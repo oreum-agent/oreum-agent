@@ -1,0 +1,341 @@
+{
+  "$defs": {
+    "ComparisonRegion": {
+      "additionalProperties": false,
+      "properties": {
+        "emd_cd": {
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        },
+        "corr": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Corr",
+          "type": "number"
+        }
+      },
+      "required": [
+        "emd_cd",
+        "emd_nm",
+        "corr"
+      ],
+      "title": "ComparisonRegion",
+      "type": "object"
+    },
+    "Excluded": {
+      "additionalProperties": false,
+      "properties": {
+        "neighbors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Neighbors",
+          "type": "array"
+        },
+        "small_sample": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Small Sample",
+          "type": "array"
+        }
+      },
+      "title": "Excluded",
+      "type": "object"
+    },
+    "PlaceboSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "max_abs": {
+          "minimum": 0,
+          "title": "Max Abs",
+          "type": "number"
+        },
+        "rank": {
+          "minimum": 1,
+          "title": "Rank",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_abs",
+        "rank"
+      ],
+      "title": "PlaceboSummary",
+      "type": "object"
+    },
+    "Pretrend": {
+      "additionalProperties": false,
+      "description": "JSON에서는 설계 문서대로 \"pass\" 키를 씁니다 (파이썬 예약어라 필드명은 passed).",
+      "properties": {
+        "p": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "P",
+          "type": "number"
+        },
+        "pass": {
+          "title": "Pass",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "p",
+        "pass"
+      ],
+      "title": "Pretrend",
+      "type": "object"
+    },
+    "RainCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "done",
+            "missing",
+            "not_applicable",
+            "no_rain_days",
+            "all_rain_days"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "effect_pct_no_rain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect Pct No Rain"
+        },
+        "rain_days_removed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Rain Days Removed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "RainCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "route": {
+      "enum": [
+        "spatial",
+        "temporal",
+        "multi",
+        "staggered"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "effect_pct": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effect Pct"
+    },
+    "sign": {
+      "anyOf": [
+        {
+          "enum": [
+            "+",
+            "-",
+            "0"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sign"
+    },
+    "z": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Z"
+    },
+    "p": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "P"
+    },
+    "n_placebo": {
+      "minimum": 0,
+      "title": "N Placebo",
+      "type": "integer"
+    },
+    "placebo_z_summary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlaceboSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "comparison": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ComparisonRegion"
+      },
+      "title": "Comparison",
+      "type": "array"
+    },
+    "excluded": {
+      "$ref": "#/$defs/Excluded",
+      "default": {
+        "neighbors": [],
+        "small_sample": []
+      }
+    },
+    "pretrend": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Pretrend"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "rain": {
+      "$ref": "#/$defs/RainCheck"
+    },
+    "verdict": {
+      "enum": [
+        "strong",
+        "weak",
+        "none",
+        "undecidable"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "downgrades": {
+      "default": [],
+      "items": {
+        "enum": [
+          "TEMPORAL_CAP",
+          "RAIN_MISSING",
+          "RAIN_SIGN_FLIP",
+          "RAIN_SHRINK",
+          "RAIN_ALL_DAYS",
+          "PRETREND_BORDER"
+        ],
+        "type": "string"
+      },
+      "title": "Downgrades",
+      "type": "array"
+    },
+    "undecidable_reasons": {
+      "default": [],
+      "items": {
+        "enum": [
+          "PRETREND_FAIL",
+          "TARGET_SMALL",
+          "FEW_COMPARISON",
+          "FEW_PLACEBO",
+          "ALL_COHORTS_DROPPED"
+        ],
+        "type": "string"
+      },
+      "title": "Undecidable Reasons",
+      "type": "array"
+    },
+    "route_changed_from_plan": {
+      "default": false,
+      "title": "Route Changed From Plan",
+      "type": "boolean"
+    },
+    "limitations": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "seed": {
+      "exclusiveMaximum": 4294967296,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "placebo_z": {
+      "default": [],
+      "items": {
+        "type": "number"
+      },
+      "title": "Placebo Z",
+      "type": "array"
+    },
+    "placebo_labels": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Placebo Labels",
+      "type": "array"
+    },
+    "placebo_pct": {
+      "default": [],
+      "items": {
+        "type": "number"
+      },
+      "title": "Placebo Pct",
+      "type": "array"
+    }
+  },
+  "required": [
+    "route",
+    "n_placebo",
+    "rain",
+    "verdict",
+    "seed"
+  ],
+  "title": "EffectResult",
+  "type": "object"
+}

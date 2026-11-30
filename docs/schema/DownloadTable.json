@@ -1,0 +1,133 @@
+{
+  "$defs": {
+    "AutoItem": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/DateRange"
+        },
+        "status": {
+          "enum": [
+            "bundled",
+            "fetched",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "range",
+        "status"
+      ],
+      "title": "AutoItem",
+      "type": "object"
+    },
+    "DateRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "ManualItem": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "name_ko": {
+          "title": "Name Ko",
+          "type": "string"
+        },
+        "month": {
+          "pattern": "^\\d{4}-\\d{2}$",
+          "title": "Month",
+          "type": "string"
+        },
+        "conditions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Conditions",
+          "type": "object"
+        },
+        "received": {
+          "default": false,
+          "title": "Received",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "dataset_id",
+        "name_ko",
+        "month"
+      ],
+      "title": "ManualItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "total_files는 실제 파일 수. 범위 다운로드가 되는 데이터는 manual 한 줄이 여러 파일일 수 있습니다.",
+  "properties": {
+    "total_files": {
+      "minimum": 0,
+      "title": "Total Files",
+      "type": "integer"
+    },
+    "auto": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AutoItem"
+      },
+      "title": "Auto",
+      "type": "array"
+    },
+    "manual": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ManualItem"
+      },
+      "title": "Manual",
+      "type": "array"
+    },
+    "checklist_mode": {
+      "default": false,
+      "title": "Checklist Mode",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "total_files"
+  ],
+  "title": "DownloadTable",
+  "type": "object"
+}

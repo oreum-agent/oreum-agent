@@ -1,0 +1,195 @@
+{
+  "$defs": {
+    "IngestFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "encoding": {
+          "enum": [
+            "utf-8",
+            "utf-8-sig",
+            "cp949"
+          ],
+          "title": "Encoding",
+          "type": "string"
+        },
+        "sep": {
+          "default": ",",
+          "title": "Sep",
+          "type": "string"
+        },
+        "dataset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Id"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "enum": [
+                "fingerprint",
+                "user_mapped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match"
+        },
+        "column_map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Column Map",
+          "type": "object"
+        },
+        "period_covered": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "format": "date",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period Covered"
+        },
+        "rows": {
+          "minimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "grade": {
+          "anyOf": [
+            {
+              "enum": [
+                "O",
+                "R"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grade"
+        },
+        "issues": {
+          "default": [],
+          "items": {
+            "enum": [
+              "ENCODING_GUESSED",
+              "COLUMN_MISSING",
+              "SCHEMA_CHANGED",
+              "DUP_ROWS",
+              "EMPTY",
+              "DUP_FILE",
+              "OVERLAP"
+            ],
+            "type": "string"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "encoding",
+        "rows"
+      ],
+      "title": "IngestFile",
+      "type": "object"
+    },
+    "MissingItem": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_id": {
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "month": {
+          "pattern": "^\\d{4}-\\d{2}$",
+          "title": "Month",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "month"
+      ],
+      "title": "MissingItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/IngestFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "missing": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MissingItem"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "unknown_files": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Unknown Files",
+      "type": "array"
+    },
+    "skipped": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Skipped",
+      "type": "object"
+    }
+  },
+  "title": "IngestManifest",
+  "type": "object"
+}

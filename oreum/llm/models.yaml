@@ -1,0 +1,27 @@
+# 설정 화면에서 고를 수 있는 모델. 기본값은 rules.yaml의 llm.model (Anthropic 키가 없고 OpenAI 키만 있으면 OpenAI 첫 줄).
+# provider: anthropic | openai. cost: 실행 1회(입력 약 1만·출력 약 2천 토큰) 예상 비용, 2026-11 공시 단가.
+# 기획서에는 제출 시점 단가로 다시 계산합니다.
+- id: claude-haiku-5-5
+  provider: anthropic
+  name: Claude Haiku 5.5
+  cost: "$0.002"
+- id: claude-sonnet-5-5
+  provider: anthropic
+  name: Claude Sonnet 5.5
+  cost: "$0.04"
+- id: claude-opus-5-5
+  provider: anthropic
+  name: Claude Opus 5.5
+  cost: "$0.08"
+- id: gpt-6-luna
+  provider: openai
+  name: GPT-6 Luna
+  cost: "$0.002"
+- id: gpt-6.1-terra
+  provider: openai
+  name: GPT-6.1 Terra
+  cost: "$0.02"
+- id: gpt-6.1-sol
+  provider: openai
+  name: GPT-6.1 Sol
+  cost: "$0.04"

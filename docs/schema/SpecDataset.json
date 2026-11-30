@@ -1,0 +1,210 @@
+{
+  "$defs": {
+    "SpecColumn": {
+      "additionalProperties": false,
+      "properties": {
+        "en": {
+          "title": "En",
+          "type": "string"
+        },
+        "ko": {
+          "title": "Ko",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "date",
+            "region",
+            "region_attr",
+            "count",
+            "amount",
+            "value",
+            "dim",
+            "ignore"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format"
+        },
+        "count_pair": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Pair"
+        }
+      },
+      "required": [
+        "en",
+        "ko",
+        "type",
+        "role"
+      ],
+      "title": "SpecColumn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^(hub|center):[\\w-]+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name_ko": {
+      "title": "Name Ko",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "hub",
+        "center"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "grade": {
+      "enum": [
+        "O",
+        "R"
+      ],
+      "title": "Grade",
+      "type": "string"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider"
+    },
+    "period": {
+      "enum": [
+        "D",
+        "M"
+      ],
+      "title": "Period",
+      "type": "string"
+    },
+    "available_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Available From"
+    },
+    "available_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Available To"
+    },
+    "region_level": {
+      "enum": [
+        "emd",
+        "bjd",
+        "station",
+        "grid",
+        "observatory",
+        "none"
+      ],
+      "title": "Region Level",
+      "type": "string"
+    },
+    "whole_region_one_file": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Whole Region One File"
+    },
+    "keywords": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Keywords",
+      "type": "array"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "columns": {
+      "items": {
+        "$ref": "#/$defs/SpecColumn"
+      },
+      "title": "Columns",
+      "type": "array"
+    },
+    "metrics": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "fingerprint": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fingerprint",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name_ko",
+    "source",
+    "grade",
+    "period",
+    "region_level",
+    "columns",
+    "fingerprint"
+  ],
+  "title": "SpecDataset",
+  "type": "object"
+}

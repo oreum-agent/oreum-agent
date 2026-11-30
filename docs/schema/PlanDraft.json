@@ -1,0 +1,216 @@
+{
+  "$defs": {
+    "DateRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "DimFilter": {
+      "additionalProperties": false,
+      "description": "센터 데이터의 범주 칸(업종 등)으로 거르기. 사용자가 적은 검색어가 든 행만 셉니다.\n\n검색어는 사용자가 입력한 것이라 파일 내용(행 값)을 화면에 보여 줄 필요가 없습니다.",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "contains": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Contains",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "contains"
+      ],
+      "title": "DimFilter",
+      "type": "object"
+    },
+    "RainOption": {
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "title": "Use",
+          "type": "boolean"
+        },
+        "source": {
+          "default": "none",
+          "enum": [
+            "kma_asos",
+            "center_5_02",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "RainOption",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "description": "사건 대상 읍면동 하나. status에서는 start/end가 조회 기간.",
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "emd_cd": {
+          "pattern": "^\\d{8}$",
+          "title": "Emd Cd",
+          "type": "string"
+        },
+        "emd_nm": {
+          "title": "Emd Nm",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "emd_cd",
+        "emd_nm"
+      ],
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "LLM·폼이 만드는 계획 초안. plan_check와 submit_plan의 입력.",
+  "properties": {
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "status",
+        "single",
+        "multi",
+        "staggered",
+        "islandwide"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "metric_id": {
+      "title": "Metric Id",
+      "type": "string"
+    },
+    "dataset_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Dataset Ids",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/Target"
+      },
+      "maxItems": 4,
+      "title": "Targets",
+      "type": "array"
+    },
+    "period": {
+      "enum": [
+        "D",
+        "M"
+      ],
+      "title": "Period",
+      "type": "string"
+    },
+    "fetch_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "direction": {
+      "default": "two",
+      "enum": [
+        "two",
+        "up",
+        "down"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "purpose": {
+      "default": "report",
+      "enum": [
+        "report",
+        "status"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
+    "commercial": {
+      "default": false,
+      "title": "Commercial",
+      "type": "boolean"
+    },
+    "rain": {
+      "$ref": "#/$defs/RainOption",
+      "default": {
+        "use": false,
+        "source": "none"
+      }
+    },
+    "filters": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DimFilter"
+      },
+      "maxItems": 3,
+      "title": "Filters",
+      "type": "array"
+    },
+    "focus": {
+      "default": "trend",
+      "enum": [
+        "trend",
+        "when",
+        "where",
+        "size"
+      ],
+      "title": "Focus",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question",
+    "kind",
+    "metric_id",
+    "dataset_ids",
+    "targets",
+    "period",
+    "fetch_range"
+  ],
+  "title": "PlanDraft",
+  "type": "object"
+}

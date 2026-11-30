@@ -1,0 +1,211 @@
+{
+  "$defs": {
+    "DateRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "Expected": {
+      "additionalProperties": false,
+      "description": "plan_check가 미리 알려 주는 예상. 데이터를 받은 뒤 estimate_effect가 확정합니다.",
+      "properties": {
+        "route": {
+          "anyOf": [
+            {
+              "enum": [
+                "spatial",
+                "temporal",
+                "multi",
+                "staggered"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "cap": {
+          "enum": [
+            "strong",
+            "weak",
+            "undecidable",
+            "status_only"
+          ],
+          "title": "Cap",
+          "type": "string"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cap"
+      ],
+      "title": "Expected",
+      "type": "object"
+    },
+    "FileCount": {
+      "additionalProperties": false,
+      "properties": {
+        "auto": {
+          "minimum": 0,
+          "title": "Auto",
+          "type": "integer"
+        },
+        "manual": {
+          "minimum": 0,
+          "title": "Manual",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "auto",
+        "manual"
+      ],
+      "title": "FileCount",
+      "type": "object"
+    },
+    "Problem": {
+      "additionalProperties": false,
+      "description": "plan_check가 찾은 문제 하나. error가 하나라도 있으면 ok=false (warn은 알리기만).",
+      "properties": {
+        "code": {
+          "enum": [
+            "UNKNOWN_DATASET",
+            "UNKNOWN_EMD",
+            "DATE_AMBIGUOUS",
+            "DATE_OUT_OF_RANGE",
+            "EVENT_TOO_LONG",
+            "PER_EMD_ONLY",
+            "NO_COUNT_PAIR",
+            "ISLANDWIDE",
+            "ANOMALY_SHORT",
+            "TOO_MANY_FILES",
+            "RAIN_MISSING",
+            "HUB_QUOTA",
+            "COMMERCIAL_R",
+            "FILTER_COLUMN",
+            "FILTER_REGION",
+            "NOT_REGIONAL",
+            "HUB_OFFLINE",
+            "VERSION_JOIN",
+            "MONTHLY_ROUNDED",
+            "MONTHLY_SHORT_EVENT",
+            "SAID_DATE",
+            "SAID_REGION",
+            "SAID_DAYS",
+            "SAID_EVENT",
+            "FILTER_WORD",
+            "DATA_HOLE",
+            "STEADY_METRIC"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warn"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "suggest": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Suggest",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "field",
+        "detail"
+      ],
+      "title": "Problem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "plan_check 결과 (도구(API) 설계 2.2). LLM에는 이 객체를 그대로 돌려줍니다.",
+  "properties": {
+    "ok": {
+      "title": "Ok",
+      "type": "boolean"
+    },
+    "problems": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Problem"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "files": {
+      "$ref": "#/$defs/FileCount"
+    },
+    "fetch_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "expected": {
+      "$ref": "#/$defs/Expected"
+    },
+    "hub_calls_needed": {
+      "minimum": 0,
+      "title": "Hub Calls Needed",
+      "type": "integer"
+    },
+    "fetch_windows": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DateRange"
+      },
+      "title": "Fetch Windows",
+      "type": "array"
+    }
+  },
+  "required": [
+    "ok",
+    "files",
+    "fetch_range",
+    "expected",
+    "hub_calls_needed"
+  ],
+  "title": "PlanCheck",
+  "type": "object"
+}
